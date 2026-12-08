@@ -16,7 +16,7 @@
 ;   LPTOPN          OPEN: output or random only, its options none or BIN
 ;   LPTSOT LPOUT1   a byte out: CRIFEL's CR LF at the width, then LPOUT1's
 ;   LPROUT          LF after a CR, an LF straight after a CR dropped; LPROUT
-;                   the byte itself, to LST: by function 5 (SNDLPT, the OEM's)
+;                   the byte itself, to LPTOUT (SNDLPT, the OEM's)
 ;   LPTGPS LPTGWD   the column, the width; LPTSWD sets it (WIDTH's)
 ;   LPTSWD
 ;   LPOS           LPOS(n), from its stub (GIOLPT.ASM LPOS)
@@ -25,7 +25,7 @@
 ; same rules; a file comes here. Both share LPT1's device control block, as the 8086's LP1DCB is shared: its
 ; width is LINLEN+1, its column LPTPOS, its CR flag LPCRF (bit 7, the 8086's _LPCRF bit). LPT2 and LPT3 have no
 ; driver (DVPTR's 0: Device unavailable), so GLPDCB's DCB is always LPT1's. SNDLPT has no error to give
-; (function 5 returns none), so LPROUT's LPERR is never reached.
+; (LPTOUT returns none), so LPROUT's LPERR is never reached.
 
 ; LPTINI (GIOLPT.ASM 59): at start-up: width 80, column 0, the flags clear.
 LPTINI:         LDA     #80
@@ -158,8 +158,7 @@ LPOUT1:         CMP     #' '
                 BIT     LPCRF          ; after a CR: eaten
                 BMI     @was
 @send:          PHA
-                LDY     #L_WRITE
-                JSR     BDOS
+                JSR     LPTOUT
                 PLA
 @was:           STZ     LPCRF
                 CMP     #13
@@ -167,14 +166,12 @@ LPOUT1:         CMP     #' '
                 LDA     #$80           ; a CR: an LF after it
                 STA     LPCRF
                 LDA     #10
-                LDY     #L_WRITE
-                JSR     BDOS
+                JSR     LPTOUT
 @x:             RTS
 
-; LPROUT (248): A to the printer: SNDLPT, OO-2 LST: by function 5, which has no error to give. A kept.
+; LPROUT (248): A to the printer: SNDLPT, OO-2 LPTOUT, which has no error to give. A kept.
 LPROUT:         PHA
-                LDY     #L_WRITE
-                JSR     BDOS
+                JSR     LPTOUT
                 PLA
                 RTS
 

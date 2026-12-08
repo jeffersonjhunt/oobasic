@@ -10,7 +10,7 @@
 .export BEATS, BEEPP, BELLP, BLKNEW, DOSND, DRVON, FLUSH, GPSTAT, GWCNT, ISB, MMODE, MSCALE, MSN, MSNOW
 .export NOTE1L, NOTEHZ, NOTELN, NOTEU, OCTAVE, OSVB, PLYST, SIOB, SIOCB, SIOMSH, SIOMSL, SIOOPN, SIOPM, SIOPND
 .export SIORB, SIORCN, SIORDT, SIOSB, SIOWDN, SIOWT0, SIOWT1, SNDINI, SNDRST, SOUNDP, TH0, TIMNXT, YLD
-.import A_BDOS, A_CHKINT, A_CHRGTR, A_FCERR, A_FMULS, A_FRCSNG, A_FRMEVL, A_GETIN2, A_OSX, A_SNERR, COMRST
+.import A_CHKINT, A_CHRGTR, A_FCERR, A_FMULS, A_FRCSNG, A_FRMEVL, A_GETIN2, A_MSGET, A_OSX, A_SNERR, COMRST
 .import OSA, OSF, OSR, OSY, PLYN, SYNCHB, TIMOFP, TIMON
 
 PE_STATE        = 3                    ; OOLIB's (include/oolib.inc), as the sound and clock code tests them
@@ -870,17 +870,10 @@ FLUSH:          LDA     BLKN
 
 ; --- MSNOW ---------------------------------------------------------------------------------
 
-; MSNOW: MSN the millisecond counter (32 bits). Screen mode: EVAREA's
-; EV_MS, read until two reads agree (the Programmer's Guide, chapter 8: the
-; interrupt may write it between two bytes); console mode, which opens no
-; event area: function 80's FT_COUNT, its block's +1-4.
-MSNOW:
-@con:           LDA     #<FTCB
-                LDX     #>FTCB
-                LDY     #O_FRAME
-                JSR     A_BDOS
+; MSNOW: MSN the millisecond counter (32 bits).
+MSNOW:          JSR     A_MSGET
                 LDX     #3
-:               LDA     FTCB+1,X
+:               LDA     OSR,X
                 STA     MSN,X
                 DEX
                 BPL     :-
@@ -906,10 +899,6 @@ MMODE:          .byte   0              ; 0 MF, 1 MB
 NOTELN:         .byte   4              ; L: the length
 NOTE1L:         .byte   4              ; this note's
 OCTAVE:         .byte   4              ; O
-
-; FTCB: function 80's FT_COUNT block (console mode's ms). OO-2: the block form fills +1-8 (the ms, then the
-; frames), so 9 bytes: 5 let the frames run over the 4 bytes after it (since OEMCOM.ASM's, its port).
-FTCB:           .byte   FT_COUNT, 0, 0, 0, 0, 0, 0, 0, 0
 
 ; DONOTE's
 NOTEHZ:         .res    2              ; the frequency (CX)

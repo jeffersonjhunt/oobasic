@@ -1,7 +1,7 @@
 ; Derived from Microsoft GW-BASIC (1983).
 ; Copyright (c) Microsoft Corporation. MIT licence, see LICENSE.
 ;
-; OOBASIC.INC: what every module shares: the zero page, the tokens, the macros, and OODOS.ASM's numbers. The names are
+; OOBASIC.INC: what every module shares: the zero page, the tokens, the macros. The names are
 ; Microsoft's (GWDATA.ASM, GWRAM.ASM, OEM.H, IBMRES.ASM, BINTRP.H); the macros and the 65816's part are this project's
 ; own.
 ;
@@ -244,7 +244,7 @@ CA_LOOK         = $80
 
 ; --- the file layer ($DA-$DD) ------------------------------------------------------------------
 ;
-; Each file's FDB, its FCB and its 128-byte buffer are GIO86.ASM's (FDBTAB). PTRFIL (above) is the FDB's address: its high
+; Each file's FDB and its 128-byte buffer are GIO86.ASM's (FDBTAB). PTRFIL (above) is the FDB's address: its high
 ; byte is neither 0, the console, nor $FF, LPT1. OUTDO sends a file's bytes as a run (RUNBUF, GWDATA.ASM), handed over
 ; when it is full and at FINPRT, and keeps the file's column as DSKSOT keeps F_POS, for PTRGPS.
 FDBP            = $DA                  ; The file code: an FDB (the 8086's SI in the file code)
@@ -307,14 +307,25 @@ DEVCON          = $FD                  ; $_CONS: the console, raw (output)
 DEVLP1          = $FC                  ; $_LPT1 (LPT2 $FB, LPT3 $FA: no driver, OO-2)
 DEVCM1          = $F9                  ; $_COM1 (COM2 $F8: no driver, OO-2)
 
-; The FDB (MSDOSU's file data block, its fields in their order): OO-2, a CP/M FCB of 36 bytes where
-; MS-DOS's of 38 is (DR, the name and type, EX S1 S2 RC, the allocation, CR, R0-R2), and no F_NEXT (the FDBs are
-; a fixed table, not a chain in the string space), nor the unused F_NULn. The random files' fields follow the
-; buffer; their FIELD buffers are in the string space, so FD_DAT isn't here: GIO86.ASM FDDAT holds each one's
-; address, by the file's number.
+; The FDB (MSDOSU's file data block, its fields in their order): OO-2, where MS-DOS's FCB is, 36 bytes for a disk file's
+; handle and the like, and no F_NEXT (the FDBs are a fixed table, not a chain in the string space), nor the unused
+; F_NULn. The random files' fields follow the buffer; their FIELD buffers are in the string space, so FD_DAT isn't here:
+; GIO86.ASM FDDAT holds each one's address, by the file's number. (A program finds an FDB by VARPTR(#n): so the places
+; don't change.)
 F_NUM           = 0                    ; the file number, 0-3
 F_MODE          = 1                    ; the mode (MD_*); 0: the FDB is free
-F_FCB           = 2                    ; the FCB, 36 bytes
+F_DSK           = 2                    ; a disk file's own, F_DSKL bytes (some spare):
+F_HND           = F_DSK + 0            ;   OODOS's handle, 0 none
+F_APP           = F_DSK + 1            ;   nonzero: opened for APPEND
+F_ID            = F_DSK + 2            ;   the file's identity (IDLEN bytes: GIODSK.ASM FIDENT)
+F_OLEN          = F_DSK + 8            ;   its length when it was opened, 4 bytes
+F_BCNT          = F_DSK + 12           ;   the bytes in its big buffer (GIODSK.ASM FBUFS), 2 bytes:
+                                       ;     an input file's read ahead, an output file's not yet written
+F_BPL           = F_DSK + 14           ;   an input file's next one there, 2 bytes
+F_TWO           = F_DSK + 16           ;   nonzero: it has been open twice, so the big buffer isn't used
+F_VOL           = F_DSK + 17           ;   its volume's number, from 1 (OODOS.ASM FSROOM); 0 not known
+F_DSKL          = 36
+IDLEN           = 6
 F_CLOC          = 38                   ; sequential: records read or written; random: the last + 1
                                        ;   (OO-2: its top byte F_CLOCH, past the random fields)
 F_ORCT          = 40                   ; the bytes in the buffer (input: when read; output: so far)
@@ -326,7 +337,7 @@ F_WID           = 45                   ; the width
 F_FLGS          = 46                   ; FL_BKC
 F_POS           = 47                   ; the column
 FDBSIZ          = 48                   ; the device-independent part's size
-DATOFS          = 48                   ; the record's buffer, 128 bytes (DATPSC)
+DATOFS          = 48                   ; the buffer, 128 bytes (DATPSC)
 FD_SIZ          = DATOFS + 128         ; random: the record's length
 FD_LOGH         = FD_SIZ + 2           ; OO-2: the logical record's top byte (the source's FD_PHY,
                                        ;   the physical record in the buffer, which nothing set; its
@@ -335,12 +346,7 @@ FD_LOG          = FD_LOGH + 2          ; the logical record (its low 16 bits)
 FD_OPS          = FD_LOG + 2           ; the place in the record
 F_CLOCH         = FD_OPS + 2           ; OO-2: F_CLOC's top byte, 24 bits
 FDBLEN          = F_CLOCH + 1          ; an FDB's bytes (185)
-DATPSC          = 128                  ; a record's bytes
-FCB_DV          = F_FCB + 0            ; the drive: 0 the current one, 1 A:
-FCB_FN          = F_FCB + 1            ; the name, 8 bytes, then the type, 3
-FCB_EX          = F_FCB + 12           ; OO-2: CP/M's EX, S1, S2, RC
-FCB_NR          = F_FCB + 32           ; CP/M's CR, the next record (MS-DOS's NR)
-FCB_RN          = F_FCB + 33           ; CP/M's R0-R2, the random record (MS-DOS's 4 bytes)
+DATPSC          = 128                  ; the buffer's bytes
 
 ; The disk device's functions (GIO86U's G_*: DSKDSP's entries, GIODSK.ASM).
 G_EOF           = 0
@@ -686,7 +692,7 @@ STKTMP          = $FD                  ; TXSS's A, TABY's X: a macro's byte, hel
 RBPB            = RBP + 2              ; $0E: FOUT's powers' bank, bank A
 .define CS      f:
 .define CPTR(p) [p]
-.global BDOS
+.global CONKEY, CONRDL, CONOUT, CONST, LPTOUT, OSEXIT ; OODOS.ASM
 .global TPATOP                         ; the workspace's last byte (OOBASIC.CFG)
 .global STROUTC, PTRC8
 .macro  PTRCODE
@@ -694,8 +700,7 @@ RBPB            = RBP + 2              ; $0E: FOUT's powers' bank, bank A
 .endmacro
 .global WSEND                          ; the workspace's RAM's end (START.ASM): TXTTAB less 1
 .macro  EXIT
-        LDY     #P_TERMCPM
-        JMP     BDOS
+        JMP     OSEXIT
 .endmacro
 .macro  TPALO
         LDA     #<TPATOP
@@ -762,40 +767,7 @@ RBPB            = RBP + 2              ; $0E: FOUT's powers' bank, bank A
         LDA     STKTMP
 .endmacro
 
-; --- OODOS.ASM's functions --------------------------------------------------------------------
-;
-; JSR BDOS, the number in Y, A or A and X (high) its argument and result: CP/M's numbers, as OODOS 1.x had them, which
-; OODOS.ASM answers with OODOS 2.x's calls.
-P_TERMCPM       = 0
-C_WRITE         = 2
-L_WRITE         = 5
-C_RAWIO         = 6
-C_READSTR       = 10
-C_STAT          = 11
-DRV_ALLRESET    = 13
-DRV_SET         = 14
-F_OPEN          = 15
-F_CLOSE         = 16
-F_SFIRST        = 17
-F_SNEXT         = 18
-F_DELETE        = 19
-F_MAKE          = 22
-DRV_GET         = 25
-F_DMAOFF        = 26
-F_ATTRIB        = 30
-F_READRAND      = 33
-F_WRITERAND     = 34
-F_SIZE          = 35
-F_ERRMODE       = 45
-O_PHYSADDR      = 73
-O_FRAME         = 80
-O_DMA           = 83
-T_SET           = 104
-T_GET           = 105
-C_MODE          = 109
-FT_COUNT        = 1
-DM_LOAD         = 1
-DM_COPY         = 2
+; --- The video card's copies (OEMSCN.ASM VDO's numbers) ---
 DM_VWRITE       = 7
 DM_VREAD        = 8
 DM_VCOPY        = 10

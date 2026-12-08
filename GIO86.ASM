@@ -9,17 +9,17 @@
 
 .export BAKCHR, BCHRSI, BINPSV, BINSAV, BLOAD, BSAVE, BXVEC, CLOSE, CLS, CLSALL, CLSALP, CLSFIL, COLOR, CRDH
 .export CRDL, CRDO, CRDONZ, CRFIN, CRIFEL, DERBFM, DERBRN, DERDFL, DERDNA, DERFAE, DERFAO, DERFNF, DERFNO
-.export DERFOV, DERIFN, DERIOE, DERRAD, DERRPE, DERTMF, DEVBIN, DEVBOT, DPUTG, DSBSV, FDBTAB, FILFNP, FILGET
-.export FILINP, FILMOD, FILNAM, FILOPT, FILSCN, FILSET, FINLPT, FINPRT, FLUSHR, FSTLOD, GETDAT, GETPTR, GFCODE
+.export DERFOV, DERIFN, DERIOE, DERRAD, DERRPE, DERTMF, DEVBIN, DEVBOT, DPUTG, DSBSV, FDB0, FDBTAB, FILFNP, FILGET
+.export FILINP, FILMOD, FILOPT, FILSCN, FILSET, FINLPT, FINPRT, FLUSHR, FSTLOD, GETDAT, GETPTR, GFCODE
 .export GIOINP, INCHR, INCHSI, INDSKC, INIFDB, KEY, KYBGET, LDFLG, LDRUN, LOCATE, NAMSCN, NULOPM, OPEN, OUTDO
 .export PRGFIL, PRINT, PTRAIL, RUNFLG, SCDASC, SCDBIN, SCREEN, SETPTR, SNEND, UPDPOS, WIDTH
-.import ADVERR, BUFPHY, BXFER, B_CLSP, B_COLORP, B_DSP816, B_DSR816, B_GWWIDP, B_KEYDP, B_KEYSP, B_KTSET
+.import ADVERR, DSKREL, BLKOUT, B_CLSP, B_COLORP, B_DSP816, B_DSR816, B_GWWIDP, B_KEYDP, B_KEYSP, B_KTSET
 .import B_LOCATP, B_LOCLIM, B_SCRNP, B_SWIDP, B_TXRUN, CHRGTR, CONINT, DEVTBL, DVINI, DVPTR, EOSCHK2, ERROR
 .import FADDH, FCERR, FILDVC, FILOPN, FILWID, FIXINPP, FOUT, FRCINT, FRCSNG, FREFAC, FREFDB, FRESTR, FRMEVL
-.import FRQINT, GARBA2, GETBYT, GETYP, GTPRMS, IMOD, INCHRI, INTID2, ISFLIO, KYBQ, KYBQIN, KYBQOUT, LDBLK
-.import LINLEN, LPOUT1, LSTCHR, MAKINT, MEMSIZ, MOERR, NHI, P73, PATHCP, PBAS, PEXT, PRGFIN, PRINUS, QINT
+.import FRQINT, GARBA2, GETBYT, GETYP, GTPRMS, IMOD, INCHRI, INTID2, ISFLIO, KYBQ, KYBQIN, KYBQOUT, LDADR
+.import LINLEN, LPOUT1, LSTCHR, MAKINT, MEMSIZ, MOERR, NHI, PATHCP, PBAS, PEXT, PRGFIN, PRINUS, QINT
 .import REDDY, RUNBUF, SAVFRE, SAVSEG, SCCPTR, SCNDEV, SCNINT, SCRMOD, SETEV1, SIGNS, SKPNAM, SNERR, STRLIT
-.import STRPRT, STRTAB, SYNCHR, TXBUF, TXLEN, TXSYNC, WRITES
+.import STRPRT, STRTAB, SYNCHR, TXBUF, TXLEN, TXSYNC
 
 CLMWID          = 14                   ; OEM.H: the print zones' width
 ERRBFN          = 52                   ; GWDATA.ASM's disk errors
@@ -38,7 +38,6 @@ ERRRAD          = 74
 ERRFOV          = 50                   ; FIELD overflow
 ERRBRN          = 63                   ; Bad record number
 ERROM           = 7                    ; Out of memory
-FNAML           = 11                   ; MSDOSU's: a name and type's bytes
 BSVFID          = $FD                  ; GIO86U's: a BSAVE file's first byte
 PMAX            = 8
 
@@ -68,7 +67,7 @@ CLSALL:         PHA                    ; A kept, as the 8086's PUSH AX keeps it
 ;   CLSALP CLSFIL   every file closed, or one
 ;   INCHR INCHRE    the next byte from PTRFIL's file (INCHR: Input past end at
 ;   INDSKC INCHSI   its end; the others C set), BAKCHR to back one up
-;   NAMSCN PARDEV   a file's name, drive and type to FILNAM
+;   NAMSCN PARDEV   a file's name, its device to FILDEV or its path to PATHA
 ;   INIFDB FDBPTR   an FDB made, or found by its number; FFREE frees one
 ;   FALLOC XFRSTR   and a random file's FIELD buffer taken from the string
 ;   UPDSTD SKPNAM   space, or given back, the strings moved (FIVEO.ASM's
@@ -645,14 +644,11 @@ DEVSWD:         BCC     @dev
 
 ; --- NAMSCN, PARDEV (GIO86.ASM 1486) ------------------------------------------------------
 
-; NAMSCN: a file's name, a string formula; NAMSC1: the one just evaluated. A device of the table (FILDEV
-; negative, PARDEV's): the rest of the string, its options, goes to FILOPT, ended by a 0 (64 bytes or more is
-; Bad file name), for the device's open to read; C clear. Else a disk file: FILDEV its drive (0 the current one,
-; 1 A), FILNM its name and type, 8 and 3, padded with spaces: a "." starts the type, which C returns set for.
-; "*", "?" or a control character is Bad file name; so is a name with only a type, or a "." in the type. A name
-; of more than 8 with no "." runs on into the type, and what passes 11 is dropped (the 8086's). OO-2: the name
-; goes upper case, as CP/M's FCBs take names. TXTPTR is kept. X counts the bytes put (the 8086's DX is FNAML
-; less it).
+; NAMSCN: a file's name, a string formula; NAMSC1: the one just evaluated. A device of the table (FILDEV negative,
+; PARDEV's): the rest of the string, its options, goes to FILOPT, ended by a 0 (64 bytes or more is Bad file name), for
+; the device's open to read; C clear. Else a disk file: the whole string is OODOS's path, PATHA's (GIODSK.ASM PATHCP: "\"
+; made "/", no wild cards, where the 8086 makes an FCB's drive, name and type); C set if its last name has a ".". TXTPTR
+; is kept.
 NAMSCN:         JSR     FRMEVL
 NAMSC1:         JSR     FRESTR         ; BX: the descriptor
                 LDA     (RBL)
@@ -681,68 +677,14 @@ SCOM1:          LDA     #0
                 CLC                    ; "." not scanned
                 RTS
 
-NAMDSK:
-; OODOS ((a)): the whole string a path, PATHA's (OODOS.ASM PATHCP: "\" made "/", a volume's "name:" kept, no
-; wild cards); FILNM blank (the FCB's name bytes hold the file's identity: OODOS.ASM PSYS, SYSCHK's); C set if
-; its last name has a ".".
-                LDA     #0
+NAMDSK:         LDA     #0
                 JSR     PATHCP
                 BCS     ERIFN1
-                LDX     #FNAML - 1
-                LDA     #' '
-:               STA     FILNM,X
-                DEX
-                BPL     :-
-                LDX     #FNAML
                 LDA     PEXT
-                CMP     #1
+                CMP     #1             ; C: a "." scanned
                 RTS
-                CLC                    ; "." not scanned
-                PHP
-                LDX     #0             ; DI: FILNM (the disk's: no other device)
-SCAN1:          LDA     RCL
-                BEQ     FILSPC         ; the end
-                DEC     RCL
-                LDA     (PTR2)
-                INCW    PTR2
-                CMP     #'*'           ; no wild cards
-                BEQ     ERIFN1
-                CMP     #'?'
-                BEQ     ERIFN1
-                CMP     #' '
-                BCS     SCNAM2
+
 ERIFN1:         JMP     DERIFN
-
-SCNAM2:         CMP     #'.'
-                BEQ     FILLNM
-                JSR     UPCASE         ; OO-2
-                STA     FILNM,X
-                INX
-                CPX     #FNAML
-                BNE     SCAN1
-SCNAM3:         PLP
-                RTS
-
-FILLNM:         PLP                    ; "." scanned
-                SEC
-                PHP
-FILNM0:         CPX     #0             ; a type alone
-                BEQ     ERIFN1
-                CPX     #FNAML - 3 + 1 ; a second "."
-                BCS     ERIFN1
-                CPX     #FNAML - 3     ; the type next
-                BEQ     SCAN1
-                LDA     #' '
-                STA     FILNM,X
-                INX
-                BRA     FILNM0
-
-FILSPC:         LDA     #' '           ; a short name padded
-                STA     FILNM,X
-                INX
-                CPX     #FNAML
-                BNE     FILSPC
-                BRA     SCNAM3
 
 ;   OPEN      OPEN mode, [#]n, name[, len] and OPEN name [FOR mode] AS [#]n [LEN = len] (GIO86.ASM OPEN)
 ;   CLOSE     CLOSE [[#]n[, [#]n ...]] (GIO86.ASM CLOSE)
@@ -750,7 +692,7 @@ FILSPC:         LDA     #' '           ; a short name padded
 ;   BSAVE     BSAVE name, offset, length and BLOAD name[, offset] (
 ;   BLOAD     tail): BPARMS here, then GIO86.ASM BSAVEP and BLOADP
 
-; BSAVE, BLOAD (GIO86.ASM 307, 331): BPARMS here, which is parsing alone (the name by NAMSCN, whose FILNAM and
+; BSAVE, BLOAD (GIO86.ASM 307, 331): BPARMS here, which is parsing alone (the name by NAMSCN, whose PATHA and
 ; FILDEV wait in RAM, as LIST's NULOPM finds them; the numbers by ADRGET), and the run checked whole by DSRUNH
 ; (BRUN; DSRUN until) before BSAVEP, or after BLOADP has read the file's header and before BLDRUN reads the
 ; bytes (GIO86.ASM). a run on the screen page DSRUN stages in bank 8's RAM (the page's bytes, for BSAVEP to
@@ -858,9 +800,8 @@ BRUN:
 ; (BHDR), then the bytes.
 ;
 ; BSAVEP: RDL-RAH the header (DX the segment, BX the offset, AX the length),
-; RSI-RDI's first byte the run's 20-bit start. The run is copied into file
-; 0's buffer by DM_COPY a piece at a time (BXFER), a full record written
-; first (WRITES); LODEND's close (FINPRT) writes the last.
+; RSI-RDI's first byte the run's 24-bit start. The run is written straight from there (BLKOUT); LODEND's close (FINPRT)
+; writes the ^Z.
 BSAVEP:         JSR     BCHK
                 LDX     #5
 @h:             LDA     RDL,X
@@ -871,7 +812,6 @@ BSAVEP:         JSR     BCHK
                 LDA     #MD_SQO
                 JSR     NULOPM
                 JSR     SCDBIN
-                JSR     BUFPHY
                 LDA     #BSVFID
                 JSR     BOUT
 ; OUT16 (GIO86.ASM 2223): BHDR's three words to the file.
@@ -887,37 +827,8 @@ OUT16:          LDY     #0
                 STA     RCL
                 LDA     BHDR+5
                 STA     RCH
-BSVLP:          LDA     RCL            ; the bytes left
-                ORA     RCH
-                BEQ     LODEND
-                LDY     #F_ORCT
-                LDA     (FDBP),Y
-                CMP     #DATPSC
-                BNE     :+
-                JSR     WRITES         ; a full record: written, F_ORCT 0
-                LDA     #0
-:               PHA                    ; the place in the buffer
-                EOR     #$FF           ; T0: the room left, or CX if less
-                SEC
-                ADC     #DATPSC
-                STA     T0
-                STZ     T1
-                LDA     RCH
-                BNE     :+
-                LDA     RCL
-                CMP     T0
-                BCS     :+
-                STA     T0
-:               PLA
-                PHA
-                CLC
-                ADC     T0
-                LDY     #F_ORCT
-                STA     (FDBP),Y
-                PLA
-                LDX     #3             ; to the buffer
-                JSR     BXFER
-                BRA     BSVLP
+                JSR     BLKOUT
+                BRA     LODEND
 
 BLDRUN:         JSR     BSTART
                 JSR     INPBLK
@@ -963,10 +874,10 @@ BCHK:           TXA
                 JMP     DERBFM
 :               RTS
 
-; BSTART: LDBLK+8-10 the run's start, from RSI-RDI's first byte.
+; BSTART: LDADR the run's start, from RSI-RDI's first byte.
 BSTART:         LDX     #2
 @s:             LDA     RSI,X
-                STA     LDBLK+8,X
+                STA     LDADR,X
                 DEX
                 BPL     @s
                 RTS
@@ -1028,53 +939,15 @@ BPARM3:         JSR     SYNCHR
 
 ; --- DSRUNH, DSPUTH: BLOAD's and BSAVE's runs --------------------------------------------------
 
-; (option 3 of 2026-11-19): moved here from the graphics' seed (OEMGFX.ASM) to give the graphics room, the
-; routines as they were there but for their names and two things: what they need of the graphics (its graphics
-; mode) comes by one call to DSINFO, on the screen page's path only; and the scratch byte (the probe's DM_COPY
-; target, and DSPUTH's ^Z test) is this block's own, its physical address found by function 73 at the first run
-; (DSSPH). BSAVE and BLOAD call them here without a call. DSADR, BLKOF, DSPAGE, DSVX, DSSWAP and DSCALL are
-; copies of the graphics', which DSBYTE (PEEK and POKE) keeps.
-;
-;   DSRUNH    BLOAD's and BSAVE's run checked whole, before anything moves: its 20-bit start returned; a run on
-;             the screen page staged in bank 8's RAM
-;   DSPUTH    after BLOAD's BLDRUN: a run DSRUNH staged for the screen page, from bank 8's RAM to the card, as
-;             far as the file gave bytes
-;
-; DSRUN's run is linear, from segment x 16 + offset for its length (the
-; 8086 wraps the offset inside the segment: a recorded deviation). Refused,
-; Illegal function call: a run past $FFFFF (it would meet bank F, OODOS's);
-; one that meets bank 8 but for a run on the screen page; one with any
-; 16 KB block that function 83 won't copy from, found by a one-byte DM_COPY
-; from each block's first byte (83 decides by the block, so one byte
-; answers for all of it). A length of 0 is no run: nothing checked.
-;
-; the screen page (-6 of 2026-11-18): a run inside bank 8, in screen mode, whose last byte is below the page's
-; reach (DSRUN routes it by the 20-bit address, as DSBYTE does) is staged in bank 8's own RAM at its own
-; address, $80000 + its offset (GW-BASIC's after GX_BANK8, B7's question 1): DSSRUN copies the page's bytes
-; there by DM_VREAD, BSAVEP saves them from there and BLDRUN loads the file over them, and DSPUT then writes to
-; the card by DM_VWRITE the bytes the file gave (a file shorter than its header: those before its last record's
-; ^Z), so the rest stays as it was, as a PC's BLOAD. The file code is unchanged: its DM_COPY and DM_LOAD reach
-; only GW-BASIC's RAM, and the card only function 83's port operations. Refused, Illegal function call: in
-; console mode, a run from bank 7 into bank 8 or from it into bank 9, and one past the reach. The staging takes
-; $80000 up to the reach ($812BF at most): nothing else of GW-BASIC's uses bank 8's RAM.
-;
-; SCREEN 1 and 2's page (the PC's CGA layout): DSSRUN's DSGSR, the run's last byte below
-; &H4000, staged the same way, $80000 up to $83FFF; BSAVE's staging filled from the card and BLOAD's written to
-; it by DSGRUN (one call each), which only the graphics may do (the aperture). The gaps (&H1F40-&H1FFF,
-; &H3F40-&H3FFF) are bank 8's RAM at their own address: never filled, never written to the card, so BSAVE saves
-; them and BLOAD keeps the file's there.
-
-; DSRUNH: DX the segment, BX the offset, CX the length (0: none). The run
-; checked whole (above): Illegal function call, nothing moved, if refused;
-; else DX and BL its 20-bit start (DSA).
+; DSRUNH: BLOAD's and BSAVE's run checked whole, before anything moves: DX the segment, BX the offset, CX the length (0:
+; none). Illegal function call if it is refused; else DX and BL its 24-bit start. DSPUTH: after BLOAD's, SCREEN 1 and 2's
+; staging to the card. (OEMGFX.ASM DSR816 and DSP816: segment 0 the workspace's bank, the screen page's segments the
+; page's bytes in the aperture or that staging.)
 DSRUNH:
-; (OODOS's runs are OEMGFX.ASM DSR816: segment 0 the workspace's bank, the screen page's segments the page's
-; bytes in the aperture or SCREEN 1 and 2's staging; the file code's DM_COPY and DM_LOAD take the 24-bit
-; address)
                 JSL     B_DSR816
                 RTS
 
-DSPUTH:         JSL     B_DSP816         ; (OEMGFX.ASM's, SCREEN 1 and 2's staging to the card)
+DSPUTH:         JSL     B_DSP816
                 RTS
 
 ;   PRINT LPRNTP   PRINT and LPRINT (PRINT, LPRINT): items, ";", ","'s
@@ -1663,25 +1536,16 @@ NULOPN:         STZ     RCL
 NAMBAS:         LDA     FILDEV
                 BMI     NAMBAX
                 LDA     PEXT           ; OODOS: PATHA's last name with no "."
-                BNE     NAMBAX         ; (OODOS.ASM), ".BAS" put on its end
+                BNE     NAMBAX         ; (GIODSK.ASM), ".BAS" put on its end
                 JSR     PBAS
                 BCC     NAMBAX
                 JMP     DERIFN
-                LDA     FILNM+8
-                CMP     #' '
-                BNE     NAMBAX
-                LDA     #'B'
-                STA     FILNM+8
-                LDA     #'A'
-                STA     FILNM+9
-                LDA     #'S'
-                STA     FILNM+10
 NAMBAX:         RTS
 
 ; --- OPNFIL, CLSALL, CLSFIL (GIO86.ASM 830) -----------------------------------------------
 
 ; OPNFIL: file A opened, CX its length (0 the default), FILMOD its mode,
-; FILNAM its drive, name and type: File already open if it is; else the
+; PATHA its path: File already open if it is; else the
 ; device's open (TBLDSP's G_OPN: the disk's DSKOPN, LPTOPN, COMOPN, ...),
 ; A the device id. PTRFIL returns at its FDB.
 OPNFIL:         STA     OPNNUM         ; BX: the number
@@ -1965,11 +1829,12 @@ OUTDO:          PHP
                 JSL     B_TXRUN
                 JMP     @done
 @out:           PHX                    ; X: the device
-                LDY     #C_WRITE
                 CPX     #0
-                BEQ     :+
-                LDY     #L_WRITE
-:               JSR     BDOS
+                BNE     :+
+                JSR     CONOUT
+                PLX
+                RTS
+:               JSR     LPTOUT
                 PLX
                 RTS
 
@@ -2060,10 +1925,10 @@ OUTBLK:         LDX     #G_BOT
                 JMP     PTRDSP
 
 ; FSTLOD (1190): a tokenised program to BX (TXTTAB), its first byte (255 or 254) read: CX the most it may take,
-; FRETOP - 86 - BX; binary (SCDBIN); the block read (INPBLK: the disk's DFSTLD, to BX's physical address,
-; LDBLK+8-10, function 73's). BX returns past it. OO-2: whether it fitted is BINLOD's (DSKCOM.ASM), by the
-; program's links, not the read's C (the 8086's OUTLOD when the file is longer than CX): CP/M's last record runs
-; past the program's end.
+; FRETOP - 86 - BX; binary (SCDBIN); the block read (INPBLK: the disk's DFSTLD, to BX's 24-bit
+; address, LDADR). BX returns past it. OO-2: whether it fitted is BINLOD's (DSKCOM.ASM), by the
+; program's links, not the read's C (the 8086's OUTLOD when the file is longer than CX): a file may run on past the
+; program's end.
 FSTLOD:         SEC
                 LDA     FRETOP
                 SBC     #86
@@ -2083,9 +1948,12 @@ FSTLOD:         SEC
                 STZ     RCH
 :               JSR     SCDBIN
                 LDA     RBL            ; DFSTLD's destination
-                LDX     RBH
-                LDY     #0
-                JSR     P73
+                STA     LDADR
+                LDA     RBH
+                STA     LDADR+1
+                PHB
+                PLA
+                STA     LDADR+2
 INPBLK:         LDX     #G_BIN
                 JMP     PTRDSP
 
@@ -2484,7 +2352,8 @@ FFNXT:          INX
                 CPX     #2 * (NMFILE + 1)
                 BNE     FFNDL
                 JSR     XFRSTR         ; FFOUND
-FFREE2:         LDY     #F_MODE
+FFREE2:         JSR     DSKREL         ; OO-2: a disk file's handle closed
+                LDY     #F_MODE
                 LDA     #0
                 STA     (FDBP),Y
                 DEC     FILOPN
@@ -2839,10 +2708,7 @@ PRTCMA:         .res    1              ; and CL: the last comma column
 BHDR:           .res    6              ; BSAVE's and BLOAD's header: the segment, the offset, the length
 ; GWDATA.ASM's, and what the 8086 keeps on its stack
 FILMOD:         .res    1              ; the mode an OPEN asks for
-FILNAM:                                ; the name an OPEN gives: its drive, name and type
-FILDEV:         .res    1              ; 0 the current drive, 1 A:
-FILNM:          .res    FNAML
-                .res    36 - 1 - FNAML ; the rest of an FCB: FILFCB's (KILL, NAME, FILES; F_PARSE fills 0-23)
+FILDEV:         .res    1              ; the device an OPEN's name gives: negative the table's, else a disk
 RUNFLG:         .res    1              ; a load's: 0 not run, 1 run, $81 run with the files kept
 LDRUN:          .res    1              ; OO-2: bit 7, a text load's end runs it (MAIN's NEWSTT)
 OPNNUM:         .res    1              ; the number of the file being opened (the 8086's BX)
@@ -2862,7 +2728,7 @@ BXVEC:          .res    2              ; and the raw output routine (BX)
 ; FDDAT: each file number's FIELD buffer in the TPA (the 8086's FD_DAT), 0
 ; for none (not random, or not open).
 FDDAT:          .res    2 * (NMFILE + 1)
-; The FDBs: the table's, each FDBLEN bytes, its record's buffer at DATOFS, where the BDOS reads and writes it.
+; The FDBs: the table's, each FDBLEN bytes.
 FDB0:           .res    (NMFILE + 1) * FDBLEN
 
 LDFLG:          .res    1              ; LDBIN's RUNFLG, kept over RUNC

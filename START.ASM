@@ -14,11 +14,11 @@
 .include "os.inc"
 
 .export START, RAMINI, CMDTL
-.import GWINIT, INITSA, DIRBUF, YLDINI
+.import FDB0, GWINIT, INITSA, YLDINI
 .import __DATA_LOAD__, __DATA_RUN__, __DATA_SIZE__
 
 CMDMAX          = 126                  ; the command line's characters kept
-CMDTL           = DIRBUF               ; (GIODSK.ASM's directory record, 128 bytes, free till FILES or KILL runs)
+CMDTL           = FDB0 + NMFILE * FDBLEN + DATOFS ; (file 3's buffer, 128 bytes, free till it is opened)
 
 .ifndef TEST                           ; BASIC's free memory (FRE(0) with no program) has a floor
 .assert TPATOP - 5 - (__DATA_RUN__ + __DATA_SIZE__) >= 60000, lderror, "under 60,000 bytes free for BASIC"

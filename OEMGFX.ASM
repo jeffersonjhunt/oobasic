@@ -688,11 +688,9 @@ HGONE4:         JMP     GONE4
 HFINI:          JMP     FINIH
 
 ; ERDEVP (OO-2: the IBM manual's pp. 91-93): ERDEV or ERDEV$ in a formula (EVALX's, TXTPTR at its $FE),
-; read-only variables: the last device error's code, and its device's name. The OO-2's: a device error is a
-; physical error of OODOS's (appendix A of the Programmer's Guide: 1 Disk I/O, 2 Read Only, 3 File R/O, 4
-; Invalid Drive, 7 Password Error, 8 File Exists, 9 ? in Filename), which PBDOS keeps (ERDVGT): ERDEV is its
-; code (the high byte 0, where a PC's has the device's attributes), 0 before any; ERDEV$ the drive it was on,
-; "A:" to "P:" (the SCB's error drive, $51), "" before any. Returns as EVAL, past the token, CHRGTR's flags. and
+; read-only variables: the last device error's code, and its device's name. The OO-2's: a disk error's OODOS code
+; (GIODSK.ASM DSKERR, ERDVGT: the high byte 0, where a PC's has the device's attributes), 0 before any; ERDEV$ its volume's
+; name and ":", "" before any. Returns as EVAL, past the token, CHRGTR's flags. and
 ; PMAP (PMAPH, below). DATE$, TIME$, PLAY(n) and TIMER are the sound and clock code's (XFUNP, one call, A the
 ; token, TXTPTR at it).
 ERDEVP:         INCW    TXTPTR         ; the token
@@ -723,7 +721,7 @@ ERDEVP:         INCW    TXTPTR         ; the token
                 STA     VALTYP
                 JMP     CHRGTR
 @d:
-                LDA     f:ERDVLN       ; (the volume's name and its ":", OODOS.ASM ERD816; none known, "")
+                LDA     f:ERDVLN       ; (the volume's name and its ":", GIODSK.ASM ERDVNM; none known, "")
                 JSR     STRINI
                 LDA     DSCTMP+1
                 STA     PTR

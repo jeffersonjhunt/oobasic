@@ -19,6 +19,7 @@
 .import ADVERR, ALPTAB, BLTU, BRKTXT, BUF, BUFMIN, B_DSBYTE, CHKINT, CHKSTR, CHNRET, CLEARC, CMDERR, COMARM
 .import CRDO, CRDONZ, CRUNCX, DATLIN, DATPTR, DDERR, DEFTBL, DEL, DLINE, DOCNVF, DOT, DSCTMP, DSKCHP, ENDCON
 .import ENDFOR, ENDPRG, ERREDT, ERRTAB, ERRTXT, FADDS, FILIND, FILINP, FIN, FINDBL, FINLPT, FINPRT, FLGSCN
+.import FLHELD
 .import FORCNT, FORFLG, FORVAR, FRCINT, FRCSNG, FREFAC, FRETMS, FRMCHK, FRMEVL, FVALSV, GETBYT, GETIN2, GETSTK
 .import GETYP, GOTRP, HFINI, HGONE4, HOMSTK, HPOLL, HREADY, HSUM, INEG2, INITFG, INPRT, ISFLIO, ISLET2, ISMID
 .import KBUF, LINOUT, LINPRT, LINRES, LRUN, MAKUPL, MAKUPS, MEMSIZ, NEWSTX, NEXTS, NUMCON, NXTLIN, OCTCNS
@@ -426,6 +427,10 @@ BRKMSG:         LDA     #<BRKTXT
 ; STPRDY pops the line ENDCON or LIST left on its stack; here nothing is left there, so STPRDY is READY.)
 READY:
                 JSR     FINLPT         ; LPT1 to its left margin
+                LDA     #$FF           ; OO-2: the files' waiting bytes written; an error is direct mode's
+                STA     CURLIN
+                STA     CURLIN+1
+                JSR     FLHELD
                 JSR     CRDONZ
                 LDA     #<REDDY
                 STA     PTR

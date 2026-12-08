@@ -11,7 +11,7 @@
 .export CHKINT, CHSNS, INCHRI, INKEY, ITSCTC, KEYEV, KEYIN, KEYINI, KTSET, KYBDSP, KYBINI, PKQUE, POLKEY
 .export TIMHK, TRPDEV, TXSYNC
 .import A_CHSNS, A_EVTRP, A_PKQUE, BCHRSI, B_DEVPOL, B_EDTBRK, B_EVP816, B_SNDRST, B_TXRUN, CHRGTR, CRDO
-.import CSRTYP, DERBFM, DEVBIN, DEVBOT, DSCTMP, DSEGZ, EVB, EVWAIT, FILMOD, FINPRT, FLUSH6, INCHSI, INIFDB
+.import CSRTYP, DERBFM, DEVBIN, DEVBOT, DSCTMP, DSEGZ, EVB, EVWAIT, FILMOD, FINPRT, FLHELD, FLUSH6, INCHSI, INIFDB
 .import INRDW, KLED816, KYBGET, KYBQ, KYBQIN, KYBQOUT, MAKINT, POLC8, POLCNT, PUTNEW, SCNGCW, SCNGPS, SCNGWD
 .import SCNPOS, SCNSCW, SCNSOT, SCNSWD, SCRMOD, SETCSR, SETSTR, STOPRG, STRIN1, STRINI, STRTAB, TIMCNT, TIMN
 .import TIMREQ, TXLEN, TXRUN, YIELD
@@ -24,12 +24,12 @@ POLN            = 16                   ; CHKINT: statements between looks at the
 
 .code
 
-;   POLKEY CHKINT      the keys typed while BASIC runs: function 11 says one
-;                      waits, function 6 reads it. ^C breaks (ITSCTC, as
+;   POLKEY CHKINT      the keys typed while BASIC runs: CONST says one
+;                      waits, CONKEY reads it. ^C breaks (ITSCTC, as
 ;                      GIOKYB.ASM's); ^S waits for another key; the others
 ;                      go in the keyboard queue for INKEY$ and the next
 ;                      line. CHKINT, NEWSTT's, looks once in POLN
-;                      statements, so a statement doesn't pay a BDOS call
+;                      statements, so a statement doesn't pay an OODOS call
 ;   CHSNS INKEY        INKEY$: a key from the queue, or the null string
 
 KYBINI:         STZ     KYBQIN         ; INITQ
@@ -162,7 +162,8 @@ KYBOPX:         LDX     #255
 
 ; INCHRI (GIOKYB.ASM's, the OEM's: the project's own): the next key typed,
 ; not echoed, waited for (CHSNS: the keys polled, ^C breaks).
-INCHRI:         JSR     CHSNS
+INCHRI:         JSR     FLHELD         ; the files' waiting bytes written
+                JSR     CHSNS
                 BNE     @x             ; (none queued, so the next poll's first read waits, in screen mode: the
                 LDA     #1             ; wait sleeps; the console's mode doesn't read it)
                 STA     f:EVWAIT
@@ -215,13 +216,10 @@ POLKEY:         PHP
                 JSR     EVPOLL
                 BRA     POLKYX
 
-GETKLP:         LDY     #C_STAT
-                JSR     BDOS
+GETKLP:         JSR     CONST
                 CMP     #0
                 BEQ     POLKYX
-                LDA     #$FF
-                LDY     #C_RAWIO
-                JSR     BDOS
+                JSR     CONKEY
                 CMP     #3
                 BEQ     ITSCTC
                 CMP     #$13
@@ -229,9 +227,7 @@ GETKLP:         LDY     #C_STAT
                 JSR     PKQUE
                 BRA     GETKLP
 
-GOTCTS:         LDA     #$FD           ; CNTCCN's pause: the next key
-                LDY     #C_RAWIO
-                JSR     BDOS
+GOTCTS:         JSR     CONKEY         ; CNTCCN's pause: the next key
                 CMP     #$13
                 BEQ     GOTCTS
                 CMP     #3
