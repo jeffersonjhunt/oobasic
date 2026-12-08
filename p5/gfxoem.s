@@ -1474,7 +1474,6 @@ BIT7:           .byte   $80, $40, $20, $10, $08, $04, $02, $01
 NSFST:          .byte   $F0, $80, $FF, $F0, $80, $FF ; NSETCX's: a byte's first pixel (7e5:
 NSLST:          .byte   $0F, $01, $FF, $0F, $01, $FF ;   bytes, by GMODEV from 1), its last,
 NSPPB:          .byte   2, 8, 1, 2, 8, 1 ;   its pixels
-GNBNK:          .byte   3, 3, 4, 8, 3, 30 ; 7e5: the page's banks (NEWBNK; 7g: SCREEN 13's 30)
 TPNT:           .byte   4, 8, 1, 2, 8, 1 ; 7e5: a tile byte's pixels (TSET: 8 / the bits)
 GOUBT:          .byte   $33, $FF, $FF, $FF, $FF, $FF ; 7e3: GBPRE's complement, by mode (1-6)
 GOPT:           .addr   GBOR, GBAND, GBPRE, GBPS, GBXOR ; 7e3: GOPB's, by action

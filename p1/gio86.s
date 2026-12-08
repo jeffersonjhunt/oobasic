@@ -4,7 +4,7 @@
 ; GIO86.ASM's PRINT and LPRINT, translated, in block P1 (hw/oodos.md, "The
 ; plan, phase 7"), with the device routines they use:
 ;
-;   PRINTP LPRNTP   PRINT and LPRINT (PRINT, LPRINT): items, ";", ","'s
+;   PRINT LPRNTP   PRINT and LPRINT (PRINT, LPRINT): items, ";", ","'s
 ;                   print zones, TAB( and SPC(, numbers as $FOUT gives them
 ;                   with a space after, the device's width
 ;   PTRGPS          the current output's column
@@ -24,12 +24,10 @@
 
 .include "gwbasic.inc"
 
-;@entry PRINTP
-;@entry LPRNTP
+;@entry PRINT
 ;@entry ADRGET
-;@entry ADRGTS
-.export PRINTP, LPRNTP, PTRGPS, PTRWDC, ADRGET, ADRGTS
-.import CHRGTR, FRMEVL, GETYP, FOUT, STRLIT, STRPRT, CRDO, FINPRT, OUTDO, SIGNS
+.export PRINT, PTRGPS, PTRWDC, ADRGET
+.import CHRGTR, FRMEVL, GETYP, FOUT, STRLIT, STRPRT, CRDO, FINPRT, OUTDO
 .import SYNCHR, FRQINT, IMOD, LINLEN, FILWID, TXSYNC, FCERR
 
 CLMWID          = 14                   ; OEM.H: the print zones' width
@@ -38,11 +36,7 @@ CLMWID          = 14                   ; OEM.H: the print zones' width
 
 ; LPRINT (GIO86.ASM 431): to LPT1 (PTRFIL $FFFF), then as PRINT. PRINT
 ; (433): a "#" is a file's, for output (FILGET, MD_SQO in CL: P4's).
-LPRNTP:         LDA     #$FF
-                STA     PTRFIL
-                STA     PTRFIL+1
-                BRA     PRINT1
-PRINTP:         CMP     #'#'           ; FILGET's own first test
+PRINT:         CMP     #'#'           ; FILGET's own first test
                 BNE     PRINT1
                 LDX     #MD_SQO
                 STX     RCL
@@ -254,15 +248,7 @@ PTRWDC:         LDA     PTRFIL+1       ; 0 the console; a file's FDB in W3's
                 RTS
 
 ; ADRGET (GIO86.ASM 766): a formula as 0..65535 in DX (FRQINT's), TXTPTR
-; past it. ADRGTS (OO-1, P4's GET and PUT): the same, C set if the formula
-; was negative (a record number, which FRQINT would take as 65535 for -1).
-ADRGTS:         JSR     FRMEVL
-                JSR     SIGNS          ; (a string: Type mismatch, as FRQINT's)
-                PHA
-                JSR     ADRGE2
-                PLA
-                ASL     A
-                RTS
+; past it.
 ADRGET:         JSR     FRMEVL
 ADRGE2:         JSR     FRQINT
                 LDA     FACLO

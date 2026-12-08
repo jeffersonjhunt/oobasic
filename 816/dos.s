@@ -1002,7 +1002,7 @@ RAISE:          JSR     OSERR
                 JMP     DERFNF
 :               JMP     PHYERR
 
-; KILONE: KILL of one file, PATHA (P4's KILLP has found it and checked it isn't open).
+; KILONE: KILL of one file, PATHA (P4's KILL has found it and checked it isn't open).
 KILONE:         REP     #$30
                 LDA     #.loword(PATHA)
                 LDY     #^PATHA

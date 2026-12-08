@@ -24,8 +24,8 @@
 ;@entry GWINIT
 ;@entry CMDERR
 .export GWINIT, CMDERR
-.import STROUT, CRDO, SYSTME, LOAD, MEMSIZ, TEMPST, TOPMEM, BSTOP, BSTACK, INITSA, INITEND
-.import INITFG, OLDMOD, BUFMIN, KBUF, ERROR, BUF, CHRGTR
+.import STROUT, CRDO, SYSTME, MEMSIZ, TEMPST, TOPMEM, BSTOP, BSTACK, INITSA
+.import INITFG, BUFMIN, KBUF, ERROR, BUF, CHRGTR
 .import MAKUPL, SYNCHR, SNERR, LINGET, OCTCNS, SAVSEG, SCRMOD, TXLEN, MAXREC
 
 .import CMDTL, TOCONS
@@ -34,25 +34,6 @@ CMDT            = CMDTL                ; (CPU816: the command line, 816/main.s's
 .code
 
 GWINIT:
-; GWINI, the OEM's: the console mode kept for SYSTEM, then bit 3 set, so a
-; ^C is GW-BASIC's break and doesn't end the program.
-                LDA     #$FF
-                LDX     #$FF
-                LDY     #C_MODE
-                JSR     BDOS
-                STA     OLDMOD
-                STX     OLDMOD+1
-                ORA     #$08
-                LDY     #C_MODE
-                JSR     BDOS
-; OO-1: error mode $FE (function 45): a physical error (a drive with no
-; image, a disk that fails) is said by the BDOS and returned, and P4's PBDOS
-; makes it GW-BASIC's error, as the 8086's DSKERR takes MS-DOS's critical
-; errors; the default mode would end GW-BASIC. SYSTEM needn't put it back:
-; the CCP sets the default mode before each program it runs.
-                LDA     #$FE
-                LDY     #F_ERRMODE
-                JSR     BDOS
                 STZ     TTYPOS
                 STZ     LPTPOS
                 STZ     PTRFIL
@@ -70,22 +51,10 @@ GWINIT:
                 STZ     SAVSEG
                 STZ     SAVSEG+1
                 BJSR    SCRSTR         ; console's mode, SCRMOD 0. T1's harness has neither)
-; 7d1: in screen mode (SCRMOD, GXSTRT's choice) ^S and ^P are GW-BASIC's too,
-; so the console mode gets bit 1 as well ($0A: the Programmer's Guide,
-; chapter 8), and the cooked keys' drain (function 11) never stops on a ^S;
-; then SCNIPL's start-up, P6's: the screen cleared, the cursor home, the
-; layer shown, before the banner. A/X: the text pages, GXSTRT's.
+; On its own screen (SCRMOD, SCRSTR's choice): SCNIPL, the screen cleared, the cursor home, the layer shown, before
+; the banner.
                 BIT     SCRMOD
                 BPL     NOSCRN
-                STA     RDL
-                STX     RDH
-                LDA     OLDMOD
-                ORA     #$0A
-                LDX     OLDMOD+1
-                LDY     #C_MODE
-                JSR     BDOS
-                LDA     RDL
-                LDX     RDH
                 FJSR    SCNIPL
 NOSCRN:
 ; CPMVR1's (GWINIT.ASM 158): no CHAIN, no MERGE under way.

@@ -4,7 +4,7 @@
 ; GWMAIN.ASM's POKE, in block P3 (hw/oodos.md, "The plan, phase 7": 7c's
 ; tail), reached by its home block stub (p8/far3.s):
 ;
-;   POKEP     POKE address, byte: the byte to DEF SEG's segment x 16 + the
+;   POKE     POKE address, byte: the byte to DEF SEG's segment x 16 + the
 ;             address
 ;
 ; As PEEK (p1/peek.s): straight to the CPU's own address under segment 0
@@ -15,15 +15,15 @@
 
 .include "gwbasic.inc"
 
-;@entry POKEP
-.export POKEP
+;@entry POKE
+.export POKE
 .import FRMQNT, PRODIR, SYNCHR, GETBYT, SAVSEG
 
 .code
 
-; POKEP (GWMAIN.ASM 3062): the address (FRMQNT: DX), kept on the 6502's
+; POKE (GWMAIN.ASM 3062): the address (FRMQNT: DX), kept on the 6502's
 ; stack as the 8086 keeps it on its own; PRODIR; ","; the byte (GETBYT).
-POKEP:          JSR     FRMQNT
+POKE:          JSR     FRMQNT
                 LDA     RDH            ; PUSH DX
                 PHA
                 LDA     RDL

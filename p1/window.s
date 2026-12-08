@@ -54,7 +54,6 @@ WC              = 0                    ; x1, y1, x2, y2 (4 bytes each)
 WAX0            = 16                   ; x's v0, s, o; y's 12 on
 WMX             = 40                   ; the viewport's last x, y, VIEW SCREEN's x, y (7e5: words)
 WSX             = WMX + 4
-WSY             = WMX + 6
 WT              = 48                   ; WAXIS's span
 WTX             = 52                   ; WINXY's x and y
 WTY             = 56

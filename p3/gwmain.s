@@ -8,12 +8,12 @@
 ;             the error again: RESTRP), ON n GOTO and ON n GOSUB (NTONGS,
 ;             NTONG1, ISGOSU, LOOPON); ON event GOSUB (step e's: NTOERR,
 ;             ONGSB0, RSTRAP, with p3/gwsts.s's ONGOTP and SETGSB)
-;   RESUMEP   RESUME, RESUME 0, RESUME NEXT, RESUME line
-;   ERRORSP   ERROR n
+;   RESUME   RESUME, RESUME 0, RESUME NEXT, RESUME line
+;   ERRORS   ERROR n
 ;
 ; and step a2's:
 ;
-;   OPTIONP   OPTION BASE 0 or 1
+;   OPTION   OPTION BASE 0 or 1
 ;   RANDOMP   RANDOMIZE n, and RANDOMIZE alone, which asks for the seed
 ;   FRMQNT    a formula as 0..65535 in DX (CLEAR's GETMPM, p3/bimisc.s)
 ;
@@ -46,16 +46,16 @@
 .include "gwbasic.inc"
 
 ;@entry ONGOTOP
-;@entry RESUMEP
-;@entry ERRORSP
-;@entry OPTIONP
+;@entry RESUME
+;@entry ERRORS
+;@entry OPTION
 ;@entry RANDOMP
 ;@entry AUTOP
 ;@entry MAINA
 ;@entry AUTAST
 ;@entry RESEQP
 ;@entry RTNTRP
-.export ONGOTOP, RESUMEP, ERRORSP, OPTIONP, RANDOMP, FRMQNT
+.export ONGOTOP, RESUME, ERRORS, OPTION, RANDOMP, FRMQNT
 .export AUTOP, MAINA, AUTAST, RESEQP, RTNTRP
 .import CHRGTR, SYNCHR, LINGET, LINGT2, FNDLIN, GOTO2, ONTOK, DATA, GETBYT
 .import BUF, PRELOD
@@ -178,7 +178,6 @@ LOOPON:         DEC     RCL
 ; The 8086's POP BX, and if the trap is on (F_TRPO), RSTTRP: the stop GOTRP
 ; put on it taken off, so a request kept meanwhile is taken now.
 F_TRPO          = T_ON                 ; GWMAIN.ASM 2172: after a trap's GOSUB, the trap
-F_TRPS          = T_STOP               ; is stopped; RETURN clears the stop
 RTNTRP:         LDA     (FORPTR)       ; BX: the trap's flag
                 STA     RBL
                 LDY     #1
@@ -198,7 +197,7 @@ RTNTRP:         LDA     (FORPTR)       ; BX: the trap's flag
 ; by DATA). RESUME line: GOTO2's. ONEFLG cleared on each way out, after
 ; GOTO2 (so its Undefined line number isn't trapped); a statement not ended
 ; is left to NEWSTT's Syntax error.
-RESUMEP:        LDA     ONEFLG
+RESUME:        LDA     ONEFLG
                 BNE     :+
                 JMP     REERR
 :               STZ     ERRFLG
@@ -252,7 +251,7 @@ NOTBGL:         INCW    TXTPTR         ; the statement's start
 
 ; ERRORS: ERROR n, 1-255: error n (0, or more than 255: Illegal function
 ; call); a statement not ended is left to NEWSTT's Syntax error.
-ERRORSP:        JSR     GETBYT
+ERRORS:        JSR     GETBYT
                 BEQ     :+
                 RTS
 :               LDA     RDL
@@ -267,7 +266,7 @@ GOERR:          JMP     ERROR          ; GWMAIN.ASM 2535 GOERR
 ; a name as it is): 0 or 1, else Syntax error. The base it has already: nothing
 ; more. Another: Duplicate Definition if OPTION BASE has set one before, or if
 ; there is an array (ARYTAB not STREND); else OPTVAL, and OPTFLG set.
-OPTIONP:        JSR     SYNCHR
+OPTION:        JSR     SYNCHR
                 .byte   'B'
                 JSR     SYNCHR
                 .byte   'A'

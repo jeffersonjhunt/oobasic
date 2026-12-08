@@ -11,9 +11,9 @@
 .export OPTAB, RELBIT, FRCTBL, DBLDSP, SNGDSP, INTDSP, FUNDSP, NUMCON
 .import FADD, FSUB, FMULT, FDIV, FCOMP, IADD, ISUB, IMULT, INTDIV, ICOMP
 .import DMULT, DDIV, DADD, DSUB, DCOMP, FRCDBL, FRCINT, CHKSTR, FRCSNG
-.import SGN, VINT, VABS, FIXER, NOTSPK, FILFUN, LPOS, F_PEEK, F_SPOS, JOYF
-.import LEFT, RIGHT, MID, FRE, LEN, ASC, CHR, SPACE, F_STR, F_VAL, F_STRO, F_STRH
-.import F_SQR, F_RND, F_SIN, F_LOG, F_EXP, F_COS, F_TAN, F_ATN
+.import SGN, VINT, VABS, FIXER, NOTSPK, FILFUN, LPOS, PEEK, F_SPOS, JOYF
+.import LEFT, RIGHT, MID, FRE, LEN, ASC, CHR, SPACE, STR, VAL, STRO, STRH
+.import SQR, RND, SIN, LOG, EXP, COS, TAN, ATN
 
 .rodata
 
@@ -46,11 +46,11 @@ NUMCON:         .byte   CONCON, CONCN2
 FUNDSP:
                 .addr   LEFT, RIGHT, MID ; LEFT$ RIGHT$ MID$
                 .addr   SGN, VINT, VABS
-                .addr   F_SQR, F_RND, F_SIN, F_LOG, F_EXP, F_COS, F_TAN, F_ATN
+                .addr   SQR, RND, SIN, LOG, EXP, COS, TAN, ATN
                 .addr   FRE, NOTSPK, F_SPOS ; FRE INP POS (res/oem.s: 7d1's, in screen mode)
-                .addr   LEN, F_STR, F_VAL, ASC, CHR ; LEN STR$ VAL ASC CHR$
-                .addr   F_PEEK, SPACE  ; PEEK (P1's: res/bistrs.s) SPACE$
-                .addr   F_STRO, F_STRH ; OCT$ HEX$
+                .addr   LEN, STR, VAL, ASC, CHR ; LEN STR$ VAL ASC CHR$
+                .addr   PEEK, SPACE  ; PEEK (P1's: res/bistrs.s) SPACE$
+                .addr   STRO, STRH ; OCT$ HEX$
                 .addr   LPOS           ; LPOS (P4's: res/far4.s)
                 .addr   FRCINT, FRCSNG, FRCDBL, FIXER
 .repeat 3

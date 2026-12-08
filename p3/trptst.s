@@ -22,7 +22,6 @@
 
 .include "gwbasic.inc"
 
-;@entry TRPTSP
 ; 7e2's entries (p3/advgrp.s, p3/draw.s), here, P3's last file, so the
 ; entries before them keep their places (gwgen.py numbers them by file,
 ; then by line).
@@ -30,32 +29,4 @@
 ;@entry DRAWP
 ; 7e3's (p3/advgrp.s), after them.
 ;@entry GPUTA
-.export TRPTSP
-.import EVTRP, EVADR, EVSET, TRPCNT
 
-.code
-
-TRPTSP:         LDA     TRPTST
-                STZ     TRPTST
-                PHA
-                JSR     TRPCNT         ; TRPON as the table has it
-                PLA
-                TAY                    ; Y: the operation
-                AND     #$1F           ; A: the event's id
-                CPY     #$40
-                BCS     @set
-                JMP     EVTRP          ; 00: the event has happened
-@set:           JSR     EVADR          ; DX: the event's flag
-                TYA                    ; 1-3: ON, OFF, STOP
-                LSR     A
-                LSR     A
-                LSR     A
-                LSR     A
-                LSR     A
-                LSR     A
-                TAX
-                LDA     CS TSTOPS - 1,X
-                JMP     EVSET
-
-.rodata
-TSTOPS:         .byte   ON_TK, OFF_TK, STOP_TK

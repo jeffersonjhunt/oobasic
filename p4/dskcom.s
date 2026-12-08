@@ -15,9 +15,9 @@
 ;                   CHNENT, is LOADP's ",R" (p4/fiveo.s CHAINP)
 ;   MERGEP          MERGE name (MERGE, OKGETM, OKGET2)
 ;   SAVEP           SAVE name[,A|,P] (SAVE, GOODSV, ENDOFS)
-;   FIELDP          FIELD [#]n, w AS v$, ...: strings in a random file's FIELD
+;   FIELD          FIELD [#]n, w AS v$, ...: strings in a random file's FIELD
 ;                   buffer
-;   (LSETP, RSETP   LSET and RSET: P3's since the IBM spec's fix-up, p3/dskcom.s)
+;   (LSET, RSET   LSET and RSET: P3's since the IBM spec's fix-up, p3/dskcom.s)
 ;   (CVI to MKD$, FUNDXP: P3's since the fix-up's review round 1, p3/dskcom.s)
 ;
 ; (DSKCOM.ASM's LOAD is LOADP here: the resident LOAD is GW-BASIC's loader,
@@ -39,11 +39,8 @@
 ;@entry LOADP2
 ;@entry MERGEP
 ;@entry SAVEP
-;@entry FIELDP
-;@entry LSETR
-;@entry RSETR
-;@entry FUNDXR
-.export FILIND, DLINE, FIXINPP, LOADP, LOADP2, MERGEP, SAVEP, FIELDP, LSETR, RSETR, FUNDXR
+;@entry FIELD
+.export FILIND, DLINE, FIXINPP, LOADP, LOADP2, MERGEP, SAVEP, FIELD
 .export CHNENT, OKGETM, PRGFLI
 .import GETDAT, DERFOV, GTBYTC, FRMEQL, GETSPA, DOCNVF, VMOVE, VMOVFM
 .import GETYP, CHRGTR, SYNCHR, PTRGET, CHKSTR, STRLT2, INPCOM, FINPRT, GETBYT
@@ -468,13 +465,13 @@ DSKCHR:         JSR     INDSKC
 
 ; --- FIELD (DSKCOM.ASM 541) ---------------------------------------------------------------
 
-; FIELDP: FIELD [#]n, w AS v$[, w AS v$ ...]. The file must be open
+; FIELD: FIELD [#]n, w AS v$[, w AS v$ ...]. The file must be open
 ; (DERFNO) and random (Bad file mode). Each clause makes v$ (a string
 ; variable or element: Type mismatch if not) w bytes (0-255) of the FIELD
 ; buffer, the next after the last clause's; their total past the record's
 ; size (FD_SIZ, TEMPA) is FIELD overflow. FLDTOT is TEMPB, the total; FLDDX
 ; the 8086's DX, the place in the buffer; FLDWID its CL, the width.
-FIELDP:         JSR     FILSCN         ; FDBP; A the mode, Z not open
+FIELD:         JSR     FILSCN         ; FDBP; A the mode, Z not open
                 BNE     :+
                 JMP     DERFNO
 :               CMP     #MD_RND        ; SUB AL,MD_RND
@@ -530,18 +527,6 @@ LOPFLD:         LDA     (TXTPTR)       ; more "AS"s? a comma starts one
                 BCC     LOPFLD
                 INC     FLDDX+1
                 BRA     LOPFLD
-
-; --- LSET, RSET: P3's (p3/dskcom.s) -------------------------------------------------------
-
-; OO-1 (the IBM spec's fix-up, the owner's answer 2: P4's relief): LSET and
-; RSET moved to block P3 whole; they need nothing of P4's, so each is still
-; one far call from the home block's stub. Their two jump table slots here
-; are kept, retired (LSETR, RSETR: an RTS), so P4's later entries keep their
-; places and the blocks that call them are unchanged.
-LSETR:
-RSETR:
-FUNDXR:         RTS                    ; (and FUNDXP's: CVI to MKD$ are P3's too,
-                                       ; review round 1's second move)
 
 .segment "BRAM"
 FLDMAX:         .res    2              ; FIELD's TEMPA: the record's size

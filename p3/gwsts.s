@@ -4,7 +4,7 @@
 ; GWSTS.ASM's VARPTR$, in block P3 (hw/oodos.md, "The plan, phase 7"),
 ; reached from the resident VARPTR (res/gweval.s) by its stub (res/far3.s):
 ;
-;   VARPT2P   VARPTR$(v): a 3-byte string, v's type and the address of its
+;   VARPT2   VARPTR$(v): a 3-byte string, v's type and the address of its
 ;             value (low, high), as VARPTR gives it
 ;
 ; It returns by PUTNEW, a tail call into resident code that returns to EVAL's
@@ -29,18 +29,17 @@
 
 .include "gwbasic.inc"
 
-;@entry VARPT2P
+;@entry VARPT2
 ;@entry SEVSTT
 ;@entry SET1EV
 ;@entry EVTRP
-;@entry EVCLR
 ;@entry TSTCEV
-;@entry COMSP
-;@entry LCOPYP
+;@entry COMS
+;@entry LCOPY
 ;@entry PENTST
-.export VARPT2P
-.export SEVSTT, SET1EV, SEVALL, EVSET, EVADR, ONGOTP, SETGSB, EVTRP, EVCLR, TSTCEV, SETEV1
-.export EOSCHK, EOSCH1, TRPTBL, COMSP, LCOPYP, PENTST
+.export VARPT2
+.export SEVSTT, SET1EV, SEVALL, EVSET, EVADR, ONGOTP, SETGSB, EVTRP, TSTCEV, SETEV1
+.export EOSCHK, EOSCH1, TRPTBL, COMS, LCOPY, PENTST
 .import CHRGTR, SYNCHR, PTRGTN, STRINI, PUTNEW, FCERR, SNERR, GETBYT, ADVERR, SCRMOD, FRMEVL, COMARM
 .import ONTRP, OFFTRP, STPTRP, REQTRP, FRETRP
 
@@ -51,7 +50,7 @@
 ; TXTPTR at the "$": "(", the variable (PTRGTN: PTR 0 if there is none, an
 ; Illegal function call), ")". The type and the address go on the 6502's
 ; stack round STRINI (which may collect), as on the 8086's.
-VARPT2P:        JSR     CHRGTR         ; past the "$"
+VARPT2:        JSR     CHRGTR         ; past the "$"
                 JSR     SYNCHR
                 .byte   '('
                 JSR     PTRGTN
@@ -409,20 +408,6 @@ NOT_ON:         PHP
                 PLP
                 RTS
 
-; EVCLR (GWSTS.ASM 1245): event A reset: its request freed (FRETRP). DX and
-; CX are kept; A, X, RBL and the flags are used.
-EVCLR:          LDX     RDL            ; save DX
-                STX     EVSVDX
-                LDX     RDH
-                STX     EVSVDX+1
-                JSR     EVADR          ; DX: the event's flag
-                LDX     RDL            ; BX: the flag
-                STX     RBL
-                LDX     RDH
-                STX     RBH
-                JSR     FRETRP         ; reset the trap request
-                BRA     NOT_ON
-
 ; PENTST (OO-1, 7g's G6, F3; the manual's p. 248): PEN(n)'s, P7's JOYFP, A
 ; n (0-9): with the pen off (its flag's T_ON clear: PEN ON never given, or
 ; PEN OFF since) Illegal function call; PEN STOP leaves it on. Else PEN(0)
@@ -460,18 +445,18 @@ TSTEVX:         STX     RBL
 
 ; --- COMS, LCOPYS (GWSTS.ASM 1280, 227) ------------------------------------------------
 
-; COMSP: COMS, COM(n) ON, OFF or STOP: SEVSTT for the COM class (NMCOMT
+; COMS: COMS, COM(n) ON, OFF or STOP: SEVSTT for the COM class (NMCOMT
 ; events from COMOFF), TXTPTR at the "(". The trap's flag is set as the
 ; source sets it. OO-1 (7g, ON COM(n): the home block's HPOLL): a port whose
 ; trap goes from OFF to ON has its count taken afresh at the next poll
 ; (COMARM's CA_FRESH and CA_LOOK), so bytes that came while it was off are
 ; forgotten (the manual's p. 198); from STOP it isn't (7g's review r1, R13:
 ; the poll kept its count, and STOP remembers).
-COMSP:          LDY     TRPTBL + 3 * (COMOFF + 1) ; the flags before (A, the
+COMS:          LDY     TRPTBL + 3 * (COMOFF + 1) ; the flags before (A, the
                 PHY                    ; character, kept for SEVSTT's SYNCHR)
                 LDY     TRPTBL + 3 * COMOFF
                 PHY
-.assert NMCOMT = 2, error, "COMSP: two ports"
+.assert NMCOMT = 2, error, "COMS: two ports"
                 LDY     #NMCOMT
                 STY     RCL
                 LDY     #COMOFF
@@ -499,12 +484,12 @@ COMSP:          LDY     TRPTBL + 3 * (COMOFF + 1) ; the flags before (A, the
                 BNE     @p
                 RTS
 
-; LCOPYP: LCOPYS, LCOPY [n]: n 0 if not given (a byte, GETBYT), and the
+; LCOPY: LCOPYS, LCOPY [n]: n 0 if not given (a byte, GETBYT), and the
 ; statement's end; then LCPY, the OEM's copy of the screen to the printer:
 ; OO-1, P6's LCPYP in screen mode (7d2; n taken and not used, the owner's
 ; answer 9), Advanced Feature in console mode (the console's screen is
 ; OODOS's, AGENTS.md).
-LCOPYP:         STZ     RDL            ; DL: 0, the default
+LCOPY:         STZ     RDL            ; DL: 0, the default
                 BEQ     NOPARM         ; the statement's end
                 JSR     GETBYT
 NOPARM:         JSR     EOSCHK

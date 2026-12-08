@@ -37,14 +37,8 @@ GM_TILE         = 1                    ;   SCREEN 1: the tile frame
 GM_MONO         = 2                    ;   SCREEN 2: the doubled mono rows
 GM_M10          = 3                    ;   7e5, the OO-1's: SCREEN 10, bitmap 256
 GM_M11          = 4                    ;   SCREEN 11, bitmap 512
-GM_M12          = 5                    ;   SCREEN 12, mono 640 x 480
 GM_M13          = 6                    ;   7g, the OO-1's: SCREEN 13, bitmap 640
 TILES           = 1000                 ; SCREEN 1: the frame's tiles, then the blank one
-T1PAGES         = 126                  ;   its tiles' card pages (1,001 x 32 bytes, 32,032)
-T1BYTES         = (TILES + 1) * 32
-MAPPAGES        = 16                   ;   the map's (64 x 32 entries of 2 bytes)
-M2BYTES         = 80 * 480             ; SCREEN 2: the mono layer, 38,400 bytes
-M2PAGES         = M2BYTES / 256        ;   150 card pages
 .global GAP                            ; (GW4) the page's first byte in the aperture (p5/gfx.s)
 CSIZE           = 7                    ; C kept by FETCHC: CSAV, its 4 bytes then GXP's 3 (CPU816: its bank byte too)
 ; GXA: the graphics cursor's byte, as an operand (LDA GXA, STA GXA,Y): 1.x's (GXP), in W1; OODOS 2.x's (CPU816,
@@ -53,4 +47,3 @@ CSIZE           = 7                    ; C kept by FETCHC: CSAV, its 4 bytes the
 .define GXA () [GXP]
 G_CPU           = $4000                ; W1, where slot 1 is (vmem.inc's VM_SLOT_CPU)
 G_BANK          = $4000                ; a card bank (VM_BANK)
-GALIGN          = 64                   ; a page on a card bank (16 KB): a byte's bank is its offset's top 2 bits

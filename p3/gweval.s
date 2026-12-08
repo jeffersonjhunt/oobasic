@@ -5,13 +5,13 @@
 ; 7"), each reached by its resident stub (res/far3.s), with GIODSK.ASM's
 ; PRODIR (a protected program's direct line refused):
 ;
-;   DEFP      DEF FN (DEFNC3, SCNLIS), DEF USR (DEFUSR), DEF SEG (DEFNC2,
+;   DEF      DEF FN (DEFNC3, SCNLIS), DEF USR (DEFUSR), DEF SEG (DEFNC2,
 ;             7c's tail: SAVSEG)
-;   FNDOERP   FNname[(arguments)]: the arguments bound to the parameters
+;   FNDOER   FNname[(arguments)]: the arguments bound to the parameters
 ;             (ASGMOR, POPASG, FINASG), the body evaluated (FINVLS), the
 ;             parameters put back (NOCPRS) and the result made the
 ;             function's type (DOCNVF)
-;   USRFNP    USR[n](argument): a 6502 routine in the TPA (SCNUSR), under
+;   USRFN    USR[n](argument): a 6502 routine in the TPA (SCNUSR), under
 ;             segment 0 only (7c's tail)
 ;   ERRDIR    Illegal direct in direct mode; GETFNM: FN's name to PTRGET
 ;
@@ -33,10 +33,10 @@
 
 .include "gwbasic.inc"
 
-;@entry DEFP
-;@entry FNDOERP
-;@entry USRFNP
-.export DEFP, FNDOERP, USRFNP, PRODIR, USRTAB
+;@entry DEF
+;@entry FNDOER
+;@entry USRFN
+.export DEF, FNDOER, USRFN, PRODIR, USRTAB
 .import CHRGTR, SYNCHR, PTRGET, PTRGT2, SUBFLG, SPUSH, SPOP, SPUSHA, SPOPA
 .import FRMEVL, FRMEQL, PARCHK, DOCNVF, GETSTK, VMOVE, VMOVFM, LETCN4, GETYPR
 .import STRCPY, PUTTMP, FREFAC, DSCTMP, PRMSTK, PRMLEN, PARM1, PRMLN2, FUNACT
@@ -55,7 +55,7 @@ ERRID           = 12                   ; Illegal direct
 ; program's own memory from physical $00000 (hw/oodos.md, the DEF SEG
 ; section). DEFNC2 keeps it in SAVSEG, for PEEK, POKE, USR, BLOAD and BSAVE
 ; (7c's tail).
-DEFP:           CMP     #USR_TK        ; DEF USR?
+DEF:           CMP     #USR_TK        ; DEF USR?
                 BEQ     DEFUSR
                 CMP     #FN_TK         ; DEF FN?
                 BEQ     DEFNC3
@@ -167,7 +167,7 @@ PRODIR:         PHP
                 RTS
 @fc:            JMP     FCERR
 
-; USRFNP: USR[n](argument), from EVAL, TXTPTR at USR's token. PRODIR (a
+; USRFN: USR[n](argument), from EVAL, TXTPTR at USR's token. PRODIR (a
 ; protected program in direct mode: Illegal function call). Then the argument, and
 ; the routine USR n was DEFined at: $FFFF, never DEFined, is Illegal function
 ; call. A string argument is freed first (FREFAC), as the 8086 does.
@@ -196,7 +196,7 @@ PRODIR:         PHP
 ; and returns with D clear and I as it found it. CPU816 (GW5, the owner's
 ; answer 15): CALL's rule (p8/call.s): DEF SEG 0's workspace bank, by JSL
 ; (USRCAL), back by RTL, the same registers.
-USRFNP:         JSR     PRODIR         ; not direct, if protected
+USRFN:         JSR     PRODIR         ; not direct, if protected
                 JSR     SCNUSR         ; DX: USRTAB's entry
                 LDX     #RDL
                 LDA     #2
@@ -256,7 +256,7 @@ USRRT:          SEP     #$30           ; (back by RTL: the widths 8 bits whateve
 
 ; --- FN (GWEVAL.ASM 1251) ----------------------------------------------------------------
 
-; FNDOERP: from EVAL, TXTPTR at FN's token. The function's type goes on the
+; FNDOER: from EVAL, TXTPTR at FN's token. The function's type goes on the
 ; BASIC stack first (the result is made that type at the end); then its
 ; definition's text: 0 is Undefined user function. With no "(" after the
 ; name in the DEF, no arguments are taken (FINVLS). Else the call must have
@@ -270,7 +270,7 @@ USRRT:          SEP     #$30           ; (back by RTL: the widths 8 bits whateve
 ; TEMP2 keeps the call's text pointer and TEMP3 the DEF's, between the
 ; formulas, which use both themselves (as the 8086's FRMEVL does); across a
 ; formula, the DEF's goes on the BASIC stack.
-FNDOERP:        JSR     GETFNM         ; PTR: the function's value, VALTYP its type
+FNDOER:        JSR     GETFNM         ; PTR: the function's value, VALTYP its type
                 LDA     VALTYP         ; PUSH AX: the function's type
                 JSR     SPUSHA
                 LDA     TXTPTR         ; TEMP2: the call, past the name

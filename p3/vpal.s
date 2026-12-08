@@ -36,18 +36,15 @@
 
 .include "gwbasic.inc"
 
-;@entry VPAL
 ;@entry VCOLOR
 ; 7f's (p3/gwsts.s SETEV1), here, P3's last file, so the entries before it
 ; keep their places (tools/gwgen.py numbers them by file, then by line).
 ;@entry SETEV1
-.export VPAL, VCOLOR
+.export VCOLOR
 .import BUF
 
 .code
 
-; (GW4: OODOS 2.x's palettes are 816/gfx.s's, by VID_PALSET: VPAL isn't called, and VBACK is G8BACK's)
-VPAL:           RTS
 VBACK:          BJSR    G8BACK
                 RTS
 

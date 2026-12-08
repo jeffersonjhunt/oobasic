@@ -3,8 +3,3 @@
 
 .include "gwbasic.inc"
 
-;@entry FARTST
-.export FARTST
-
-.code
-FARTST:         RTS

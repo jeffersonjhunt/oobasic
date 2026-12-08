@@ -7,7 +7,7 @@
 ; resident core's string routines, so each is one far call from its home
 ; block stub, as before):
 ;
-;   LSETP RSETP     LSET, RSET v$ = s$: s$ into v$'s room, left or right
+;   LSET RSET     LSET, RSET v$ = s$: s$ into v$'s room, left or right
 ;                   (BLKFIL, MAKDSC)
 ;   CVI CVS CVD     the functions from FUNDSX (FUNDXP, from the resident
 ;   MKI MKS MKD     EVALNF): a string's bytes as a number, and a number's
@@ -17,17 +17,17 @@
 
 .include "gwbasic.inc"
 
-;@entry LSETP
-;@entry RSETP
+;@entry LSET
+;@entry RSET
 ;@entry FUNDXP
-.export LSETP, RSETP, FUNDXP
+.export LSET, RSET, FUNDXP
 .import PTRGET, CHKSTR, FRMEQL, FRESTR, GETSPA, STRINI, PUTNEW, FCERR, VMOVFM, DOCNVF, VMOVE
 
 .code
 
 ; --- LSET, RSET (DSKCOM.ASM 621) ----------------------------------------------------------
 
-; LSETP, RSETP: LSET v$ = s$, RSET v$ = s$. s$'s bytes go into v$'s, as many
+; LSET, RSET: LSET v$ = s$, RSET v$ = s$. s$'s bytes go into v$'s, as many
 ; as v$ has room for, the rest of it spaces: after them (LSET) or before
 ; (RSET). A null v$ is left as it is. v$'s bytes are changed where they
 ; are: a FIELD buffer (below TXTTAB in the 8080's map; here above MEMSIZ, as
@@ -39,9 +39,9 @@
 ; it). LRFLG bit 7 is the 8086's carry, LSET; LRVAR v$'s descriptor, LREXP
 ; s$'s, LRP FRESTR's flags; LRCL v$'s length (CL), LRCH s$'s (CH), then
 ; the bytes to copy and CL the spaces; DX (RDL) the place in v$.
-RSETP:          CLC
+RSET:          CLC
                 BRA     LSETA
-LSETP:          SEC
+LSET:          SEC
 LSETA:          ROR     LRFLG          ; PUSHF
                 JSR     PTRGET
                 JSR     CHKSTR         ; a string variable

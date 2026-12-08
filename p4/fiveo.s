@@ -18,9 +18,7 @@
 
 .include "gwbasic.inc"
 
-;@entry CHAINR
-;@entry CHNRTR
-.export SAVFRE, CHNSTP, SAVFGT, CHAINR, CHNRTR
+.export SAVFRE, CHNSTP, SAVFGT
 .import OKGETM, CHNENT
 
 .code
@@ -42,8 +40,7 @@ SAVFGT:         LDA     SAVFRE
                 STA     RBL
                 LDA     SAVFRE+1
                 STA     RBH
-CHAINR:
-CHNRTR:         RTS
+                RTS
 
 .segment "BRAM"
 SAVFRE:         .res    2              ; FRETOP before CHAIN moved the variables up

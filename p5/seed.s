@@ -68,7 +68,6 @@
 ;@entry DSBYTE
 ;@entry DSINFO
 ;@entry TXMODE
-;@entry DSPUT
 ; 7e1's entries (p5/gfx.s, p5/gengrp.s) after the seed's, so these keep
 ; their places in the jump table and the blocks that call them are as they
 ; were (gwgen.py numbers the entries by file, then by line).
@@ -95,20 +94,13 @@
 ;@entry GVWGET
 ; (GW4: OODOS 2.x's build keeps DSBYTE, 816/scr.s's DSB816; DSINFO; DSGXY, for 816/gfx.s's SCREEN 1 and 2 page.
 ; GXSTRT, TXMODE and the OO-1's routes, bank 8 and function 83, are 1.x's alone.)
-.export DSBYTE, DSINFO, DSPUT, DSGXY, DSA
+.export DSBYTE, DSINFO, DSGXY, DSA
 .exportzp GXP, GXQ, GXT
 
 ; 7e3: DSGRUN's and DSGXY's, in zero page: the floating point's scratch past
 ; GET and PUT's rows' (p5/gfxoem.s), which nothing uses while a statement
 ; draws or a PEEK runs (DSK and DSN live only inside DSGRUN, a statement's).
 DSR             = DBUFF + 23           ; DSGXY: the byte in the row
-DSK             = FBPTR                ; DSGRUN: the offset
-DSN             = FBPTR + 2            ;   the bytes left
-.assert DSN + 1 < SPN, error, "DSGRUN's zero page past FOUT's scratch"
-
-CON_CRT         = $80                  ; an SCB vector's high byte: bit 15, the CRT (the Programmer's
-                                       ;   Guide, chapter 4: bit 15 CRT, 14 TTY, 13 LPT)
-
 .code
 
 DSBYTE:
@@ -151,7 +143,7 @@ DSINFO:         LDA     GMODEV
                 LDA     GMAXY + 1
                 STA     RBP + 1
                 LDA     GMODEV
-DSPUT:          RTS
+                RTS
 
 ; --- SCREEN 1 and 2's page (7e3) ----------------------------------------------------------
 
@@ -240,7 +232,6 @@ DSGXY:          LDA     DSA
 DSA:            .res    3              ; (GW4: DSGXY's offset, 816/gfx.s's)
 
 .segment "RODATA"
-TXPAGES         = 96                   ; card pages: 8 x 12, or 4 x 20
 D80:            .addr   80 * 64, 80 * 32, 80 * 16, 80 * 8, 80 * 4, 80 * 2, 80 ; 7e3: DSGXY's \ 80
 D80N            = * - D80
 DSRCH:          .addr   61440, 0, 38400, 0 ; 7e5: DEF SEG's reach in SCREEN 10, 11, 12 (7g: 13's 64 KB, rows 0-63)

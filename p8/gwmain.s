@@ -32,12 +32,12 @@
 .export FOR, FNDFOR, FORADV, FORSSP, NXTSCN, WNDSCN, RETURN
 .export DEFSTR, DEFINT, DEFREA, DEFDBL, READY, MAIN, FINIH
 .export LIST, LLIST, DELETE, EDIT, EDTMAI, LSTRDY
-.export PRINT, LPRINT, INPUT, LINE, READ, INPRET, CONT, TON, TOFF
+.export LPRINT, INPUT, LINE, INPRET, CONT, TON, TOFF
 .import BAKSP, CHRGTR, CRDONZ, DATA, DEFTBL, DOCNVF, ENDFOR, ENDPRG, ERROR, FINLPT
 .import FORCNT, FORFLG, FORVAR, FRCINT, FRCSNG, FRMCHK, FRMEVL, FVALSV, GETIN2, GETSTK
 .import GETYP, GONE, GOTO, ISLET2, LINGET, NXTLIN, ONE, PINLIN, PTRGET, REDDY, REM
 .import RTNTXT, RUNC, SCNERR, SIGNS, SNERR, STPEND, STROUT, SUBFLG, SYNCHR, TMERR
-.import FTSITE, NEXTS, ISFLIO, NEWSTT, SCRMOD, BUF, OLDTXT, OLDLIN
+.import NEXTS, ISFLIO, NEWSTT, SCRMOD, BUF, OLDTXT, OLDLIN
 
 ERRSN           = 2                    ; GWDATA.ASM's error numbers
 ERRRG           = 3
@@ -550,7 +550,7 @@ DEFSN:            JMP     SNERR
 ; (FTSITE is resident, res/gwmain.s, so its site is the resident core's).
 ; (The 8086's STPRDY pops the line ENDCON or LIST left on its stack; here
 ; nothing is left there, so STPRDY is READY.)
-READY:          JSR     FTSITE
+READY:
                 JSR     FINLPT         ; LPT1 to its left margin
                 JSR     CRDONZ
                 LDA     #<REDDY
@@ -698,10 +698,6 @@ EDTMAI:         PLA
 ; return that way.) LINE alone, the graphics' (7e1), is P5's GLINEP in
 ; screen mode (no hop through P1), and in console mode P1's LINEP, Advanced
 ; Feature as it was.
-PRINT:          FJSR    PRINTP
-                RTS
-READ:           FJSR    READP
-                RTS
 INPUT:          FJSR    INPUTP
                 BRA     INPRET
 LINE:           CMP     #INPUT_TK

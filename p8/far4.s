@@ -6,9 +6,9 @@
 ; CHRGTR's character and flags, as the statement would.
 ;
 ;   OPEN      OPEN mode, [#]n, name[, len] and OPEN name [FOR mode] AS [#]n
-;             [LEN = len] (p4/gio86.s OPENP)
-;   CLOSE     CLOSE [[#]n[, [#]n ...]] (p4/gio86.s CLOSEP)
-;   RESET     RESET (p4/giodsk.s RESETP)
+;             [LEN = len] (p4/gio86.s OPEN)
+;   CLOSE     CLOSE [[#]n[, [#]n ...]] (p4/gio86.s CLOSE)
+;   RESET     RESET (p4/giodsk.s RESET)
 ;   LOADS     LOAD name[,R] (DSKCOM.ASM's LOAD and LRUN3, p4/dskcom.s LOADP
 ;             and LOADP2)
 ;   HLRUN     RUN name[,R] and a program named on the command line, from
@@ -17,13 +17,13 @@
 ;   MERGES    MERGE name (DSKCOM.ASM's MERGE, p4/dskcom.s MERGEP)
 ;   SAVES     SAVE name[,A|,P] (DSKCOM.ASM's SAVE, p4/dskcom.s SAVEP)
 ;   FILES     FILES [name] (p4/giodsk.s FILESP)
-;   KILL      KILL name (p4/giodsk.s KILLP)
-;   NAME      NAME old AS new (p4/giodsk.s NAMEP)
+;   KILL      KILL name (p4/giodsk.s KILL)
+;   NAME      NAME old AS new (p4/giodsk.s NAME)
 ;   CHDIR     CHDIR, MKDIR, RMDIR path: the directory hook, X which of the
 ;   MKDIR     three (p4/oem.s DIRHK; OO-1: words the 1983 table hasn't,
 ;   RMDIR     p2/ibmres.s)
-;   FIELD     FIELD [#]n, w AS v$, ... (p4/dskcom.s FIELDP)
-;   LSET      LSET, RSET v$ = s$ (p4/dskcom.s LSETP, RSETP)
+;   FIELD     FIELD [#]n, w AS v$, ... (p4/dskcom.s FIELD)
+;   LSET      LSET, RSET v$ = s$ (p4/dskcom.s LSET, RSET)
 ;   RSET
 ;   PUT       PUT, GET [#]n[, record] (p4/gwsts.s PUTP, GETP); a graphics
 ;   GET       PUT or GET, P5's GPUTG (7e3)
@@ -53,24 +53,17 @@
 .import CHAINP, CHNRET
 
 ;@entry HLRUN
-.export OPEN, CLOSE, RESET, LOADS, MERGES, SAVES, HLRUN
-.export FILES, KILL, NAME, CHDIR, MKDIR, RMDIR, FIELD, LSET, RSET, PUT, GET, CHAIN, BSAVE, BLOAD
+.export LOADS, MERGES, SAVES, HLRUN
+.export FILES, CHDIR, MKDIR, RMDIR, PUT, GET, CHAIN, BSAVE, BLOAD
 .export DSBSV                          ; (GW4: 816/gfx.s's DSR816 reads it)
 .import SCRTCH, RUNC, FINPRT, NEWSTT, READY, MAIN, OMERR, EDTMAI, LIST, CHRGTR, TOPS
 .import SYNCHR, SNERR, FCERR, SAVSEG, SCRMOD, TXSYNC
 .import FRMEVL, FRESTR, OUTDO, CRDO, STROUT, FRCDBL
 .import FLS816, FREEB, FREESH, DERIFN
 
-ASCCTZ          = 26                   ; ^Z (DSPUTH: a file's end)
 
 .code
 
-OPEN:           FJSR    OPENP
-                RTS
-CLOSE:          FJSR    CLOSEP
-                RTS
-RESET:          FJSR    RESETP
-                RTS
 ; FILES (OO-1, the IBM spec's fix-up: the IBM manual's pp. 102-103, the
 ; owner's answer 1): the directory's name on a line before the names, here
 ; the drive's root ("A:\": OODOS has no directories), and the drive's free
@@ -144,120 +137,6 @@ FILES:          BEQ     @all
                 STA     PTR+1
                 JSR     STROUTC        ; (a string in code: bank A's)
                 JMP     CRDO
-FILES1:                                ; (1.x's, not reached)
-                PHP                    ; CHRGTR's Z: no name
-                LDY     #DRV_GET       ; the current drive
-                JSR     BDOS
-                STA     FLSDRV
-                PLP
-                BNE     @name
-                JSR     FLSHED         ; no name: the current drive's
-                DECW    TXTPTR         ; (CHRGTR's Z again for FILESP)
-                JSR     CHRGTR
-                FJSR    FILESP
-                BRA     @free
-@name:          JSR     FRMEVL         ; the name, once (review round 1, F10):
-                JSR     FRESTR         ; P4's FILESQ takes its descriptor (a
-                LDA     RBL            ; number: Type mismatch)
-                STA     FLSDSC
-                LDA     RBH
-                STA     FLSDSC+1
-                LDA     (RBL)          ; its length
-                BEQ     @list          ; null: FILESQ's Bad file name
-                CMP     #2
-                BCC     @h             ; one character: the current drive
-                LDY     #1             ; its bytes
-                LDA     (RBL),Y
-                STA     PTR
-                INY
-                LDA     (RBL),Y
-                STA     PTR+1
-                LDY     #1
-                LDA     (PTR),Y
-                CMP     #':'
-                BNE     @h
-                LDA     (PTR)          ; "d:": its drive, A-P only (else no
-                AND     #$DF           ; heading: FILESQ's Bad file name)
-                SEC
-                SBC     #'A'
-                CMP     #16
-                BCS     @list
-                STA     FLSDRV
-@h:             JSR     FLSHED
-@list:          LDA     FLSDSC
-                STA     RBL
-                LDA     FLSDSC+1
-                STA     RBH
-                FJSR    FILESQ         ; (an error ends it: no free bytes)
-@free:
-                LDA     #<FLSREC       ; function 46's 3 bytes to FLSREC
-                LDX     #>FLSREC
-                LDY     #F_DMAOFF
-                JSR     BDOS
-                LDA     FLSDRV
-                LDY     #DRV_SPACE
-                JSR     BDOS
-                CMP     #0
-                BNE     @x             ; (its error: no line)
-                LDA     FLSREC         ; the records, 24 bits, made a single
-                STA     FACLO          ; (exact), times 128: P4's DSKLOF's way
-                LDA     FLSREC+1
-                STA     FACLO+1
-                LDA     FLSREC+2
-                STA     FACM1
-                LDA     #VT_SNG
-                STA     VALTYP
-                STZ     FACEXP
-                LDA     FACLO
-                ORA     FACLO+1
-                ORA     FACM1
-                BEQ     @dbl
-                LDA     #$80 + 24 + 7
-                STA     FACEXP
-@n:             BIT     FACM1
-                BMI     @sgn
-                DEC     FACEXP
-                ASL     FACLO
-                ROL     FACLO+1
-                ROL     FACM1
-                BRA     @n
-@sgn:           LDA     FACM1
-                AND     #$7F
-                STA     FACM1
-@dbl:           JSR     FRCDBL         ; a double: every digit
-                FJSR    FOUT           ; " n", FBPTR at it
-                LDA     FBPTR
-                STA     PTR
-                LDA     FBPTR+1
-                STA     PTR+1
-                JSR     STROUT
-                LDA     #<FLSBYT
-                STA     PTR
-                LDA     #>FLSBYT
-                STA     PTR+1
-                JSR     STROUT
-                JMP     CRDO
-@x:             RTS
-; FLSHED (OO-1): FILES's heading, FLSDRV's root, "A:\".
-FLSHED:         LDA     FLSDRV
-                CLC
-                ADC     #'A'
-                JSR     OUTDO
-                LDA     #':'
-                JSR     OUTDO
-                LDA     #$5C           ; a backslash
-                JSR     OUTDO
-                JMP     CRDO
-KILL:           FJSR    KILLP
-                RTS
-NAME:           FJSR    NAMEP
-                RTS
-FIELD:          FJSR    FIELDP
-                RTS
-LSET:           FJSR    LSETP
-                RTS
-RSET:           FJSR    RSETP
-                RTS
 ; PUT, GET (7e3): GWSTS.ASM's PARSE's test here: "(" or "@" after the word
 ; is the graphics statement (P5's GPUTG, the corners there: the owner's
 ; answer 1), and so is GET's STEP (answer 5: the IBM manual's p. 115, a
@@ -568,30 +447,11 @@ DSPUTH:         BJSR    DSP816         ; (GW4: 816/gfx.s's, SCREEN 1 and 2's sta
                 RTS
 
 .segment "BRAM"
-FLSDSC:         .res    2              ; FILES's name's descriptor, kept (OO-1)
-FLSDRV:         .res    1              ;   its drive, 0 A:
-FLSREC:         .res    3              ;   the drive's free records (function 46)
 LDFLG:          .res    1              ; LDBIN's RUNFLG, kept over RUNC
 BTYPE:          .res    1              ; BPARMS: bit 7, the name had a type
 BTXP:           .res    2              ; BSAVE's and BLOAD's text pointer, kept
 BHD8:           .res    6              ; their header: the segment, the offset, the length
 BOF8:           .res    2              ; BLOAD's offset given (CX)
-.assert DSE = DSA + 3, error, "BLKOF takes DSE as DSA + 3"
-DSA:            .res    3              ; the 20-bit address (DSADR)
-DSE:            .res    3              ; DSRUNH: the run's last byte (just past DSA: BLKOF)
-DSBLK:          .res    1              ; a block (BLKOF; DSRUNH's probe)
-DSLAST:         .res    1              ; DSRUNH: the run's last block
-DSCB:           .res    9              ; function 83's DM_COPY block
-DSPB:           .res    4              ; function 73's
-DSSB:           .res    1              ; 7e2: the scratch byte
-DSSP:           .res    3              ;   its physical address (DSSPH)
-DSSPF:          .res    1              ;   nonzero once DSSP is found
-DSVC:           .res    3              ; 7d3: the screen page's card address (DSPAGE)
-DSPH:           .res    3              ;   the physical side (the scratch byte, or bank 8's RAM)
-DSVL:           .res    2              ;   the bytes
-DSSCF:          .res    1              ; 7d3: DSRUNH's run staged for the screen page, for DSPUTH
-                                       ;   ($FF SCREEN 0's; 7e3: 1 SCREEN 1 or 2's)
-DSSCG:          .res    1              ; 7e3: DSPUTH's copy of it
 DSBSV:          .res    1              ; 7e3: bit 7 a BSAVE (BRUN serves both)
 
 .rodata

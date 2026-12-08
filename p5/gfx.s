@@ -116,11 +116,8 @@ GPAGE:
 
 ; 7e5 (U1): the parameters' checks and the background by P3's VCOLOR (the
 ; palette's write is P3's: the reserve's (a)), the group here.
-GCOLOR:         PHA                    ; (the count, across GVPG: the owner's answer 12)
-                LDX     GMODEV
+GCOLOR:         LDX     GMODEV
                 STX     RAL
-                JSR     GVPG           ; (the mode's palette)
-                PLA
                 FJSR    VCOLOR
                 BCS     @x
                 TAX                    ; the palette's group, if given: both layers
@@ -145,15 +142,6 @@ GCLS:           CMP     #2             ; CLS 2: the text alone
                 SEC                    ; the overlay: the text isn't the graphics')
                 RTS
 @t:             CLC
-                RTS
-
-; GVPAL (7e5, U1): P3's VPAL, A the operation, on mode X's palette (GVPG:
-; RCL/RCH its card page, GW-BASIC's, or SCREEN 10's own, U3).
-GVPG:           LDYX    GPLX - 1
-                LDA     GPALS,Y
-                STA     RCL
-                LDA     GPALS + 1,Y
-                STA     RCH
                 RTS
 
 ; --- The viewport (7e4): VWRST, GVIEW, GVWGET, VFILL ---------------------------------------
@@ -381,16 +369,10 @@ GTASPC:         LDX     GMX
 ; 7g (G2a, question 4): and SCREEN 13, mode 6, bitmap 640 (type 6, 1,920
 ; pages: 1,024-byte rows, 640 shown, the whole screen; eight pieces of
 ; 61,440 to clear), a byte a pixel in SCREEN 10's palette, as SCREEN 10.
-GSIZE:          .addr   T1PAGES + MAPPAGES, M2PAGES, 240, 480, M2PAGES, 1920
-GBYTES:         .addr   T1BYTES, M2BYTES, 61440, 61440, M2BYTES, 61440
-GVS:            .addr   256 - 20, 480 - 40, 0, 0, 0, 0
 GMAXT:          .addr   319, 639, 255, 511, 639, 639
 GMAXYT:         .addr   199, 199, 239, 479, 479, 479 ; 7e5: the last y
 GCONF:          .byte   $22, $05, $03, $04, $05, $06 ; 7e5: bytes, by GMODEV from 1
-GMAP:           .byte   T1PAGES, 0, 0, 0, 0, 0
 GGRPT:          .byte   2, 3, 15, 0, 3, 15
-GPCS:           .byte   1, 1, 1, 2, 1, 8 ;   GPAGE's pieces
-GPLX:           .byte   0, 0, 2, 0, 0, 2 ; the palette (GPALS's): GW-BASIC's, SCREEN 10's
 ; By mode, 0-5 (7g: 0-6).
 PIXBIT:         .byte   0, 2, 1, 8, 4, 1, 8
 PIXFG:          .byte   0, 3, 1, 255, 15, 1, 255
@@ -403,14 +385,9 @@ GMODEV:         .res    1              ; the mode: GM_TEXT, GM_TILE, GM_MONO
 GMX:            .res    1              ;   x 2, the tables' index
 GNEW:           .res    1              ; GMODE's
 GGRP:           .res    1              ; the graphics' palette group (PALOFS)
-GBASE:          .res    2              ; the mode's page (a card page, on a card bank)
 GMAXX:          .res    2              ; its last x
 GMAXY:          .res    2              ;   and y (7e5)
-GPAGES:         .res    12             ; SCREEN 1's, 2's (7e5: 10's, 11's, 12's; 7g: 13's) pages (0: none yet)
 GAP:            .res    3              ; (GW4) the page's first byte in the aperture (816/gfx.s's G8MODE, G8CLR)
-GPALS:                                 ; the palettes (0: none yet):
-GPAL:           .res    2              ;   GW-BASIC's
-GPAL10:         .res    2              ;   SCREEN 10's own (7e5)
 CPAT:           .res    1              ; SETATR's pattern: the attribute in every pixel of a byte
 CPT:            .res    1              ; CPATOF's
 ; 7e4: the viewport, in GVIEW's order (VWOX to VWMY), then VIEW SCREEN's

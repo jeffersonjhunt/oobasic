@@ -4,9 +4,9 @@
 ; GIO86.ASM's file statements, functions and file data blocks, translated, in
 ; block P4, the file layer (hw/oodos.md, "The plan, phase 7": 7c):
 ;
-;   OPENP           OPEN mode, [#]n, name[, len] and OPEN name [FOR mode] AS
+;   OPEN           OPEN mode, [#]n, name[, len] and OPEN name [FOR mode] AS
 ;                   [#]n [LEN = len] (PORLEN, PNRLEN, PRLENC: the length)
-;   CLOSEP          CLOSE [[#]n[, [#]n ...]]: the files named, or all
+;   CLOSE          CLOSE [[#]n[, [#]n ...]]: the files named, or all
 ;   EOF LOC LOF     the functions, from FILFNP (the resident FILFUN's)
 ;   POFNUM PRFNUM   [#]n, #n, n: a file number (GETNZB)
 ;   FILINP FILGET   PRINT #, WRITE #, INPUT #'s file: PTRFIL at its FDB
@@ -79,8 +79,8 @@
 
 .include "gwbasic.inc"
 
-;@entry OPENP
-;@entry CLOSEP
+;@entry OPEN
+;@entry CLOSE
 ;@entry CLSALP
 ;@entry FILFNP
 ;@entry FILGET
@@ -100,7 +100,7 @@
 .export CRIFEL, UPDPOS, CRDL, CRDH, BXVEC, SCDBIN
 .export NAMSCN, NULOPM, GETPTR, SKPNAM, DEVSWD
 .import PATHCP, PBAS, PEXT
-.export OPENP, CLOSEP, CLSALP, FILFNP, FILGET, FILINP, FINPRP, FLUSHP
+.export OPEN, CLOSE, CLSALP, FILFNP, FILGET, FILINP, FINPRP, FLUSHP
 .export FILSET, FILSCN, FDBPTR, INCHR, INDSKC, BAKCHR, SETPTR, FLUSHR, INIFDB, FFREE
 .export INCHRI, SIDSP, FILNAM, FILMOD, OPNNUM, FDBTAB
 .export PRGFIL, SCDASC, FSTLOD, BINSAV, BINPSV, DEVBOT, PRGFIN, CLSFIL, RUNFLG, LDRUN, PTRDSP
@@ -146,7 +146,7 @@ BSVFID          = $FD                  ; GIO86U's: a BSAVE file's first byte
 ; the name, then FOR INPUT, OUTPUT or APPEND (no FOR: random), AS [#]n and
 ; a random file's LEN = len. Then OPNFIL, and output back to the console.
 ; The file number waits in OPNNUM (the 8086's stack), CX's length in RCX.
-OPENP:          JSR     FRMEVL
+OPEN:          JSR     FRMEVL
                 LDA     (TXTPTR)       ; its terminator
                 CMP     #','
                 BNE     NOTNSO
@@ -287,7 +287,7 @@ SNERR1:         JMP     SNERR
 
 ; CLOSE alone closes every file; else each number in the list, with or
 ; without "#" (one that isn't open is passed over, as CLSFIL does).
-CLOSEP:         BNE     CLOS1
+CLOSE:         BNE     CLOS1
                 JMP     CLSALP
 CLOS1:          CMP     #'#'
                 BNE     NOLBS

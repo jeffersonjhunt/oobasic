@@ -15,7 +15,7 @@
 ;             JOYFP, X the function as FINGO has it (here beside FILFUN, its
 ;             like: one far call for three)
 ;   LPOS      LPOS(n) from FUNDSP (res/tables.s): GIOLPT.ASM's, P4's
-;             (p4/giolpt.s LPOSP), beside LPT1:'s file
+;             (p4/giolpt.s LPOS), beside LPT1:'s file
 ;   LRUN      RUN "file" (DSKCOM.ASM's LRUN), from the resident RUN, and a
 ;             program named on the command line (INITSA): S set back to
 ;             HOMSTK, as res/home.s's GOREADY does, then the home block's
@@ -36,7 +36,7 @@
 
 .include "gwbasic.inc"
 
-.export CLSALL, FILFUN, FIXINP, LRUN, MAXREC, LPOS, JOYF
+.export CLSALL, FILFUN, FIXINP, LRUN, MAXREC, JOYF
 .import FILOPN, HOMSTK
 
 .code
@@ -46,8 +46,6 @@ CLSALL:         PHA                    ; A kept, as the 8086's PUSH AX keeps it
                 BEQ     :+
                 FJSR    CLSALP
 :               PLA
-                RTS
-LPOS:           FJSR    LPOSP
                 RTS
 FIXINP:         LDX     #0
 FILFUN:         FJSR    FILFNP

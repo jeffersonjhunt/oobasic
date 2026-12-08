@@ -10,22 +10,22 @@
 ;             ONGOTOP leaves its token in ONTOK (res/home.s) and returns,
 ;             and the stub goes into GONE2 with it, as the 8086's tail call
 ;             does. (GONE2 reads STMDSP, which is in this block.)
-;   ERRORS    ERROR n (p3/gwmain.s ERRORSP)
-;   RESUME    RESUME, RESUME NEXT, RESUME n (p3/gwmain.s RESUMEP)
-;   SWAP      SWAP a, b (p3/bimisc.s SWAPP)
-;   ERASE     ERASE a[, b ...] (p3/bimisc.s ERASEP)
+;   ERRORS    ERROR n (p3/gwmain.s ERRORS)
+;   RESUME    RESUME, RESUME NEXT, RESUME n (p3/gwmain.s RESUME)
+;   SWAP      SWAP a, b (p3/bimisc.s SWAP)
+;   ERASE     ERASE a[, b ...] (p3/bimisc.s ERASE)
 ;   CLEAR     CLEAR [x][, n][, m] (p3/bimisc.s CLEARP). The banked part
 ;             checks and sets the memory map and returns; the stub then
 ;             jumps to CLEARC, as the 8086's CLEAR ends (GCLERC). CLEARC's
 ;             STKINI resets the 6502's stack, which a jump from the block
 ;             would leave its far call frame below; from here only NEWSTT's
 ;             return is on it, which STKINI keeps.
-;   OPTION    OPTION BASE n (p3/gwmain.s OPTIONP)
+;   OPTION    OPTION BASE n (p3/gwmain.s OPTION)
 ;   RANDOM    RANDOMIZE [n] (p3/gwmain.s RANDOMP): C set back is a ^C at
 ;             the seed's prompt, STPEND's, as INPUT's (p8/gwmain.s INPRET)
-;   WRITE     WRITE (p3/fiveo.s WRITEP)
-;   DEF       DEF FN, DEF USR, DEF SEG (p3/gweval.s DEFP)
-;   POKE      POKE address, byte (p3/poke.s POKEP; 7c's tail)
+;   WRITE     WRITE (p3/fiveo.s WRITE)
+;   DEF       DEF FN, DEF USR, DEF SEG (p3/gweval.s DEF)
+;   POKE      POKE address, byte (p3/poke.s POKE; 7c's tail)
 ;   AUTO      AUTO [n][, [i]] (p3/gwmain.s AUTOP), then MAIN
 ;   RESEQ     RENUM [n][, [m][, i]] (p3/gwmain.s RESEQP), then READY
 ;
@@ -36,8 +36,8 @@
 
 .include "gwbasic.inc"
 
-.export ONGOTO, ERRORS, RESUME
-.export SWAP, ERASE, CLEAR, OPTION, RANDOM, WRITE, DEF, AUTO, RESEQ, COMS, LCOPY, POKE
+.export ONGOTO
+.export CLEAR, RANDOM, AUTO, RESEQ
 .import CLEARC, INPRET, EDTMAI, LSTRDY, ONTOK, GONE2
 
 .code
@@ -48,28 +48,12 @@ ONGOTO:         FJSR    ONGOTOP
                 RTS
 :               STZ     ONTOK
                 JMP     GONE2          ; the tail call, its token in A
-ERRORS:         FJSR    ERRORSP
-                RTS
-RESUME:         FJSR    RESUMEP
-                RTS
 
-SWAP:           FJSR    SWAPP
-                RTS
-ERASE:          FJSR    ERASEP
-                RTS
 CLEAR:          FJSR    CLEARP
                 JMP     CLEARC         ; GCLERC (BIMISC.ASM 811)
-OPTION:         FJSR    OPTIONP
-                RTS
 RANDOM:         FJSR    RANDOMP
                 JMP     INPRET         ; C set: STPEND
-WRITE:          FJSR    WRITEP
-                RTS
 
-DEF:            FJSR    DEFP
-                RTS
-POKE:           FJSR    POKEP
-                RTS
 
 AUTO:           FJSR    AUTOP
                 JMP     EDTMAI         ; POP CX, JMP MAIN
@@ -77,7 +61,3 @@ RESEQ:          FJSR    RESEQP
                 JMP     LSTRDY         ; STPRDY
 
 ; 7c's devices: COM(n) ON/OFF/STOP and LCOPY, STMDSX's (P3's: p3/gwsts.s).
-COMS:           FJSR    COMSP
-                RTS
-LCOPY:          FJSR    LCOPYP
-                RTS

@@ -4,7 +4,7 @@
 ; FIVEO.ASM's WRITE, in block P3 (hw/oodos.md, "The plan, phase 7"),
 ; reached by its resident stub (res/far3.s):
 ;
-;   WRITEP    WRITE [list]: the values with commas between them, strings in
+;   WRITE    WRITE [list]: the values with commas between them, strings in
 ;             quotes, numbers as $FOUT gives them without the positive sign's
 ;             space; then the line's end
 ;
@@ -16,15 +16,15 @@
 
 .include "gwbasic.inc"
 
-;@entry WRITEP
-.export WRITEP
+;@entry WRITE
+.export WRITE
 .import CHRGTR, SYNCHR, FRMEVL, GETYP, STRLIT, STRPRT, OUTDO, CRDO, FINPRT
 
 .code
 
 ; --- WRITE (FIVEO.ASM 723) ---------------------------------------------------------------
 
-WRITEP:         CMP     #'#'           ; FILGET's own first test
+WRITE:         CMP     #'#'           ; FILGET's own first test
                 BNE     WRTCHR
                 LDX     #MD_SQO
                 STX     RCL

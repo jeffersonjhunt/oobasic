@@ -4,8 +4,8 @@
 ; BIMISC.ASM's SWAP, ERASE and CLEAR, in block P3 (hw/oodos.md, "The plan,
 ; phase 7"), each reached by its resident stub (res/far3.s):
 ;
-;   SWAPP     SWAP a, b: two variables (or elements) of one type exchanged
-;   ERASEP    ERASE a[, b ...]: arrays removed, the ones above moved down
+;   SWAP     SWAP a, b: two variables (or elements) of one type exchanged
+;   ERASE    ERASE a[, b ...]: arrays removed, the ones above moved down
 ;   CLEARP    CLEAR [x][, n][, m]: the memory map's checks and settings; the
 ;             stub then jumps to CLEARC (the 8086's GCLERC)
 ;
@@ -36,12 +36,12 @@
 
 .include "gwbasic.inc"
 
-;@entry SWAPP
-;@entry ERASEP
+;@entry SWAP
+;@entry ERASE
 ;@entry CLEARP
 ;@entry INITRP
 ;@entry GOTRP
-.export SWAPP, ERASEP, CLEARP
+.export SWAP, ERASE, CLEARP
 .export ONTRP, OFFTRP, STPTRP, RSTTRP, REQTRP, SETTRP, FRETRP, INITRP, GOTRP, TRPCNT
 .import CHRGTR, SYNCHR, PTRGET, SPUSH, SPOP, SPUSHA, SPOPA, TMERR, FCERR, SNERR
 .import OMERR, INTID2, SUBFLG, MEMSIZ, TOPMEM, BSTACK, FRMQNT, CLSALL
@@ -58,7 +58,7 @@ CLRMIN          = 2 * 110 + 20         ; (2*NUMLEV)+20: OEM.H's NUMLEV, 110
 ; moved the arrays (a new simple variable: the first's address would be
 ; stale; Illegal function call). Then the second into the first, SWPTMP
 ; into the second. The 8086's VMOVE copies VALTYP bytes.
-SWAPP:          JSR     PTRGET         ; PTR: value 1
+SWAP:          JSR     PTRGET         ; PTR: value 1
                 LDX     #PTR
                 LDA     #2
                 JSR     SPUSH          ; its address
@@ -119,7 +119,7 @@ GFCERR:         JMP     FCERR          ; BIMISC.ASM 721
 ; start; then everything from the entry's end to STREND moves down to it, the
 ; 8086's way: the compare before each byte, the byte at STREND moved too, so
 ; STREND is where the last went. Then a comma and the next name.
-ERASEP:         LDA     #1             ; ERASE calling PTRGET
+ERASE:         LDA     #1             ; ERASE calling PTRGET
                 STA     SUBFLG
                 JSR     PTRGET
                 BNE     GFCERR         ; not there
@@ -182,7 +182,7 @@ ERSLOP:         LDA     RBL
                 BEQ     :+
                 RTS
 :               JSR     CHRGTR
-                JMP     ERASEP
+                JMP     ERASE
 
 ; --- CLEAR (BIMISC.ASM 807) --------------------------------------------------------------
 

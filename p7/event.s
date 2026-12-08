@@ -56,7 +56,7 @@
 
 .include "gwbasic.inc"
 
-.export EVP7, TRPPOL, JOYFP, XFUNP, ONSETP, PLONP, STRLAT, PLYN
+.export EVP7, JOYFP, XFUNP, ONSETP, PLONP, STRLAT, PLYN
 .import FCERR, SNERR, ADVERR, CONINT, MAKINT, EVAREA, PLAYN, MMODE, SCRMOD, TIMEP, DATEF, TIMEF, TIMSET
 .import GWCNT, TH0, DRVON             ; p7/sound.s's
 .include "os2.inc"
@@ -140,11 +140,7 @@ STRHIT:         PHX
                 PLX
                 RTS
 
-; --- TRPPOL, ONSETP ------------------------------------------------------------------------
-
-; TRPPOL: retired (an RTS: 7f's ON TIMER is the tick hook's, ON COM deferred;
-; the owner's answers 23-24): its entry stays, as a retired entry does.
-TRPPOL:         RTS
+; --- ONSETP ------------------------------------------------------------------------
 
 ONSETP:         CMP     #0
                 BNE     @tim

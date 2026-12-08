@@ -3,9 +3,9 @@
 ;
 ; GWMAIN.ASM's PEEK, in block P1 (hw/oodos.md, "The plan, phase 7": 7c's
 ; tail), beside FRQINT (p1/strfn.s), reached from FUNDSP by the resident
-; F_PEEK (res/bistrs.s), back through LABBCK:
+; PEEK (res/bistrs.s), back through LABBCK:
 ;
-;   PEEKP     PEEK(address): the byte at DEF SEG's segment x 16 + the
+;   PEEK     PEEK(address): the byte at DEF SEG's segment x 16 + the
 ;             address, as an integer
 ;
 ; The 8086 loads ES from SAVSEG and asks the OEM's PEKFLT first. Here the
@@ -20,16 +20,16 @@
 
 .include "gwbasic.inc"
 
-;@entry PEEKP
-.export PEEKP
+;@entry PEEK
+.export PEEK
 .import FRQINT, SNGFLT, FCERR, SAVSEG
 
 .code
 
-; PEEKP: the FAC (PARCHK's) the address; FRQINT: -32768..65535, unsigned.
+; PEEK: the FAC (PARCHK's) the address; FRQINT: -32768..65535, unsigned.
 ; PRODIR inline: a protected program's direct line is Illegal function
 ; call (GIODSK.ASM's; P3 has it, P1 not).
-PEEKP:          JSR     FRQINT         ; BX
+PEEK:          JSR     FRQINT         ; BX
                 LDA     CURLIN         ; PRODIR: direct (CURLIN $FFFF)
                 AND     CURLIN+1
                 INC     A

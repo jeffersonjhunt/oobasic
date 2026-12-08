@@ -9,7 +9,7 @@
 ;                   whole first (pass 1: each value's type and the count,
 ;                   nothing assigned), then assigned (pass 2); a bad line is
 ;                   "?Redo from start" and the statement again
-;   READP           READ v[,v...]: from DATA, DATPTR on; a value READ can't
+;   READ           READ v[,v...]: from DATA, DATPTR on; a value READ can't
 ;                   take is Syntax error in the DATA's line
 ;   QTINP           the prompt
 ;   SCNVAL          a value from the data: a string (quoted, or to a comma,
@@ -33,8 +33,8 @@
 
 ;@entry INPUTP
 ;@entry LINEP
-;@entry READP
-.export INPUTP, LINEP, READP
+;@entry READ
+.export INPUTP, LINEP, READ
 .import CHRGTR, SYNCHR, SNERR, ERROR, ADVERR, SCNSEM, SINLIN, STRLTI, STRLT2
 .import STRLT3, STRPRT, PTRGET, PTRGTN, CHKSTR, INPCOM, GETYP, FREFAC, FIN
 .import FINDBL, OVCSTR, FLGSCN, ISFLIO, DATA, DATPTR, DATLIN, DATSNE, RESFIN
@@ -250,7 +250,7 @@ RDOINP:         LDA     #<TRYAGN
 ; READ: the list in TXTPTR, DATPTR's data in OTHPTR; FLGINP 1. Both READ and
 ; INPUT's pass 2 go on at LOPDAT, the data pointer always at a terminator
 ; (",", ":" or a line's end) before each value.
-READP:          LDA     TXTPTR
+READ:          LDA     TXTPTR
                 STA     OTHPTR
                 LDA     TXTPTR+1
                 STA     OTHPTR+1

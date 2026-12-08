@@ -233,7 +233,6 @@ USDH            = $5E                  ; DH: the field's flags (PUFOUT's A)
 ; INITRP). Both bytes are exported (res/gwmain.s), for the label file that
 ; test_gwbasic_stmts writes them by.
 TRPON           = $EC                  ; OO-1: nonzero while any event trap is on (T_ON)
-TRPTST          = $ED                  ; test only: a trap trigger for the poll (p3/trptst.s); the sources raise theirs by EVTRP
 
 ; 7g (G1, ON COM(n)): COMARM, a LOWRAM byte (res/oem.s; no zero page byte is
 ; free: 7g's review r1, R2), which NEWSTT's poll tests with TRPTST: bits 0-1
@@ -662,10 +661,6 @@ BLK_BASE        = $C800
 ; $FFFF, by it): 1.x's FDBs are P4's, in W3's window from BLK_BASE; OODOS 2.x's (CPU816) are in the workspace's
 ; RAM at its foot, any page but 0 (GW2).
 FDB_HI          = $01
-BLK_FIX         = BLK_BASE             ; +0-1 the block's FARFIX list, +2-3 its count
-BLK_NFIX        = BLK_BASE + 2
-BLK_ENTRY       = BLK_BASE + 4         ; the jump table
-BLK_END         = $F800                ; common memory from here: the north bridge's hole (OODOS 0.16), no copy
 
 .macro  FAR     page, target
         .local  @site                  ; a cheap local: the caller's @ labels
@@ -742,8 +737,6 @@ BLK_END         = $F800                ; common memory from here: the north brid
 HOMTAB          = BLK_BASE + $20       ; the home block's STMDSP (home.cfg)
 ; 7g: HSUM, the home block's byte after STMDSX (p8/home.s), the poll's sum at
 ; its last HPOLL, read by the resident NEWSTT in W3 as GONE2 reads STMDSP.
-HOMSUM          = HOMTAB + 2 * (LOCATE_TK - END_TK + 1) + 2 * (CALLS_XS - FILES_XS + 1)
-HOMPAGE         = 8                    ; the home block's page
 
 ; Long branches: a branch past +-127 bytes, as a short one round a JMP.
 .macro  JNE     t

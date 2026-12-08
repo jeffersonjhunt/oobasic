@@ -76,7 +76,6 @@ KEYEV:          STA     KUSE
                 LDA     KC1
                 CMP     #3             ; ^C: the break
                 BNE     @t
-                JSR     KDRAIN
                 LDA     #$80
                 RTS
 @t:             LDA     KTON           ; 7f: a key's trap on?
@@ -88,7 +87,6 @@ KEYEV:          STA     KUSE
                 LDA     KC1
 @ns:            CMP     #$13           ; ^S: the pause, what was printed on
                 BNE     @q             ; the screen first (as LIST's lines)
-                JSR     KDRAIN
                 LDA     TXLEN
                 BEQ     :+
                 JSR     TXRUN
@@ -139,11 +137,9 @@ KEYEV:          STA     KUSE
                 BEQ     @full
                 LDA     KC2
                 JSR     PKQUE
-@full:          JSR     KDRAIN
-                LDA     #$40
+@full:          LDA     #$40
                 RTS
-@none:          JSR     KDRAIN
-                LDA     #0
+@none:          LDA     #0
                 RTS
 
 ; KPAUSE: GIOKYB.ASM's CNTCCN pause: the queue read until a key that isn't
@@ -396,19 +392,6 @@ KEYINI:         LDA     #$FF
                 STA     CAPS
                 JMP     KLEDS
 
-; KDRAIN: the cooked keys thrown away (X2: function 11, then 6 for each).
-KDRAIN:
-                RTS                    ; (GW3: INO_TAKE keeps the keys from the console: nothing to drain)
-                LDY     #C_STAT
-                JSR     BDOS
-                CMP     #0
-                BEQ     @x
-                LDA     #$FF
-                LDY     #C_RAWIO
-                JSR     BDOS
-                BRA     KDRAIN
-@x:             RTS
-
 ; KEYSIN (GIOKYB.ASM 293): a byte from the keyboard queue (CHSNS: EVPOLL,
 ; then the queue). None waiting: the cursor shown where SCNPOS puts it,
 ; written to the card, and the wait; then the user's cursor (3: none).
@@ -417,8 +400,7 @@ KEYSIN:         JSR     CHSNS
                 JSR     SCNPOS
                 JSR     SETCSR
                 JSR     FLUSH
-@w:             JSR     KDRAIN         ; the editor's wait drains too (W1)
-                LDA     #1             ; (GW3: the queue empty, so the poll's first read waits: the wait sleeps)
+@w:             LDA     #1             ; (GW3: the queue empty, so the poll's first read waits: the wait sleeps)
                 STA     f:EVWAIT
                 JSR     CHSNS
                 BEQ     @w
@@ -491,7 +473,6 @@ KTWO:           .res    1
 KROOM:          .res    1              ; the queue's room
 KSX:            .res    1              ; the soft key's text, its place in STRTAB
 CAPS:           .res    1              ; bit 7: Caps Lock on
-LEDB:           .res    2              ; function 81's block
 KTON:           .res    1              ; 7f: nonzero while a key's trap is on (KTSET)
 KTNX:           .res    1              ;   KTSET's and KTRAP's
 KDUSE:          .res    NMKEYD         ; KEY 15-20: each one's usage (0: none, or never),

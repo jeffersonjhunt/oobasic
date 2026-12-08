@@ -16,14 +16,3 @@
 
 .include "gwbasic.inc"
 
-;@entry DIRHR
-.export DIRHR
-
-; OO-1 (the IBM spec's fix-up, review round 1: P4's room): DIRHK is P3's
-; now (p3/oem.s), whole: it uses only the resident core's FRMEVL, FRESTR and
-; ERROR, so the home block's stubs far call P3 instead, no new far call. Its
-; jump table slot here is kept, retired (DIRHR: an RTS), so P4's later
-; entries keep their places.
-.code
-
-DIRHR:          RTS

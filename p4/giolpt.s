@@ -12,7 +12,7 @@
 ;                   the byte itself, to LST: by function 5 (SNDLPT, the OEM's)
 ;   LPTGPS LPTGWD   the column, the width; LPTSWD sets it (WIDTH's, 7d)
 ;   LPTSWD
-;   LPOSP           LPOS(n), from its resident stub (res/far4.s LPOS)
+;   LPOS           LPOS(n), from its resident stub (res/far4.s LPOS)
 ;
 ; OO-1: LPRINT and LLIST's pseudo FDB (PTRFIL $FFFF) is the OEM's OUTDO's
 ; (res/oem.s, 7a's), which drives LPT1 by the same rules; a file comes here.
@@ -24,8 +24,8 @@
 
 .include "gwbasic.inc"
 
-;@entry LPOSP
-.export LPTDSP, LPTINI, LPOSP
+;@entry LPOS
+.export LPTDSP, LPTINI, LPOS
 .import DERBFM, DERIFN, INIFDB, SCDBIN, DEVBIN, DEVBOT, FILOPT
 .import CRIFEL, UPDPOS, CRDL, CRDH, BXVEC
 .import LINLEN, LPCRF, CONINT, SNGFLT, FCERR
@@ -166,12 +166,12 @@ LPROUT:         PHA
                 PLA
                 RTS
 
-; LPOSP: LPOS(n) (272), n the FAC: the printer's column plus 1. OO-1 (the
+; LPOS: LPOS(n) (272), n the FAC: the printer's column plus 1. OO-1 (the
 ; IBM manual's p. 178: 0 or 1 LPT1:, 2 LPT2:, 3 LPT3:; the source reads the
 ; DCB at (n - 1) / 2): 0 and 1 LPT1's; 2 and 3, which have no driver here,
 ; 1 (column 0); past 3 Illegal function call (a default, for the owner's
 ; veto).
-LPOSP:          JSR     CONINT         ; A: n, 0-255
+LPOS:          JSR     CONINT         ; A: n, 0-255
                 CMP     #4
                 BCC     :+
                 JMP     FCERR

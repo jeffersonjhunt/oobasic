@@ -51,10 +51,10 @@
 .export GOTO, GOTO2, DATA, REM, ELSES, LET, IFS, CONCH2, CONFAC, LOOP
 .export INTIDX, INTID2
 .export ERROR, SNERR, DV0ERR, NFERR, UFERR, REERR, OVERR, MOERR, TMERR, FCERR
-.export USERR, ERESET, ERRESM, BAKSP, PRGEND, RUN, ENDPRG, FTSITE
+.export USERR, ERESET, ERRESM, BAKSP, PRGEND, RUN, ENDPRG
 .export DOT, OLDLIN, OLDTXT, ERRTXT, ONEFLG, INITFG, REDDY, ONE
 .export GOSUB, NXTLIN, FVALSV, FORVAR, ENDFOR, FORFLG, FORCNT, SCNERR, RTNTXT
-.export NEWST1, GOSPSH, TRPON, TRPTST, CURLIN ; (the zero page ones for the label file: the tests)
+.export NEWST1, GOSPSH, TRPON, CURLIN ; (the zero page ones for the label file: the tests)
 .import COMARM, EVAREA
 .import TRPDEV, RXCNT
 .export LETCN2, INPCOM, LETCN4, DATSNE, DATLIN
@@ -117,8 +117,7 @@ GONLET:         JMP     LET
 ; is on, 816/sio.s's DEVPOL: ON TIMER's seconds, and COM2's count into RXCNT + 1, which stands for 1.x's EV_RXCNT2;
 ; RXCNT, COM1's, 0.)
 TRPOLL:         JSR     TRPDEV
-                LDA     TRPTST         ; test only: a trigger
-                ORA     COMARM         ; 7g: or a COM file open
+                LDA     COMARM         ; a COM file open?
                 BEQ     TRPOL1
                 BMI     TRPOLH         ; COMARM's look bit (or the trigger's)
                 CLC
@@ -826,14 +825,6 @@ NOTRAP:         STZ     ONEFLG
                 LDA     RDL
                 FJSR    ERRPRT         ; the message, " in " ERRLIN, P2's
                 JMP     GOREADY        ; READY, in the home block (res/home.s)
-
-; FTSITE: READY's far call to P1's FARTST, which does nothing (the home
-; block's READY calls it). The project's own: test_gwbasic_core times it,
-; the built FARCALL's crossing from a site the loader patched, here in the
-; resident core where its address is known.
-FTSITE:         FJSR    FARTST
-                RTS
-
 
 ; BAKSP (GWMAIN.ASM 1412): TXTPTR back over the spaces, tabs and line feeds
 ; before it.

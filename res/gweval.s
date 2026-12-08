@@ -37,7 +37,7 @@
 .import VMOVAF, POPR, FRCSNG, FRCINT, FRCDBL, CONSIH, MOVRF, MOVFR, FDIVT, CONIA
 .import MAKINT, IMOD, IDIV, VNEG, VMOVFM, INEG2, CHKSTR, GETYP, VFAC
 .import OPTAB, RELBIT, INTDSP, SNGDSP, DBLDSP, FRCTBL, FUNDSP
-.import TMERR, SNERR, MOERR, CAT, STRCMP, FPWRQ, F_FIN, EVALX, STRLTI
+.import TMERR, SNERR, MOERR, CAT, STRCMP, FPWRQ, FIN, EVALX, STRLTI
 .import PTRGET, USRFN, INSTR, FNDOER, RNDMON, CONFAC
 .import PTRGTN, FCERR, INKEY, OVERR, CRDO, STROUT, LHSMID, STRNGS, VARPT2, FIXINP, SCRMOD
 .export MAKUPL, MAKUPS, OCTCNS, ISMID, FLGSCN, SAVSEG
@@ -296,7 +296,7 @@ EVAL:           JSR     CHRGTR
                 BNE     :+
                 JMP     MOERR          ; Missing operand
 :               BCC     :+
-                JMP     F_FIN          ; digits typed, not tokenised
+                JMP     FIN          ; digits typed, not tokenised
 :               JSR     ISLET2
                 BCS     :+
                 JMP     ISVAR

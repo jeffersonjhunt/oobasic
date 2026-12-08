@@ -898,49 +898,6 @@ BANDS:          SEC
                 STA     ATTR
 @x:             RTS
 
-; FILLP: SCI card pages from the card address A, X, Y blank.
-FILLP:          PHA                    ; the cached row written back first (FLUSH uses DMB)
-                PHX
-                PHY
-                JSR     FLUSH
-                STZ     CROW
-                PLY
-                PLX
-                PLA
-                STA     DMB + 4
-                STX     DMB + 5
-                STY     DMB + 6
-                LDA     #' '
-                STA     CACHE
-                LDA     ATTR
-                STA     CACHE + 1
-                LDA     #DM_VWRITE
-                STA     DMB
-                LDX     #2
-@s:             LDA     CACHEP,X
-                STA     DMB + 1,X
-                DEX
-                BPL     @s
-                LDA     #2
-                STA     DMB + 7
-                STZ     DMB + 8
-                JSR     DMCALL
-                LDA     #DM_VCOPY
-                STA     DMB
-                LDX     #2
-@c:             LDA     DMB + 4,X
-                STA     DMB + 1,X
-                DEX
-                BPL     @c
-                LDA     #2
-                STA     DMB + 4
-                LDA     #$FE           ; SCI pages less 2 bytes
-                STA     DMB + 7
-                LDA     SCI
-                DEC     A
-                STA     DMB + 8
-                JMP     DMCALL
-
 ; APGSET: APG the active page's card address, PGBASE + APAGE x PGSIZE pages;
 ; PGSET: page A's (LCPYP's visual page). The cache forgotten.
 APGSET:         LDA     APAGE
@@ -1093,7 +1050,6 @@ APAGE:          .res    1              ; SCREEN's active page
 VPAGE:          .res    1              ; and visual page
 NPAGES:         .res    1
 PGSIZE:         .res    1              ; a page's card pages
-PGBASE:         .res    2              ; the first page's card page
 STRIDE:         .res    1              ; a row's bytes
 APG:            .res    3              ; the active page's card address
 RWOLO:          .res    NMLINE + 2     ; a row's offset in a page, by row from 1 (row
@@ -1115,7 +1071,6 @@ CURR:           .res    1
 CURC:           .res    1
 CURA:           .res    1
 DMB:            .res    9              ; function 83's block
-PB73:           .res    4              ; function 73's
 CACHEP:         .res    3              ; the cache's physical address
 CACHE:          .res    160            ; the row: a character and an attribute a cell
 TMP:            .res    160            ; SCROLL's: 80 characters, then their attributes

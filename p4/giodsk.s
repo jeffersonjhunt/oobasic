@@ -25,9 +25,9 @@
 ;   CMPFBC CMPFBP   WRITE #'s padding of a random file's record (P3's WRTFIN)
 ;   READS WRITES    a record read or written ($READS, $WRITS), at the
 ;                   random record CP/M's R0-R2 holds, which ACCFIL moves on
-;   RESETP          RESET: every file closed, the drives reset
+;   RESET          RESET: every file closed, the drives reset
 ;   FILESP          FILES: the directory's names that match, or every one
-;   KILLP NAMEP     KILL, NAME: a file deleted, renamed (the BDOS's 19, 23)
+;   KILL NAME     KILL, NAME: a file deleted, renamed (the BDOS's 19, 23)
 ;   NAMFIL FILFCB   their names: a string, made an FCB by function 152
 ;   DFSTLD          a LOAD's and a BLOAD's block input, to a physical
 ;                   address: whole records straight there by function 83's
@@ -64,13 +64,12 @@
 
 .include "gwbasic.inc"
 
-;@entry RESETP
-;@entry FILESP
-;@entry KILLP
-;@entry NAMEP
+;@entry RESET
+;@entry KILL
+;@entry NAME
 ;@entry CMPFBP
-.export DSKDSP, DSKOPN, RESETP, PROSAV, PDECOD, FILESP, KILLP, NAMEP, CMPFBP
-.export BUFPHY, BXFER, P73, WRITES, LDBLK, ERDVGT, FILESQ, NHI
+.export DSKDSP, DSKOPN, RESET, PROSAV, PDECOD, KILL, NAME, CMPFBP
+.export BUFPHY, BXFER, P73, WRITES, LDBLK, ERDVGT, NHI
 .export DIRBUF                         ; (CPU816: 816/main.s's command line, before start-up's end)
 .export PHYERR
 .import PATHCP, PSYS, PFOUND, FCBREL, PWILD, KILONE, KILW, PATHAB, RENAM
@@ -544,40 +543,6 @@ SYSCHK:
 :               LDA     #ERRPAE
                 JMP     ERROR
 SYSCX:          RTS
-SYSCH1:                                ; (1.x's, not reached)
-                STZ     FILNAM + 12    ; EX, S1, S2: the first extent's entry
-                STZ     FILNAM + 13
-                STZ     FILNAM + 14
-                JSR     SETDIR
-                LDA     #$FF           ; error mode: return, quietly
-                LDY     #F_ERRMODE
-                JSR     BDOS
-                LDA     #<FILNAM
-                LDX     #>FILNAM
-                LDY     #F_SFIRST
-                JSR     BDOS
-                PHA
-                LDA     #$FE           ; GW-BASIC's (p2/gwinit.s)
-                LDY     #F_ERRMODE
-                JSR     BDOS
-                PLA
-                CMP     #$FF           ; none, or a physical error
-                BEQ     @r
-                ASL     A              ; DIRBUF + 32 A + 10: t2'
-                ASL     A
-                ASL     A
-                ASL     A
-                ASL     A
-                TAX
-                LDA     DIRBUF + 10,X
-                BPL     @r
-                LDA     FILMOD
-                CMP     #MD_SQI
-                BNE     @pae
-                JMP     DERFNF
-@pae:           LDA     #ERRPAE
-                JMP     ERROR
-@r:             RTS
 ; OPNSET: open. (FCB_RC's 128: OO-1, CP/M's records are 128 bytes.) OO-1:
 ; the drive filled in, as MS-DOS's open does. F_CLOC (F_CLOCH too: OO-1,
 ; F3), F_ORCT, F_BREM zero.
@@ -1843,131 +1808,13 @@ CMPFBC:         LDY     #FD_OPS        ; GETFPS
 ; which is taken off). OO-1: PTRWID and PTRGPS are P1's; FILES's output is
 ; the console's (a statement starts with PTRFIL 0), so its width and column
 ; are theirs, LINLEN and TTYPOS. Z from CHRGTR: nothing follows.
-FILESQ:         JSR     NAMFL2         ; OO-1, an entry: the home block's FILES
-                BRA     FILSQ2         ; evaluates the name once (review round 1,
-                                       ; F10): FILESP with its descriptor in RBL
-FILESP:         BEQ     NOARG          ; JE NOARG
-                JSR     NAMFIL         ; PTR2 the name, RCL its length
-FILSQ2:         LDA     RCL
-                CMP     #2
-                BNE     GOTNAM         ; not "d:"
-                LDY     #1
-                LDA     (PTR2),Y
-                CMP     #':'
-                BNE     GOTNAM
-                LDA     (PTR2)         ; "d:" to FILNA2
-                STA     FILNA2
-                LDA     #':'
-                STA     FILNA2+1
-                LDX     #2
-                BRA     ALFILS         ; "*.*" after it
-NOARG:          LDX     #0             ; SI: FILNA2
-                STZ     RCL            ; XOR CX,CX
-ALFILS:         LDA     #'*'           ; "*.*"
-                STA     FILNA2,X
-                STA     FILNA2+2,X
-                LDA     #'.'
-                STA     FILNA2+1,X
-                CLC                    ; ADD CX,3
-                LDA     RCL
-                ADC     #3
-                STA     RCL
-                LDA     #<FILNA2
-                STA     PTR2
-                LDA     #>FILNA2
-                STA     PTR2+1
-GOTNAM:         JSR     FILFCB         ; FILNAM: the search's FCB
-                JSR     SETDIR         ; C_BUFF: the records to DIRBUF
-                JSR     SEARCH         ; C_SEAR: the first
-                JSR     SKPSYS
-                CMP     #$FF
-                BNE     FILNXT
-                JMP     DERFNF
-FILNXT:         JSR     POLKEY         ; ^C, ^S between the names
-                ASL     A              ; the entry's name: DIRBUF + 32 A + 1
-                ASL     A
-                ASL     A
-                ASL     A
-                ASL     A
-                INC     A
-                STA     FIDX
-                LDA     #FNAML         ; CX: the name's characters
-                STA     FCNT
-MORNAM:         LDX     FIDX
-                LDA     DIRBUF,X
-                AND     #$7F           ; OO-1: CP/M's attribute bits off
-                JSR     OUTDO
-                INC     FIDX
-                LDA     FCNT
-                CMP     #4
-                BNE     NOTEXT         ; not at the type
-                LDX     FIDX
-                LDA     DIRBUF,X       ; the type's first: blank, a blank
-                AND     #$7F
-                CMP     #' '
-                BEQ     PRISPA
-                LDA     #'.'
-PRISPA:         JSR     OUTDO
-NOTEXT:         DEC     FCNT           ; LOOP MORNAM
-                BNE     MORNAM
-                LDA     TTYPOS         ; PTRGPS (OO-1: the console's, above)
-                CLC
-                ADC     #14            ; past the next name
-                CMP     LINLEN         ; PTRWID's width
-                BCS     NWFILN
-                LDA     #' '
-                JSR     OUTDO
-                BRA     NEXTFL
-NWFILN:         JSR     CRDO
-NEXTFL:         LDY     #F_SNEXT       ; C_SEAR+1: the next
-                JSR     PBDOS
-                JSR     SKPSYS
-                CMP     #$FF
-                BNE     FILNXT
-                JMP     CRDONZ         ; a new line, unless at the margin
-
-; SKPSYS (the project's own): A the search's answer (the entry's place 0-3,
-; or $FF none); a system file's entry passed over, the search gone on to the
-; next. OO-1: CP/M's SYS attribute (t2', the high bit of the type's second
-; byte) hides a file, as MS-DOS's FCB search leaves a hidden or system file
-; out and CP/M's DIR doesn't list one (the owner's, 2026-11-14): so FILES
-; doesn't list it, and a pattern only it matches is File not found; KILL
-; and NAME don't find it either (W7, 2026-11-15).
-SKPSYS:         CMP     #$FF
-                BEQ     @r
-                PHA
-                ASL     A              ; DIRBUF + 32 A + 10: t2'
-                ASL     A
-                ASL     A
-                ASL     A
-                ASL     A
-                TAX
-                LDA     DIRBUF + 10,X
-                BMI     @sys
-                PLA
-@r:             RTS
-@sys:           PLA
-                LDY     #F_SNEXT
-                JSR     PBDOS
-                BRA     SKPSYS
-
-; KILLP: KILL name (GIODSK.ASM 1022): the files of that name deleted (its
-; "*" and "?" match, as the BDOS's delete takes them); File not found if
-; there is none, File already open if it is open (CHKFOP, FILNAM taken for
-; an FDB's FCB, as the 8086's SI at FILNAM - F_FCB). The 8086 opens and
-; closes it to see it is there. OO-1: CP/M's open refuses a "?" (through
-; the error mode, which would end GW-BASIC), so a search for it (17, its
-; record to DIRBUF) answers the same. A SYS file isn't there (W7, as
-; FILES's SKPSYS: MS-DOS's FCB search and delete pass over a system file):
-; each other match is deleted by its own name, the search begun again after
-; each, since CP/M's delete of the pattern would take the SYS files too.
-; KILLP, NAMEP (OODOS 2.x, the owner's answer 12 (a)): the names paths
+; KILL, NAME (OODOS 2.x, the owner's answer 12 (a)): the names paths
 ; (816/dos.s's PATHCP). KILL with "*" or "?" deletes each file of the
 ; folder that matches (KILW); without, the one file, found (not a folder,
 ; not a system file: File not found) and not open (CHKFOP). NAME: the old
 ; name so, then the new; FS_RENAME (RENAM) gives File already exists and
 ; Rename across disks.
-KILLP:          JSR     NAMFIL
+KILL:          JSR     NAMFIL
                 LDA     #1
                 JSR     PATHCP
                 BCS     NA_NM8
@@ -1976,7 +1823,7 @@ KILLP:          JSR     NAMFIL
                 JMP     KILW
 :               JSR     OLDCHK
                 JMP     KILONE
-NAMEP:          JSR     NAMFIL
+NAME:          JSR     NAMFIL
                 LDA     #0
                 JSR     PATHCP
                 BCS     NA_NM8
@@ -2004,119 +1851,6 @@ OLDCHK:         JSR     FCBFDB
                 BNE     :+
                 JMP     CHKFOP
 :               JMP     DERFNF
-KILLX:                                 ; (1.x's, not reached)
-                JSR     NAMFIL
-                JSR     FILFCB
-                JSR     SETDIR
-                JSR     SEARCH         ; OO-1: for C_OPEN, C_CLOS
-                JSR     SKPSYS         ; (W7: a SYS file isn't there)
-                CMP     #$FF
-                BNE     KILL2
-                JMP     DERFNF
-KILL2:          PHA                    ; (the entry's place)
-                JSR     FCBFDB         ; "pretend we are FDB"
-                JSR     CHKFOP
-                PLA
-KILL3:          ASL     A              ; OO-1 (W7): each match but a SYS file,
-                ASL     A              ; deleted by its own name (FILNA2), as
-                ASL     A              ; MS-DOS's FCB delete passes over a
-                ASL     A              ; system file; CP/M's delete of the
-                ASL     A              ; pattern would take them all
-                TAX
-                LDY     #0
-@n:             LDA     DIRBUF + 1,X   ; the entry's name and type, without
-                AND     #$7F           ; its attribute bits (f5': XFCBs only)
-                STA     FILNA2 + 1,Y
-                INX
-                INY
-                CPY     #FNAML
-                BNE     @n
-                LDA     FILNAM         ; its drive (CHKFOP's: not 0)
-                STA     FILNA2
-                STZ     FILNA2 + 12    ; EX, S1, S2, RC
-                STZ     FILNA2 + 13
-                STZ     FILNA2 + 14
-                STZ     FILNA2 + 15
-                LDA     #<FILNA2       ; C_DELE
-                LDX     #>FILNA2
-                LDY     #F_DELETE
-                JSR     PBDOS          ; (its answer not tested, as the 8086's;
-                INC     A              ; but none deleted ends the loop)
-                BEQ     @x
-                JSR     SEARCH         ; the next: the search again, from the
-                JSR     SKPSYS         ; first (a delete ends a search)
-                CMP     #$FF
-                BNE     KILL3
-@x:             RTS
-
-; NAMEP: NAME old AS new (GIODSK.ASM 1048): the old name found (File not
-; found) and not open (CHKFOP: File already open), its drive and name to
-; FILNA2, the rename's FCB; "AS"; the new name, on the same drive (none
-; named: the old one's), else Rename across disks; it to FILNA2 + 17, then
-; the rename (23): File already exists if the new name is there. A SYS
-; file as the old name isn't there (W7); as the new one it is (no second
-; entry of a name is made).
-; OO-1: CP/M's rename gives File Exists (and "?" in either name) through the
-; error mode, which would end GW-BASIC, where MS-DOS's returns $FF; so a
-; "?" in either name is Bad file name, and the new name is searched for
-; first, on the old one's drive (found: File already exists). The rename's
-; $FF (no old name: the 8086's File already exists) is then not reached.
-NAMEX:                                 ; (1.x's, not reached)
-                JSR     NAMFIL
-                JSR     FILFCB         ; FILNAM: the old name
-                JSR     SETDIR
-                JSR     SEARCH
-                JSR     SKPSYS         ; (W7: a SYS file isn't there)
-                CMP     #$FF
-                BEQ     NA_FNF
-                JSR     FCBFDB
-                JSR     CHKFOP         ; (its drive 0 made the current one)
-                LDX     #FNAML         ; the drive and name to FILNA2
-@o:             LDA     FILNAM,X
-                STA     FILNA2,X
-                DEX
-                BPL     @o
-                JSR     SYNCHR         ; "AS"
-                .byte   'A'
-                JSR     SYNCHR
-                .byte   'S'
-                JSR     NAMFIL
-                JSR     FILFCB         ; FILNAM: the new name
-                LDA     FILNAM         ; its drive: none, or the old one's
-                BEQ     SAMDRV
-                CMP     FILNA2
-                BEQ     SAMDRV
-                JMP     DERRAD         ; Rename across disks
-SAMDRV:         LDX     #FNAML - 1     ; the new name and type to FILNA2 + 17
-@n:             LDA     FILNAM+1,X
-                STA     FILNA2+17,X
-                DEX
-                BPL     @n
-                LDX     #FNAML         ; OO-1: "?" in either: Bad file name
-@q:             LDA     FILNA2,X
-                CMP     #'?'
-                BEQ     NA_NMF
-                LDA     FILNA2+16,X
-                CMP     #'?'
-                BEQ     NA_NMF
-                DEX
-                BNE     @q
-                LDA     FILNA2         ; OO-1: the new name there already?
-                STA     FILNAM
-                JSR     SEARCH
-                CMP     #$FF
-                BNE     NA_FAE
-                LDA     #<FILNA2       ; C_RENA, the FCB with both names
-                LDX     #>FILNA2
-                LDY     #F_RENAME
-                JSR     PBDOS
-                INC     A              ; $FF: the 8086's File already exists
-                BEQ     NA_FAE
-                RTS
-NA_FNF:         JMP     DERFNF
-NA_FAE:         JMP     DERFAE
-NA_NMF:         JMP     DERIFN
-
 ; NAMFIL (GIODSK.ASM 1106): a file name for NAME, KILL or FILES, a string
 ; formula (Type mismatch if not), its temporary freed: PTR2 its text, RCL
 ; its length (the 8086's SI and CX); a null one is Bad file name. TXTPTR
@@ -2135,120 +1869,7 @@ NAMFL2:         LDA     (RBL)
                 RTS
 ER_NMF:         JMP     DERIFN         ; DERNMF, "Bad file name"
 
-; FILFCB (GIODSK.ASM 1129): the name at PTR2, RCL bytes ("d:name.ext"),
-; made an unopened FCB in FILNAM. It is copied to BUF first, as the 8086
-; copies it: a name of more than 8 characters before any ".", ":" or "*"
-; gets a "." after its 8th, so the rest is the type; then a zero after it,
-; and F_PARSE (152, the 8086's C_PARS: MS-DOS's 41) fills FILNAM's bytes
-; 0-23 from it: the drive, the name and type in capitals, "*" made "?"s.
-; The 8086 returns AL from its parse (bad, wild, or neither), which none of
-; its callers tests. OO-1: a name 152 refuses (a name of more than 8, a
-; type of more than 3, a bad drive: MS-DOS's parse cuts the first two
-; short) leaves the FCB as it was, so it is Bad file name, as OPEN's names
-; are; and the name is taken to 127 bytes at most (152 reads 128), so BUF
-; always has room. Where MS-DOS's parse takes a name that 152 would refuse,
-; the copy makes it one 152 takes alike (OO-1, 2026-11-15): a control
-; character, "+", "/" or '"' ends the name (W8: MS-DOS's terminators that
-; aren't 152's); after a "*" the rest of its field is dropped, to the next
-; of 152's delimiters (W6: MS-DOS's parse passes over it); and the type
-; the 8th character's "." makes keeps 3 characters, the rest dropped as
-; after a "*" (W5: MS-DOS's parse cuts it to 3).
-FILFCB:         LDA     RCL
-                CMP     #127
-                BCC     :+
-                LDA     #127           ; OO-1
-                STA     RCL
-:               LDX     #0             ; DI: BUF
-STRTNM:         STZ     FCNT           ; AH: the name's characters
-                STZ     FTYPE          ; OO-1: in the name
-                STZ     FSKIP
-NAMORE:         LDA     RCL            ; anything left?
-                BEQ     @t
-                LDA     (PTR2)         ; MOVSB
-                INCW    PTR2
-                DEC     RCL
-                CMP     #' '           ; OO-1 (W8): MS-DOS's terminators
-                BCC     @t             ; that 152 doesn't have end it
-                CMP     #'+'
-                BEQ     @t
-                CMP     #'/'
-                BEQ     @t
-                CMP     #'"'
-                BNE     @ok
-@t:             JMP     TRMSTR
-@ok:            BIT     FTYPE          ; OO-1 (W5): the type made below, past
-                BPL     @sk            ; its 3rd: the rest dropped
-                LDY     FTCNT
-                CPY     #3
-                BCC     @tc
-                ROR     FSKIP          ; (C set: bit 7)
-                BRA     @sk
-@tc:            INC     FTCNT
-@sk:            BIT     FSKIP          ; OO-1 (W6): dropped, to a delimiter
-                BPL     NOSKIP
-                LDY     #SKPEND_LEN - 1
-@d:             TABY    CMP, SKPEND
-                BEQ     @e
-                DEY
-                BPL     @d
-                BRA     NAMORE
-@e:             STZ     FSKIP
-NOSKIP:         STA     BUF,X
-                INX
-                LDY     FTYPE
-                BNE     INTYPE
-                CMP     #':'           ; a device: the name starts again
-                BEQ     STRTNM
-                CMP     #'.'           ; the type next
-                BEQ     TYPNXT
-                CMP     #'*'           ; a wild card ends the name too
-                BEQ     SKIPON
-                LDY     FCNT
-                CPY     #8
-                BCS     LNGNAM         ; past 8: the rest is the type
-                INC     FCNT
-                BRA     NAMORE
-LNGNAM:         STA     BUF,X          ; the 9th after a "."
-                LDA     #'.'
-                STA     BUF-1,X
-                INX
-                LDA     #1             ; OO-1 (W5): the type made, its 1st
-                STA     FTCNT
-                LDA     #$80
-                STA     FTYPE
-                BRAX    NAMORE
-TYPNXT:         INC     FTYPE          ; a type given: as it is (152's rules)
-                JMP     NAMORE
-INTYPE:         CMP     #'*'
-                BEQ     SKIPON
-                JMP     NAMORE
-SKIPON:         LDA     #$80
-                STA     FSKIP
-                JMP     NAMORE
-TRMSTR:         STZ     BUF,X          ; the terminator
-                LDA     #<PARSBK       ; C_PARS: BUF to FILNAM
-                LDX     #>PARSBK
-                LDY     #F_PARSE
-                JSR     BDOS
-                CMP     #$FF           ; OO-1: refused, Bad file name
-                BNE     FLFCBX
-                CPX     #$FF
-                BNE     FLFCBX
-                JMP     DERIFN
-FLFCBX:         RTS
-
-; The project's own, for the three: SETDIR, the DMA address DIRBUF's (P4's
-; own RAM, in W3: V1); SEARCH, the first entry that matches FILNAM (17), A
-; its place in DIRBUF's record or $FF; FCBFDB, FDBP at FILNAM less F_FCB,
-; so CHKFOP takes FILNAM for an FDB's FCB.
-SETDIR:         LDA     #<DIRBUF
-                LDX     #>DIRBUF
-                LDY     #F_DMAOFF
-                JMP     BDOS
-SEARCH:         LDA     #<FILNAM
-                LDX     #>FILNAM
-                LDY     #F_SFIRST
-                JMP     PBDOS
+; FCBFDB, FDBP at FILNAM less F_FCB, so CHKFOP takes FILNAM for an FDB's FCB.
 FCBFDB:         LDA     #<(FILNAM - F_FCB)
                 STA     FDBP
                 LDA     #>(FILNAM - F_FCB)
@@ -2259,7 +1880,7 @@ FCBFDB:         LDA     #<(FILNAM - F_FCB)
 
 ; RESET (nothing may follow it): every file closed, the disks reset
 ; (function 13), the current drive as it was (25, then 14).
-RESETP:         BNE     RESETX
+RESET:         BNE     RESETX
                 JSR     CLSALP
                 LDY     #DRV_GET
                 JSR     BDOS
@@ -2279,12 +1900,6 @@ PHYTAB:         .byte   ERRDME, ERRDWP, ERRPAE, ERRDNR ; Disk I/O, Read Only, Fi
                 .byte   55, 67, 76, 61 ; OODOS 2.x's (816/dos.s's EMAP): File already open, Too many
                                        ; files, Path not found, Disk full
 PHYEND:
-; FILFCB's parse block (function 152): the string BUF, the FCB FILNAM.
-PARSBK:         .addr   BUF, FILNAM
-; FILFCB's (OO-1, W6): 152's delimiters that end what a "*" drops (its 0,
-; TAB and CR end the name before).
-SKPEND:         .byte   ' ', ';', '=', '<', '>', '.', ':', ',', '|', '[', ']'
-SKPEND_LEN      = * - SKPEND
 ; DSKDSP (GIODSK.ASM 49): the disk's functions, by G_*.
 DSKDSP:         .addr   DSKEOF         ; G_EOF
                 .addr   DSKLOC         ; G_LOC
@@ -2328,13 +1943,7 @@ BBUF:           .res    3              ; BUFPHY: FDBP's buffer's physical addres
 BDM:            .res    9              ; BXFER's DM_COPY block
 PRCL:           .res    1              ; PENCOD's and PDECOD's CL and CH
 PRCH:           .res    1
-FILNA2:         .res    33             ; NAME's rename FCB (both names), FILES's "d:*.*" (GWDATA.ASM's FILNA2)
 DIRBUF:         .res    128            ; OO-1: the search's directory record (FILNA2 the 8086's DTA)
-FIDX:           .res    1              ; FILES's place in DIRBUF (the 8086's SI)
-FCNT:           .res    1              ; FILES's count (CX), FILFCB's name count (AH)
-FTYPE:          .res    1              ; FILFCB's (OO-1): 0 in the name, 1 a type given, $80 one made
-FTCNT:          .res    1              ; FILFCB's: the made type's characters
-FSKIP:          .res    1              ; FILFCB's: bit 7, dropping to a delimiter
 FLDSAV:         .res    2              ; FLDGET's and FLDPUT's PTR, kept
 RNDAL:          .res    1              ; DSKRND's function (the 8086's AL)
 RNDPRD:         .res    4              ; RNDMUL's product (the 8086's DX:AX)

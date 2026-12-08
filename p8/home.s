@@ -162,10 +162,7 @@ PMFC:           JMP     FCERR
 ; exactly 256 between two polls is missed (7g's review r1, R18). Then
 ; COMARM's fresh and look bits cleared, and HSUM made as the poll makes its
 ; sum.
-HPOLL:          LDA     TRPTST         ; test only: the trigger (p3/trptst.s)
-                BEQ     :+
-                FJSR    TRPTSP
-:               LDX     #1             ; COM2, then COM1
+HPOLL:          LDX     #1             ; COM2, then COM1
 @p:             LDA     RXCNT,X        ; (GW5: res/oem.s's, 816/sio.s's DEVPOL keeps COM2's)
                 TAY
                 LDA     COMARM
@@ -192,7 +189,6 @@ HPOLL:          LDA     TRPTST         ; test only: the trigger (p3/trptst.s)
                 LDA     COMARM         ; the fresh and look bits done
                 AND     #CA_OPEN * 3
                 STA     COMARM
-                ORA     TRPTST         ; the poll's sum, as it takes it
                 CLC                    ; (a plain sum, as the gate's: review A1)
                 ADC     RXLAST
                 CLC
@@ -203,7 +199,6 @@ HPOLL:          LDA     TRPTST         ; test only: the trigger (p3/trptst.s)
 .rodata
 HFRESH:         .byte   CA_FRESH, CA_FRESH * 2
 HOPEN:          .byte   CA_OPEN, CA_OPEN * 2
-ERDSCB:         .byte   $51, 0, 0, 0   ; function 49: get SCB $51, the drive of the last physical error
 
 .segment "HOMTAB"
 .export STMDSP

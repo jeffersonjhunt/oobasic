@@ -38,13 +38,12 @@
 
 .include "gwbasic.inc"
 
-.export INITSA, INITEND
+.export INITSA
 .import STROUT, TOPS, HOMSTK, NODSKS, BUF, LRUN, GOREADY
 ; The resident core's FARFIX list (step 6): in the image, after the loader,
 ; before BSS (which isn't in the file), and whole sites.
-BLK_MAX         = BLK_END - BLK_BASE   ; a block's image: 12,288 bytes at most, 96 records
 
-.segment "LOADER"
+.code
 
 ; --- INITSA (ITSA86.ASM 52) ------------------------------------------------------
 
@@ -84,4 +83,3 @@ INITSA:         TSX
                 STA     CURLIN+1
                 JMP     LRUN           ; LRUN's far call into the home block
 GREADY:         JMP     GOREADY        ; the far call into the home block
-INITEND:                               ; (DONCMD's guard: the start-up code's end)

@@ -54,7 +54,7 @@
 
 .export OUTDO, CRDO, CRDONZ, CRFIN, FINLPT, FINPRT, ISFLIO, LINLEN
 .export PINLIN, QINLIN, INLIN, SINLIN, SCNSEM, SEMFLG, PRELOD, BUF, BUFMIN, KBUF
-.export POLKEY, CHKINT, CHSNS, KYBINI, INKEY, SYSTEM, SYSTME, OLDMOD, FARMISS
+.export POLKEY, CHKINT, CHSNS, KYBINI, INKEY, SYSTEM, SYSTME
 .export TIMHK, TIMN, TIMCNT, TIMREQ, TIMON
 .export TRPDEV, RXCNT
 .import YIELD
@@ -655,14 +655,7 @@ F_SPOS:         BIT     SCRMOD
 SYSTEM:         BEQ     :+
                 RTS
 :               JSR     CLSALL
-SYSTME:         FJSR    SNDINI         ; 7f: the 6510 given back (P7)
-                BIT     SCRMOD         ; 7d1: the cooked keys drained under
-                BPL     :+             ; GW-BASIC's mode first (with ^S's handling
-                JSR     DRAIN          ; off: X2), then again under the old one
-:               LDA     OLDMOD
-                LDX     OLDMOD+1
-                LDY     #C_MODE
-                JSR     BDOS
+SYSTME:         FJSR    SNDINI         ; the sound card given back
                 JSR     DRAIN
                 EXIT
 DRAIN:          LDY     #C_STAT
@@ -674,17 +667,6 @@ DRAIN:          LDY     #C_STAT
                 JSR     BDOS
                 BRA     DRAIN
 @x:             RTS
-
-FARMISS:        LDA     #<MMISS
-                STA     PTR
-                LDA     #>MMISS
-                STA     PTR + 1
-                JSR     STROUTC
-                EXIT
-
-.rodata
-BITS:           .byte   $01, $02, $04, $08, $10, $20, $40, $80
-MMISS:          .byte   13, 10, "?far call before GW-BASIC was loaded", 13, 10, 0
 
 .segment "LOWRAM"
 KYBQ:           .res    KYBQLN         ; the keyboard queue (hw/oodos.md: in LOWRAM, for 7d's EVPOLL)
@@ -711,8 +693,6 @@ COMARM:         .byte   0
 ; X1RAM it had, the plan's section 2: 2.x's events come by the input group.)
 TXBUF:          .res    128            ; (GW3: 2.x's screen mode's too; GW5: no event area, nothing reads one)
 TXLEN:          .byte   0
-RPTKEY:         .byte   0              ; the key repeating, 0 none
-RPTMS:          .res    2              ; when (EV_MS's low word)
 
 .segment "RAM"
 ; 7c's: OUTDO's run for PTRFIL's file (above); FILOPN, the files open,
@@ -771,4 +751,3 @@ TIMREQ:         .res    1              ;   nonzero: TIMHK asks for ON TIMER's tr
 TIMON:          .res    1              ;   nonzero while TIMHK is the tick hook (P7's TIMONP, TIMOFP)
 POLC8:          .byte   8              ; (GW5) TRPOLL's count to its next device poll (816/sio.s's DEVPOL)
 RXCNT:          .byte   0, 0           ;   COM1's and COM2's bytes received, mod 256 (1.x's EV_RXCNT, EV_RXCNT2)
-OLDMOD:         .res    2              ; the console mode before GW-BASIC (GWINIT)

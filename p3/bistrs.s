@@ -5,11 +5,11 @@
 ; "The plan, phase 7"), each reached by its resident stub (res/far3.s), and
 ; PRINT USING's way into LEFT$ (7b step d):
 ;
-;   STRNGP    STRING$(n, code) and STRING$(n, string$): n of one character,
+;   STRNGS    STRING$(n, code) and STRING$(n, string$): n of one character,
 ;             through the resident SPACE$'s code (SPACE2)
 ;   LEFTUS    LEFT$ of BX's string to CH characters, for PRINUS's string
 ;             fields (p3/biprtu.s)
-;   LHSMIDP   MID$(a$, n[, m]) = b$: b$'s characters into a$ from its n-th,
+;   LHSMID   MID$(a$, n[, m]) = b$: b$'s characters into a$ from its n-th,
 ;             at most m of them and never past a$'s end; a$ copied into the
 ;             string space first if it is a literal in the program
 ;
@@ -21,9 +21,9 @@
 
 .include "gwbasic.inc"
 
-;@entry STRNGP
-;@entry LHSMIDP
-.export STRNGP, LHSMIDP, LEFTUS
+;@entry STRNGS
+;@entry LHSMID
+.export STRNGS, LHSMID, LEFTUS
 .import CHRGTR, SYNCHR, GETBYT, CONINT, FRMEVL, FRMEQL, GETYP, ASC2, SPACE2
 .import PTRGET, CHKSTR, STRCPY, DSCTMP, FRESTR, MIDRST, FCERR
 .import SPUSH, SPOP, SPUSHA, SPOPA, LEFT2
@@ -35,7 +35,7 @@
 ; From EVAL, TXTPTR at STRING$: "(", the count (GETBYT: 0..255), ",", a
 ; formula, ")". A string's first character (ASC2: a null string is Illegal
 ; function call), or a number 0..255 (CONINT).
-STRNGP:         JSR     CHRGTR
+STRNGS:         JSR     CHRGTR
                 JSR     SYNCHR
                 .byte   '('
                 JSR     GETBYT         ; the length
@@ -76,7 +76,7 @@ LEFTUS:         JMP     LEFT2
 ; a$'s (VMOVE, 3 bytes). Then n (GETBYT; 0 is Illegal function call), m
 ; (MIDRST: 255 if there is none; and ")"), "=" and b$, whose temporary is
 ; freed (FRESTR: its text stays until something is allocated).
-LHSMIDP:        JSR     SYNCHR
+LHSMID:        JSR     SYNCHR
                 .byte   '('
                 JSR     PTRGET         ; a string variable
                 JSR     CHKSTR
