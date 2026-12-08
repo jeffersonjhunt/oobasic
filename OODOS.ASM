@@ -6,20 +6,13 @@
 .include "os.inc"
 .smart
 
-.export DIR816, ERD2, ERD816, ERDVLN, ERDVOL, FCBREL, FLS816, FREEB, FREESH, KILONE, KILW, OSA, OSF, OSR, OSX
-.export OSY, PATHAB, PATHCP, PBAS, PEXT, PFOUND, PSYS, PWILD, RENAM, TOCONS, YIELD, YLDINI
-.import CRDO, DERFAE, DERFNF, DERIFN, DERRAD, ERROR, LINLEN, OSVB, OUTDO, PHYERR, POLKEY, SCRMOD, TXLEN, YLD
+.export DIR816, ERDVLN, ERDVNM, ERDVOL, FIB, FIDENT, FLS816, FREEB, FREESH, FSCLOS, FSDEL, FSINFO, FSOPEN, FSPOS
+.export FSREAD, FSSEEK, FSTRUN, FSWRIT, IDENT, IOADR, IOCNT, IODONE, IOPOS, KILONE, KILW, OSA, OSF, OSR, OSX, OSY
+.export PATHAB, PATHCP, PBAS, PEXT, PFOUND, PSYS, PWILD, RENAM, TOCONS, WSBUF, YIELD, YLDINI
+.import CRDO, DERFAE, DERFNF, DERIFN, DERRAD, DSKERR, ERROR, LINLEN, OSVB, OUTDO, POLKEY, SCRMOD, TXLEN, YLD
 
 BP              = $FE                  ; function 10's pointer: the page's last 2 bytes, no one else's
 DAY2000         = 8036                 ; 2000-01-01, OODOS 1.x's day count (1978-01-01 day 1)
-FCB_H           = 16                   ; an open FCB's handle (FCB-relative: d0),
-FCB_M           = 17                   ;   OPEN_M while it holds one
-OPEN_M          = $C3
-FCB_F6          = 6                    ; f6', its bit 7 (F_ATTRIB's: the byte count in CR)
-FCB_CR          = 32                   ; CR
-FCB_R0          = 33                   ; R0-R2
-ASCCTZ          = 26
-RECLEN          = 128
 ERRPAE          = 75                   ; Path/File access error
 ERRPNF          = 76                   ; Path not found
 
@@ -47,8 +40,6 @@ BDOS:        PHP
                 BEQ     @zero          ; no printer: what is sent is dropped
                 CPY     #C_MODE
                 BEQ     @zero
-                CPY     #F_ERRMODE
-                BEQ     @zero
                 CPY     #F_DMAOFF
                 BEQ     @dma
                 CPY     #C_READSTR
@@ -61,9 +52,7 @@ BDOS:        PHP
                 BEQ     @tset
                 CPY     #O_FRAME
                 BEQ     @frame
-                JSR     DOSFN          ; the file calls (OODOS.ASM)
-                BCC     @dos
-                LDA     #$FF           ; a function neither has
+                LDA     #$FF           ; a function it hasn't
                 TAX
 @dos:           PLP
                 RTS
@@ -518,122 +507,24 @@ YLEN:           REP     #$20           ; (16 bits already: said, for tools/nativ
                 RTS
                 .a8
 
-;   F_WRITERAND the record written; the volume full, code 2 (WRITES's Disk full)
-;   DRV_GET, DRV_SET, DRV_ALLRESET: drive A, nothing to set or reset
+; --- Files -------------------------------------------------------------------------------------------------------
+;
+; OODOS's file calls, for the 8-bit code. C clear: done; C set: not, A OODOS's error (E_). A path is PATHA, 0-ended; an
+; open file is FDBP's, by its handle (F_HND). A, X and Y are used.
+;
+;   FSOPEN  PATHA opened, A the modes (FSO_): A the handle         FSCLOS  handle A closed
+;   FSREAD  IOCNT bytes from the file to IOADR (24 bits): IODONE how many. FSWRIT: from there to the file
+;   FSSEEK  its position IOPOS, from its start                     FSPOS   IOPOS its position
+;   FSTRUN  its length IOPOS
+;   FSINFO  its description to FIB, as far as its length           FSSTAT  PATHA's, to its name
+;   FSDEL   PATHA deleted
+;   WSBUF   IOADR the workspace's address A (low) and X
 
-; DOSFN: Y an OODOS 1.x function, A/X its argument (8 bits): C clear and A (X) its answer if it is one of these; else C set,
-; nothing done.
-DOSFN:          SEP     #$30
-                STA     BP
-                STX     BP+1
-                CPY     #F_OPEN
-                BNE     :+
-                JMP     FOPEN
-:               CPY     #F_MAKE
-                BNE     :+
-                JMP     FMAKE
-:               CPY     #F_CLOSE
-                BEQ     RET0
-                CPY     #F_DELETE
-                BNE     :+
-                JMP     FDEL
-:               CPY     #F_READRAND
-                BNE     :+
-                JMP     FREAD
-:               CPY     #F_WRITERAND
-                BNE     :+
-                JMP     FWRITE
-:               CPY     #F_SIZE
-                BNE     :+
-                JMP     FSIZE
-:               CPY     #F_ATTRIB
-                BNE     :+
-                JMP     FATTR
-:               CPY     #F_SFIRST
-                BEQ     RETFF
-                CPY     #F_SNEXT
-                BEQ     RETFF
-                CPY     #DRV_GET
-                BEQ     RET0
-                CPY     #DRV_SET
-                BEQ     RET0
-                CPY     #DRV_ALLRESET
-                BEQ     RET0
-                CPY     #O_PHYSADDR
-                BNE     :+
-                JMP     PHYS
-:               CPY     #O_DMA
-                BNE     :+
-                JMP     DMAOP
-:               SEC                    ; not one of these
-                RTS
-
-RET0:           SEP     #$30
-                LDA     #0
-                TAX
-                CLC
-                RTS
-
-RETFF:          SEP     #$30
-                LDA     #$FF
-                LDX     #0
-                CLC
-                RTS
-
-RET1:           SEP     #$30
-                LDA     #1
-                LDX     #0
-                CLC
-                RTS
-
-; OSERR: the OODOS error in A (an OS_CALL's, any width) as OODOS 1.x's physical error: A $FF, X EMAP's code; C clear (an
-; answer). the OODOS error kept (ER2) for ERD816, if it becomes GW-BASIC's. 8 bits back.
-OSERR:          SEP     #$30
-                STA     f:ER2
-                CMP     #EMAPN
-                BCC     :+
-                LDA     #0
-:               TAX
-                LDA     f:EMAP,X
-                TAX
-                LDA     #$FF
-                CLC
-                RTS
-
-; FOPEN, FMAKE: F_OPEN and F_MAKE on PATHA, the FCB at BP.
-FOPEN:          REP     #$30
-                LDA     #FSO_READ | FSO_WRITE
-                JSR     OPATH
-                BCC     FOK
-                CMP     #E_WPROT       ; read-only: read alone
-                BNE     FERR
-                LDA     #FSO_READ
-                JSR     OPATH
-                BCS     FERR
-FOK:            JSR     FSETH          ; the handle and identity to the FCB
-                BCS     FERR
-                SEP     #$30
-                LDY     #FCB_CR        ; CR $FF: the last record's byte count
-                LDA     (BP),Y
-                CMP     #$FF
-                BNE     :+
-                LDA     f:FIB + FIB_LENGTH
-                AND     #RECLEN - 1
-                STA     (BP),Y
-:               JMP     RET0
-
-FMAKE:          REP     #$30
-                LDA     #FSO_READ | FSO_WRITE | FSO_CREATE | FSO_TRUNC
-                JSR     OPATH
-                BCC     FOK
-                CMP     #E_NOTFOUND    ; (a folder on the way that isn't there)
-                BNE     FERR
-                LDA     #E_NOTDIR
-FERR:           JMP     OSERR
-
-; OPATH: FS_OPEN of PATHA, the mode A (16 bits): C clear, A the handle; else C set, A the error. 16 bits.
-OPATH:          REP     #$30
+FSOPEN:         SEP     #$30           ; (8 bits already: said)
                 STA     f:OPB + OPB_MODE
+                LDA     #0
+                STA     f:OPB + OPB_MODE + 1
+                REP     #$30
                 LDA     #OPB_SIZE
                 STA     f:OPB + OPB_LEN
                 LDA     #.loword(PATHA)
@@ -641,135 +532,157 @@ OPATH:          REP     #$30
                 LDA     #^PATHA
                 STA     f:OPB + OPB_PATH + 2
                 LDA     #.loword(OPB)
-                LDY     #^OPB
                 LDX     #FS_OPEN
-                JSL     OS_CALL
-                RTS
+                BRA     FSBLK
 
-; FSETH: handle A (16 bits) to the FCB at BP, OPEN_M, and the file's identity to its name bytes (IDPUT, from
-; FS_INFO by the handle). C set, A the error, if FS_INFO fails (the handle closed). 16 bits back.
-FSETH:          REP     #$30
-                SEP     #$20
-                .a8
-                LDY     #FCB_H
-                STA     (BP),Y
-                LDA     #OPEN_M
-                INY
-                STA     (BP),Y
-                REP     #$20
-                .a16
-                JSR     HINFO
-                BCS     @bad
-                JSR     IDPUT
-                REP     #$30
-                CLC
-                RTS
-@bad:           PHA
-                JSR     FCBREL
-                REP     #$30
-                PLA
-                SEC
-                RTS
-
-; HINFO: FS_INFO of the FCB at BP's handle into FIB, to FIB_LENGTH's end: C and A as the call's. 16 bits.
-HINFO:          REP     #$30
-                LDA     (BP)           ; (the FCB's first two bytes: kept)
-                LDY     #FCB_H
-                LDA     (BP),Y
+FSCLOS:         REP     #$30
                 AND     #$00FF
+                LDX     #FS_CLOSE
+                BRA     FSGO
+
+FSDEL:          REP     #$30
+                LDX     #FS_DELETE
+FSPATH:         LDA     #.loword(PATHA)
+                BRA     FSBLK
+
+FSREAD:         REP     #$30
+                LDX     #FS_READ
+                BRA     FSRW
+
+FSWRIT:         REP     #$30
+                LDX     #FS_WRITE
+FSRW:           JSR     FSHND
+                STA     f:RWB + RWB_HANDLE
+                LDA     #RWB_SIZE
+                STA     f:RWB + RWB_LEN
+                LDA     f:RWB + RWB_BUF + 2
+                AND     #$00FF
+                STA     f:RWB + RWB_BUF + 2
+                LDA     #0
+                STA     f:RWB + RWB_DONE
+                LDA     #.loword(RWB)
+; FSBLK: OODOS's function X, its block (or path) in the far RAM at A, every register 16 bits. FSGO: its argument A.
+FSBLK:          LDY     #^RWB
+FSGO:           JSL     OS_CALL
+                SEP     #$30
+                RTS
+
+; FSHND: A FDBP's handle, 16 bits; X kept.
+FSHND:          REP     #$30
+                LDY     #F_HND
+                LDA     (FDBP),Y
+                AND     #$00FF
+                RTS
+
+FSPOS:          REP     #$30
+                LDA     #0
+                STA     f:IOPOS
+                STA     f:IOPOS + 2
+                LDA     #FSS_CUR
+                BRA     FSSK
+
+FSSEEK:         REP     #$30
+                LDA     #FSS_SET
+FSSK:           STA     f:SKB + SKB_WHENCE
+                JSR     FSHND
+                REP     #$30           ; (FSHND's: said)
+                STA     f:SKB + SKB_HANDLE
+                LDA     #SKB_SIZE
+                STA     f:SKB + SKB_LEN
+                LDA     #.loword(SKB)
+                LDY     #^SKB
+                LDX     #FS_SEEK
+                JSL     OS_CALL
+                BCS     @x
+                STA     f:IOPOS
+                TXA
+                STA     f:IOPOS + 2
+@x:             SEP     #$30
+                RTS
+
+FSTRUN:         JSR     FSHND
+                REP     #$30           ; (FSHND's: said)
+                STA     f:TRNB + TRB_HANDLE
+                LDA     #TRB_SIZE
+                STA     f:TRNB + TRB_LEN
+                LDA     f:IOPOS
+                STA     f:TRNB + TRB_LENGTH
+                LDA     f:IOPOS + 2
+                STA     f:TRNB + TRB_LENGTH + 2
+                LDA     #.loword(TRNB)
+                LDX     #FS_TRUNCATE
+                JMP     FSBLK
+
+FSINFO:         JSR     FSHND
+                REP     #$30           ; (FSHND's: said)
                 STA     f:FIB + FIB_HANDLE
                 LDA     #0
                 STA     f:FIB + FIB_PATH
                 STA     f:FIB + FIB_PATH + 2
-                STA     f:FIB + FIB_WHICH
-                STA     f:FIB + FIB_WHICH + 2
                 LDA     #FIB_LENGTH + 4
-                STA     f:FIB + FIB_LEN
-                LDA     #.loword(FIB)
-                LDY     #^FIB
-                LDX     #FS_INFO
-                JSL     OS_CALL
-                RTS
+                BRA     FSINF
 
-; PSYS: PATHA's entry (FS_INFO) for FDBP's FCB (BP at it); PFOUND 0 none, 1 a file, 2 a folder: its identity to the FCB's name bytes (IDPUT; none there, "0"s),
-; and C set if it is a system file (FSF_SYSTEM), which OPEN, LOAD and the rest don't see (OODOS 1.x's SYS attribute).
-; 8 bits back.
-PSYS:           JSR     FCBBP
-                STZ     PFOUND
-                REP     #$30
-                JSR     PINFO
-                BCC     @f
-                LDA     #0             ; none: no identity
-                STA     f:FIB + FIB_ID
-                STA     f:FIB + FIB_ID + 2
-                JSR     IDZERO
-                SEP     #$30
-                CLC
-                RTS
-@f:             REP     #$30           ; (16 bits: PINFO's)
-                LDA     f:FIB + FIB_KIND ; PFOUND: 1 a file, 2 a folder
-                SEP     #$30
-                CMP     #FSK_FOLDER
-                BNE     :+
-                INC     PFOUND
-:               INC     PFOUND
-                JSR     IDPUT
-                REP     #$30
-                LDA     f:FIB + FIB_FLAGS
-                AND     #FSF_SYSTEM
-                SEP     #$30
-                CMP     #1             ; C: a system file
-                RTS
-
-; IDPUT: FIB_ID and PATHA's volume (VHASH) as the FCB at BP's name bytes, +1 to +11: the ID's 8 hex digits and
-; the hash's last 3, each "0" + 0-15 (CHKFOP compares them as names: no case, no bit 7). IDZERO: the hash 0. 8 bits
-; back.
-IDPUT:          JSR     VHASH
-IDZERO:         REP     #$30
-                STA     f:IDENT + 4
-                LDA     f:FIB + FIB_ID
-                STA     f:IDENT
-                LDA     f:FIB + FIB_ID + 2
-                STA     f:IDENT + 2
-                SEP     #$30
-                LDY     #1
-                LDX     #0
-@b:             LDA     f:IDENT,X
-                LSR     A
-                LSR     A
-                LSR     A
-                LSR     A
-                ORA     #'0'
-                STA     (BP),Y
-                INY
-                CPY     #12
-                BEQ     @x
-                LDA     f:IDENT,X
-                AND     #$0F
-                ORA     #'0'
-                STA     (BP),Y
-                INY
-                INX
-                CPY     #12
-                BNE     @b
-@x:             RTS
-
-; PINFO: FS_INFO of PATHA into FIB (to FIB_SIZE: the name too): C and A as the call's. 16 bits.
-PINFO:          REP     #$30
+FSSTAT:         REP     #$30
                 LDA     #.loword(PATHA)
                 STA     f:FIB + FIB_PATH
                 LDA     #^PATHA
                 STA     f:FIB + FIB_PATH + 2
                 LDA     #0
                 STA     f:FIB + FIB_HANDLE
+                LDA     #FIB_SIZE
+FSINF:          STA     f:FIB + FIB_LEN
+                LDA     #0
                 STA     f:FIB + FIB_WHICH
                 STA     f:FIB + FIB_WHICH + 2
-                LDA     #FIB_SIZE
-                STA     f:FIB + FIB_LEN
                 LDA     #.loword(FIB)
-                LDY     #^FIB
                 LDX     #FS_INFO
-                JSL     OS_CALL
+                JMP     FSBLK
+
+WSBUF:          SEP     #$30           ; (8 bits already: said)
+                STA     f:IOADR
+                TXA
+                STA     f:IOADR + 1
+                PHB
+                PLA
+                STA     f:IOADR + 2
+                RTS
+
+.assert ^RWB = ^OPB && ^RWB = ^FIB && ^RWB = ^PATHA, lderror, "the far RAM is one bank"
+
+; --- Paths and folders ---------------------------------------------------------------------------------------------
+
+; PSYS: PATHA's entry: PFOUND 0 none, 1 a file, 2 a folder; IDENT its identity (none there, zeros); and C set if it is a
+; system file (FSF_SYSTEM), which OPEN, LOAD and the rest don't see.
+PSYS:           STZ     PFOUND
+                JSR     FSSTAT
+                BCC     @f
+                LDX     #IDLEN - 1
+@z:             STZ     IDENT,X
+                DEX
+                BPL     @z
+                CLC
+                RTS
+@f:             LDA     f:FIB + FIB_KIND
+                CMP     #FSK_FOLDER
+                BNE     :+
+                INC     PFOUND
+:               INC     PFOUND
+                JSR     FIDENT
+                LDA     f:FIB + FIB_FLAGS
+                AND     #FSF_SYSTEM
+                CMP     #1             ; C: a system file
+                RTS
+
+; FIDENT: IDENT the identity of the entry FIB describes, on PATHA's volume: its ID there, and the volume's name hashed
+; (VHASH).
+FIDENT:         JSR     VHASH
+                REP     #$30           ; (VHASH's: said)
+                STA     IDENT + 4
+                LDA     f:FIB + FIB_ID
+                STA     IDENT
+                LDA     f:FIB + FIB_ID + 2
+                STA     IDENT + 2
+                SEP     #$30
                 RTS
 
 ; VHASH: A (16 bits) PATHA's volume's name hashed, h x 31 + c, its letters upper case: the name before PATHA's ":"
@@ -843,473 +756,6 @@ VHASH:          REP     #$30
 @hx:            LDA     VHSUM
                 ORA     #1             ; (never 0)
 @x:             RTS
-
-; FCBREL: the FCB at FDBP + F_FCB's handle closed, if it holds one (DSKCLS's end). 8 bits back.
-FCBREL:         JSR     FCBBP
-                SEP     #$30           ; (FCBBP's 8 bits: said)
-                LDY     #FCB_M
-                LDA     (BP),Y
-                CMP     #OPEN_M
-                BNE     @x
-                LDA     #0
-                STA     (BP),Y
-                DEY
-                LDA     (BP),Y
-                REP     #$30
-                AND     #$00FF
-                LDX     #FS_CLOSE
-                JSL     OS_CALL
-@x:             SEP     #$30
-                RTS
-
-; FCBBP: BP at FDBP's FCB (F_FCB on). 8 bits back.
-FCBBP:          SEP     #$30
-                CLC
-                LDA     FDBP
-                ADC     #F_FCB
-                STA     BP
-                LDA     FDBP+1
-                ADC     #0
-                STA     BP+1
-                RTS
-
-; FDEL: F_DELETE of PATHA.
-FDEL:           REP     #$30
-                LDA     #.loword(PATHA)
-                LDY     #^PATHA
-                LDX     #FS_DELETE
-                JSL     OS_CALL
-                BCC     @ok
-                JMP     OSERR
-@ok:            JMP     RET0
-
-; FSEEK: the FCB at BP's handle to its record R0-R2 x 128. C and A as the call's. 16 bits.
-FSEEK:          REP     #$30
-                LDY     #FCB_H
-                LDA     (BP),Y
-                AND     #$00FF
-                STA     f:SKB + SKB_HANDLE
-                LDA     #SKB_SIZE
-                STA     f:SKB + SKB_LEN
-                LDA     #FSS_SET
-                STA     f:SKB + SKB_WHENCE
-                LDY     #FCB_R0        ; R0-R2 x 128: the record, 24 bits,
-                LDA     (BP),Y         ;   shifted left 7
-                STA     SEEKT
-                INY
-                INY
-                LDA     (BP),Y
-                AND     #$00FF
-                STA     SEEKT + 2
-                LDX     #7
-:               ASL     SEEKT
-                ROL     SEEKT + 2
-                DEX
-                BNE     :-
-                LDA     SEEKT
-                STA     f:SKB + SKB_OFFSET
-                LDA     SEEKT + 2
-                STA     f:SKB + SKB_OFFSET + 2
-                LDA     #.loword(SKB)
-                LDY     #^SKB
-                LDX     #FS_SEEK
-                JSL     OS_CALL
-                RTS
-
-; RWDMA: FS_READ (X FS_READ) or FS_WRITE of 128 bytes, the FCB at BP's handle, at the DMA address in the workspace.
-; C and A as the call's, f:RWB + RWB_DONE the bytes moved. 16 bits.
-RWDMA:          REP     #$30
-                PHX
-                LDY     #FCB_H
-                LDA     (BP),Y
-                AND     #$00FF
-                STA     f:RWB + RWB_HANDLE
-                LDA     #RWB_SIZE
-                STA     f:RWB + RWB_LEN
-                LDA     DMA
-                STA     f:RWB + RWB_BUF
-                PHB                    ; the bank (twice: a 16-bit pull)
-                PHB
-                PLA
-                AND     #$00FF
-                STA     f:RWB + RWB_BUF + 2
-                LDA     #RECLEN
-                STA     f:RWB + RWB_COUNT
-                LDA     #0
-                STA     f:RWB + RWB_DONE
-                PLX
-                LDA     #.loword(RWB)
-                LDY     #^RWB
-                JSL     OS_CALL
-                RTS
-
-; FREAD: F_READRAND.
-FREAD:          REP     #$30           ; (16 bits: said, for the assembler and native.py)
-                JSR     FSEEK
-                BCS     @e
-                LDX     #FS_READ
-                JSR     RWDMA
-                BCS     @e
-                LDA     f:RWB + RWB_DONE
-                BEQ     @end           ; none: the end
-                CMP     #RECLEN
-                BCS     @ok
-                TAY                    ; the rest ^Z
-                LDA     DMA
-                STA     BP
-                SEP     #$20
-                .a8
-                LDA     #ASCCTZ
-:               STA     (BP),Y
-                INY
-                CPY     #RECLEN
-                BCC     :-
-@ok:            JMP     RET0
-@end:           JMP     RET1
-@e:             JMP     OSERR
-
-; FWRITE: F_WRITERAND.
-FWRITE:         REP     #$30
-                JSR     FSEEK
-                BCS     @e
-                LDX     #FS_WRITE
-                JSR     RWDMA
-                BCS     @e
-                JMP     RET0
-@e:             CMP     #E_NOSPACE     ; the volume full: WRITES's Disk full
-                BNE     :+
-                SEP     #$30
-                LDA     #2
-                LDX     #0
-                CLC
-                RTS
-:               JMP     OSERR
-
-; FSIZE: F_SIZE: R0-R2 the length's records, a last part one counted whole.
-FSIZE:          REP     #$30
-                JSR     HINFO
-                BCS     @e
-                JSR     RECS           ; A (16), X: the records (24 bits: X the top byte)
-                LDY     #FCB_R0
-                STA     (BP),Y
-                SEP     #$20
-                .a8
-                TXA
-                INY
-                INY
-                STA     (BP),Y
-                JMP     RET0
-@e:             JMP     OSERR
-
-; RECS: FIB_LENGTH's records, a part one counted whole: A (16 bits) the low 16, X the top 8. 16 bits.
-RECS:           REP     #$30
-                LDA     f:FIB + FIB_LENGTH
-                CLC
-                ADC     #RECLEN - 1
-                STA     RECT
-                LDA     f:FIB + FIB_LENGTH + 2
-                ADC     #0
-                STA     RECT + 2
-                LDX     #7             ; >> 7
-:               LSR     RECT + 2
-                ROR     RECT
-                DEX
-                BNE     :-
-                LDA     RECT + 2
-                AND     #$00FF
-                TAX
-                LDA     RECT
-                RTS
-
-; FATTR: F_ATTRIB: with f6' set, the length cut to its last record's byte count (CR, 0 a whole record).
-FATTR:          SEP     #$30
-                LDY     #FCB_F6
-                LDA     (BP),Y
-                BMI     :+
-                JMP     RET0
-:               JSR     HINFO
-                REP     #$30           ; (16 bits from here: said, for native.py)
-                BCS     @e
-                JSR     RECS           ; the records
-                STA     RECT
-                STX     RECT + 2
-                ORA     RECT + 2
-                BEQ     @ok            ; none: nothing to cut
-                LDA     RECT           ; less one, x 128, + CR
-                SEC
-                SBC     #1
-                STA     RECT
-                BCS     :+
-                DEC     RECT + 2
-:               LDX     #7
-:               ASL     RECT
-                ROL     RECT + 2
-                DEX
-                BNE     :-
-                LDY     #FCB_CR
-                LDA     (BP),Y
-                AND     #RECLEN - 1
-                BNE     :+
-                LDA     #RECLEN
-:               CLC
-                ADC     RECT
-                STA     f:TRNB + TRB_LENGTH
-                LDA     RECT + 2
-                ADC     #0
-                STA     f:TRNB + TRB_LENGTH + 2
-                LDA     #TRB_SIZE
-                STA     f:TRNB + TRB_LEN
-                LDY     #FCB_H
-                LDA     (BP),Y
-                AND     #$00FF
-                STA     f:TRNB + TRB_HANDLE
-                LDA     #.loword(TRNB)
-                LDY     #^TRNB
-                LDX     #FS_TRUNCATE
-                JSL     OS_CALL
-                BCS     @e
-@ok:            JMP     RET0
-@e:             JMP     OSERR
-
-; PHYS: O_PHYSADDR, the block at BP: +0-1 a workspace address in; out +0 its low 4 bits, +2-3 the rest's paragraph
-; (the workspace's bank x 4,096 + the address / 16), A 0.
-PHYS:           REP     #$30
-                LDA     (BP)
-                PHA
-                AND     #$000F
-                STA     (BP)
-                PHB                    ; the bank x 4,096 (twice: a 16-bit pull)
-                PHB
-                PLA
-                AND     #$00FF
-                XBA
-                ASL     A
-                ASL     A
-                ASL     A
-                ASL     A
-                STA     RECT
-                PLA                    ; + the address / 16
-                LSR     A
-                LSR     A
-                LSR     A
-                LSR     A
-                ORA     RECT
-                LDY     #2
-                STA     (BP),Y
-                JMP     RET0
-
-; DMAOP: O_DMA, the block at BP: DM_LOAD and DM_COPY, as above; others A $FF.
-DMAOP:          SEP     #$30
-                LDA     (BP)
-                CMP     #DM_COPY
-                BEQ     DMCOPY
-                CMP     #DM_LOAD
-                BEQ     DMLOAD
-DMBAD:          SEP     #$30
-                LDA     #$FF
-                TAX
-                CLC
-                RTS
-
-; DM_COPY: +1-3 the source, +4-6 the destination, +7-8 the length; any banks (BLOAD's and BSAVE's runs: the
-; workspace's, the screen page's in the aperture, SCREEN 1 and 2's staging in the far RAM, OEMGFX.ASM DSR816),
-; by two long pointers made on the stack, the direct page moved onto them for the copy.
-DMCOPY:         LDY     #6             ; (8 bits) +6 first: the source's low byte on top
-:               LDA     (BP),Y
-                PHA
-                DEY
-                BNE     :-
-                REP     #$30
-                .a16
-                .i16
-                LDY     #7
-                LDA     (BP),Y         ; the length
-                STA     RECT
-                PHD
-                TSC                    ; D: the pointers at D+1 (the source) and D+4
-                INC     A
-                INC     A
-                TCD
-                LDY     #0
-                SEP     #$20
-                .a8
-@c:             CPY     RECT
-                BCS     @x
-                LDA     [1],Y
-                STA     [4],Y
-                INY
-                BRA     @c
-@x:             REP     #$20
-                .a16
-                PLD
-                PLA
-                PLA
-                PLA
-                JMP     RET0
-
-; DM_LOAD: +1-2 the open FCB, +3-5 its first record, +6-7 the records (1-511), +8-10 the destination; +6-7 back
-; the records loaded, A 0 all, 1 fewer (the file ended). The destination in any bank, read in pieces that end at
-; a bank's end (FS_READ's buffer within one bank); a short last record's tail ^Zs, as OODOS 1.x's, but in the aperture
-; (bank $F0 on: BLOAD to the screen page), where the screen's own bytes are kept past the file's end, as a PC's
-; BLOAD.
-DMLOAD:         REP     #$30
-                .a16
-                .i16
-                LDA     BP             ; the block, kept
-                STA     DMBLK
-                LDY     #1             ; the FCB at BP, its R0-R2 the first record
-                LDA     (BP),Y
-                TAX
-                LDY     #3
-                LDA     (BP),Y
-                STA     RECT
-                LDY     #4
-                LDA     (BP),Y
-                STA     RECT + 1
-                STX     BP
-                LDY     #FCB_R0
-                LDA     RECT
-                STA     (BP),Y
-                INY
-                LDA     RECT + 1
-                STA     (BP),Y
-                JSR     FSEEK
-                BCC     :+
-                JMP     OSERR
-:               LDY     #FCB_H
-                LDA     (BP),Y
-                AND     #$00FF
-                STA     f:RWB + RWB_HANDLE
-                LDA     DMBLK
-                STA     BP
-                LDY     #8
-                LDA     (BP),Y
-                STA     f:RWB + RWB_BUF
-                STA     f:DMDST
-                LDY     #10
-                LDA     (BP),Y
-                AND     #$00FF
-                STA     f:RWB + RWB_BUF + 2
-                STA     f:DMDST + 2
-                LDY     #6             ; the records (511 at most) x 128
-                LDA     (BP),Y
-                ASL     A
-                ASL     A
-                ASL     A
-                ASL     A
-                ASL     A
-                ASL     A
-                ASL     A
-                STA     f:DMLEFT
-                LDA     #0
-                STA     f:DMDONE
-@rd:            LDA     f:DMLEFT       ; a piece: the rest, or to the bank's end
-                BEQ     @end
-                LDA     f:RWB + RWB_BUF
-                BEQ     @all
-                EOR     #$FFFF
-                INC     A
-                CMP     f:DMLEFT
-                BCC     @p
-@all:           LDA     f:DMLEFT
-@p:             STA     f:RWB + RWB_COUNT
-                STA     f:DMPC
-                LDA     #RWB_SIZE
-                STA     f:RWB + RWB_LEN
-                LDA     #0
-                STA     f:RWB + RWB_DONE
-                LDA     #.loword(RWB)
-                LDY     #^RWB
-                LDX     #FS_READ
-                JSL     OS_CALL
-                BCC     :+
-                JMP     OSERR
-:               LDA     f:RWB + RWB_DONE
-                CLC
-                ADC     f:DMDONE
-                STA     f:DMDONE
-                SEC
-                LDA     f:DMLEFT
-                SBC     f:RWB + RWB_DONE
-                STA     f:DMLEFT
-                LDA     f:RWB + RWB_DONE
-                CMP     f:DMPC
-                BNE     @end           ; short: the file ended
-                CLC
-                LDA     f:RWB + RWB_BUF
-                ADC     f:DMPC
-                STA     f:RWB + RWB_BUF
-                LDA     f:RWB + RWB_BUF + 2
-                ADC     #0
-                STA     f:RWB + RWB_BUF + 2
-                BRA     @rd
-@end:           LDA     f:DMDONE       ; the records loaded, a part one whole
-                CLC
-                ADC     #RECLEN - 1
-                LSR     A
-                LSR     A
-                LSR     A
-                LSR     A
-                LSR     A
-                LSR     A
-                LSR     A
-                STA     RECT + 2
-                LDA     f:DMDONE       ; the part's tail ^Z, to the record's end
-                AND     #RECLEN - 1
-                BEQ     @n
-                EOR     #$FFFF         ; X: the bytes, 128 - the part's
-                SEC
-                ADC     #RECLEN
-                TAX
-                LDA     f:DMDST + 2
-                CMP     #$F0
-                BCS     @n             ; (the aperture: none)
-                CLC                    ; the place, DMDST + DMDONE, on the stack, D on it
-                LDA     f:DMDST
-                ADC     f:DMDONE
-                TAY
-                LDA     f:DMDST + 2
-                ADC     #0
-                SEP     #$20
-                .a8
-                PHA
-                REP     #$20
-                .a16
-                PHY
-                PHD
-                TSC
-                INC     A
-                INC     A
-                TCD
-                LDY     #0
-                SEP     #$20
-                .a8
-                LDA     #ASCCTZ
-:               STA     [1],Y
-                INY
-                DEX
-                BNE     :-
-                REP     #$20
-                .a16
-                PLD
-                PLY
-                SEP     #$20
-                .a8
-                PLA
-                REP     #$20
-                .a16
-@n:             LDA     DMBLK
-                STA     BP
-                LDY     #6
-                LDA     (BP),Y
-                CMP     RECT + 2
-                PHP
-                LDA     RECT + 2
-                STA     (BP),Y
-                PLP
-                BEQ     :+
-                JMP     RET1           ; fewer: the file ended
-:               JMP     RET0
 
 ; PATHCP: the name at PTR2, RCL bytes (8 bits), to PATHA, 0-ended, as OODOS writes a path: "\" made "/". A bit 0
 ; set: "*" and "?" taken (KILL's, FILES's), else Bad file name; so is a control character, or no name. PEXT 1 if
@@ -1415,16 +861,11 @@ PBAS:           SEP     #$30
 
 ; --- The statements' own: FILES, KILL, NAME, CHDIR, MKDIR, RMDIR -------------------------------------------------
 
-; ERD816 (the IBM manual's ERDEV and ERDEV$): PHYERR's, as a OODOS error becomes GW-BASIC's (RAISE's, or PBDOS's
-; after a function OSERR answered): ERD2 the OODOS error's code (OSERR's ER2, ERDEV's), and ERDVOL the volume's
-; name and its ":" (ERDEV$'s), ERDVLN long: PATHA's, the name before its ":" (one before any "/"), else the
-; current volume's (PROC_CWD, to PATHA: GW-BASIC's error follows, nothing reads it again); none, 0 long. (A
-; file's read or write names no path: PATHA is the last name GW-BASIC made a path.) X kept.
-ERD816:         PHX
-                SEP     #$30
-                LDA     f:ER2
-                STA     f:ERD2
-                JSR     ERDVS
+; ERDVNM (the IBM manual's ERDEV$): DSKERR's, a disk error's volume: its name and its ":" to ERDVOL, ERDVLN long:
+; PATHA's, the name before its ":" (one before any "/"), else the current volume's (PROC_CWD, to PATHA: GW-BASIC's error
+; follows, nothing reads it again); none, 0 long. (A file's read or write names no path: PATHA is the last name GW-BASIC
+; made a path.)
+ERDVNM:         JSR     ERDVS
                 BCC     @x
                 REP     #$30
                 LDA     #CWB_SIZE
@@ -1445,8 +886,7 @@ ERD816:         PHX
                 BCC     @x
 @n:             LDA     #0
                 STA     f:ERDVLN
-@x:             PLX
-                RTS
+@x:             RTS
 
 ; ERDVS: PATHA's volume, to its ":", into ERDVOL, ERDVLN its length; C set if none.
 ERDVS:          LDX     #0
@@ -1467,21 +907,11 @@ ERDVS:          LDX     #0
                 CLC
                 RTS
 
-; RAISE: the OODOS error in A (any width) as GW-BASIC's error (OSERR's code, PHYERR: PBDOS's table); its "no such
-; file" File not found. Never returns.
-RAISE:          JSR     OSERR
-                CPX     #0
-                BNE     :+
-                JMP     DERFNF
-:               JMP     PHYERR
+; RAISE: the OODOS error in A as GW-BASIC's (GIODSK.ASM DSKERR). Never returns.
+RAISE:          JMP     DSKERR
 
 ; KILONE: KILL of one file, PATHA (KILL has found it and checked it isn't open).
-KILONE:         REP     #$30
-                LDA     #.loword(PATHA)
-                LDY     #^PATHA
-                LDX     #FS_DELETE
-                JSL     OS_CALL
-                SEP     #$30
+KILONE:         JSR     FSDEL
                 BCS     RAISE
                 RTS
 
@@ -1543,15 +973,15 @@ DIR816:         SEP     #$30
                 BEQ     @cd
                 DEX
                 BEQ     @md
-                REP     #$30           ; RMDIR: a folder's
-                JSR     PINFO
+                JSR     FSSTAT         ; RMDIR: a folder's
                 BCS     @e
                 LDA     f:FIB + FIB_KIND
                 CMP     #FSK_FOLDER
                 BEQ     :+
                 LDA     #E_NOTDIR
                 BRA     @e
-:               LDX     #FS_DELETE
+:               REP     #$30
+                LDX     #FS_DELETE
                 BRA     @c
 @md:            REP     #$30
                 LDX     #FS_MKDIR
@@ -1715,10 +1145,8 @@ UPPER:          CMP     #'a'
 
 ; OPDIR: PATHA's folder opened (FS_OPEN to read) to DIRH; a folder that isn't there, or a file, Path not found.
 ; RDDIR: its next entry to FIB, C set at the end (the handle closed); hidden and system ones passed over. 8 bits back.
-OPDIR:          REP     #$30
-                LDA     #FSO_READ
-                JSR     OPATH
-                SEP     #$30
+OPDIR:          LDA     #FSO_READ
+                JSR     FSOPEN
                 BCS     @e
                 STA     DIRH
                 RTS
@@ -1785,12 +1213,7 @@ KILW:           JSR     SPLIT
                 JSR     MATCH
                 BCC     @n
                 JSR     NAMEAT
-                REP     #$30
-                LDA     #.loword(PATHA)
-                LDY     #^PATHA
-                LDX     #FS_DELETE
-                JSL     OS_CALL
-                SEP     #$30
+                JSR     FSDEL
                 BCS     @e
                 INC     FMCNT
                 BRA     @n
@@ -1827,9 +1250,7 @@ FLS816:         SEP     #$30
                 LDA     PLEN
                 CMP     PLAST
                 BEQ     @sp            ; ("x/", "x:": SPLIT's)
-                REP     #$30
-                JSR     PINFO
-                SEP     #$30
+                JSR     FSSTAT
                 BCS     @sp
                 LDA     f:FIB + FIB_KIND
                 CMP     #FSK_FOLDER
@@ -2064,18 +1485,6 @@ CWD:            REP     #$30
 
 MDAYS:          .byte   31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31
 
-; EMAP: each OODOS error's OODOS 1.x physical error code (PBDOS's, PHYTAB: 1 Disk I/O, 2 Read Only, 3 File R/O, 4
-; Invalid Drive, 8 File Exists, 9 ? in Filename; 10 File already open, 11 Too many files, 12 Path not found, 13
-; Disk full), 0 none (CP/M's no such file).
-EMAP:           .byte   3, 3, 3, 3     ; -, E_NOFUNC, E_BADARG, E_NOMEM
-                .byte   0, 11, 10, 1   ; E_NOTFOUND, E_FULL, E_BUSY, E_BREAK
-                .byte   1, 1, 4, 2     ; E_FAULT, E_IO, E_NOMEDIA, E_WPROT
-                .byte   4, 8, 3, 12    ; E_CHANGED, E_EXISTS, E_NOTEMPTY, E_NOTDIR
-                .byte   3, 9, 13, 4    ; E_ISDIR, E_BADNAME, E_NOSPACE, E_BADFS
-                .byte   1, 3, 3, 3     ; E_DAMAGED, E_NOTIME, E_BADPROG, E_UNSUPP
-                .byte   4, 3           ; E_NODEV, E_APERTURE
-EMAPN           = * - EMAP
-
 .data
 
 DMA:            .res    2              ; F_DMAOFF's: function 10's buffer when A = X = 0
@@ -2096,8 +1505,7 @@ PLEN:           .res    1              ; PATHA's length
 VHEND:          .res    2              ; VHASH's: the name's end
 VHSUM:          .res    2              ;   the sum
 VHCH:           .res    2              ;   a character
-RECT:           .res    4              ; RECS's, FATTR's, the DMA operations'
-DMBLK:          .res    2              ; DM_LOAD's block
+IDENT:          .res    IDLEN          ; PSYS's and FIDENT's: a file's identity
 PFOUND:         .res    1              ; PSYS's: 0 none, 1 a file, 2 a folder
 DIRX:           .res    1              ; DIR816's statement
 DIRH:           .res    1              ; OPDIR's handle
@@ -2117,7 +1525,6 @@ VIDX:           .res    1              ; VFREE's volume
 MN16:           .res    4              ;   the block's size
 FREEB:          .res    4              ; the free blocks (24 bits, then 0)
 FREESH:         .res    1              ;   their size's power of 2
-SEEKT:          .res    4              ; FSEEK's offset
 
 .segment "FARRAM"
 
@@ -2126,18 +1533,15 @@ PATHA:          .res    256            ; the name NAMSCN found, as a path, 0-end
 PATHB:          .res    256            ; a second (NAME's new name; PROC_CWD's)
 FIB:            .res    FIB_SIZE       ; FS_INFO's and FS_READDIR's
 OPB:            .res    OPB_SIZE
-RWB:            .res    RWB_SIZE
+RWB:            .res    RWB_SIZE       ; FSREAD's and FSWRIT's:
+IOADR           = RWB + RWB_BUF        ;   where the bytes are, 3 bytes
+IOCNT           = RWB + RWB_COUNT      ;   how many, 2
+IODONE          = RWB + RWB_DONE       ;   how many were moved, 2
 SKB:            .res    SKB_SIZE
+IOPOS           = SKB + SKB_OFFSET     ; FSSEEK's, FSPOS's and FSTRUN's: a position, 4 bytes
 TRNB:            .res    TRB_SIZE
 CWB:            .res    CWB_SIZE
-ER2:            .res    1              ; OSERR's: the last OODOS error (its low byte)
-ERD2:           .res    1              ; ERD816's: ERDEV's code,
 ERDVLN:         .res    1              ;   ERDEV$'s length,
 ERDVOL:         .res    FS_VOLNAME_MAX + 1 ;   and its name and ":"
 RNB:            .res    RNB_SIZE
 PATHC:          .res    256            ; KILL's and FILES's pattern
-IDENT:          .res    6              ; IDPUT's: an ID and a volume's hash
-DMDST:          .res    4              ;  DM_LOAD's: the destination,
-DMLEFT:         .res    2              ;   the bytes left to read,
-DMDONE:         .res    2              ;   those read,
-DMPC:           .res    2              ;   this piece's
