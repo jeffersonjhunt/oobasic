@@ -16,20 +16,20 @@ testing). From the size spike's tests (`oodos/spike/gwbasic/`), for the port.
 | `ooap_data.py`, `test_ooap.py` | ooap's contract (d): GW-BASIC's answers to ooap's vectors, by `run6502 --ooap-operands` (below), and the mode's hand-checked cases |
 | `programs/` | the variables, arrays and strings: `NAME.bas`, PC-BASIC's `NAME.out`, and `NAME.differ` where the 1983 source and PC-BASIC differ |
 
-    make -C oodos/gwbasic test BUILD=...                # the image, run6502, check.py
-    make -C oodos/gwbasic test BUILD=... CHECK=--timing # the cycles instead
+    make test BUILD=...                # the image, run6502, check.py
+    make test BUILD=... CHECK=--timing # the cycles instead
     python3 -I check.py --runner R --image I --seed 7 --count 1500   # more vectors
     python3 -I check.py --runner R --image I --programs             # the spike's programs too, against basic.py
     python3 -I check.py --write-programs DIR                        # the spike's programs as text, for the oracle
     python3 -I programs.py --runner R --image I [NAME...]           # programs/, against PC-BASIC
 
-    make -C oodos/gwbasic ooap-data OOAP=<ooap at a tag> OUT=<folder> EMU=...   # ooap's contract (d) data
-    make -C oodos/gwbasic test-ooap EMU=...                                     # the mode's own cases
+    make ooap-data OOAP=<ooap at a tag> OUT=<folder> EMU=...   # ooap's contract (d) data
+    make test-ooap EMU=...                                     # the mode's own cases
 
 ctest's `test_gwbasic_math` builds `run6502` and the image and runs `check.py` (about 5 s). The harness's vector
 layout and operations are at the top of `harness.s`.
 
-`oracle/math.out` is PC-BASIC's output for `oracle/math.bas`, made by `oodos/gwbasic/tools/oracle.sh` (PC-BASIC
+`oracle/math.out` is PC-BASIC's output for `oracle/math.bas`, made by `tools/oracle.sh` (PC-BASIC
 2.0.7, its wheel by sha256, in a throwaway `python:3.12-slim` container by digest:
 `emulator/test/host/gwbasic/README.md` has the details). `check.py --write-oracle` writes the program again; run the
 oracle again only when it changes, and look at the difference. PC-BASIC agrees with the model on the arithmetic,

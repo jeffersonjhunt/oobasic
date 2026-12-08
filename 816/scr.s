@@ -566,5 +566,5 @@ DSB816:         STA     f:DSV
 .rodata
 ; The console's font, IBM VGA 8x16 (oo2/font/vga8x16.bin, as BOOT.BIN carries it), CC BY-SA 4.0: its credit and
 ; licence in oo2/font/README.md, named in this directory's LICENSE (the owner's answer 5 (a)).
-FONT:           .incbin "../../oo2/font/vga8x16.bin"
+FONT:           .incbin "../font/vga8x16.bin"
 .assert * - FONT = FONTSZ, error, "the font isn't 4,096 bytes"

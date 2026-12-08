@@ -18,7 +18,7 @@
 # P1-P8 is pN/*.s, linked at $C800 (blk.cfg) with the resident core's exports
 # (tools/gwsym.py) and its header and jump table (tools/gwgen.py, from the
 # ";@entry" lines). Every link must give no ld65 warning, every code segment
-# must pass OODOS's 65C816 rules (../tools/rules.py), and the size gate
+# must pass OODOS's 65C816 rules (oodos/tools/rules.py), and the size gate
 # (tools/gwsize.py) must pass: at least 32 KB free for BASIC, LOWRAM under
 # $4000. GWSIZE_MIN raises the gate, to see it fail. And the translation
 # ledger (ledger.txt, tools/ledger.py) must pass against the source's names
@@ -29,14 +29,14 @@
 BUILD      ?= build
 PYTHON      = python3 -I
 GWSIZE_MIN ?= 32768
-AFLAGS      = -g -I . -I $(BUILD) -I ../include
+AFLAGS      = -g -I . -I $(BUILD) -I oodos/include
 BLOCKS      = $(sort $(patsubst %/,%,$(dir $(wildcard p[1-8]/*.s))))
 # Every source list is sorted ($(sort), byte order): $(wildcard) follows the locale's collation (glob), and the
 # link's order is the images' layout, so an unsorted list made GWBASIC.COM and .OVL differ between LC_ALL=C and
 # en_US.UTF-8 builds (oodos/Makefile's UISRC and LIBSRC the same; tools/gwgen.py's sorted() is byte order too).
 RES_SRC     = $(sort $(wildcard res/*.s))
 RES_OBJ     = $(RES_SRC:res/%.s=$(BUILD)/res/%.o)
-INCS        = gwbasic.inc ../include/oodos.inc ../include/biosfn.inc $(BUILD)/entries.inc $(BUILD)/homent.inc $(sort $(wildcard p5/*.inc p6/*.inc))
+INCS        = gwbasic.inc oodos/include/oodos.inc oodos/include/biosfn.inc $(BUILD)/entries.inc $(BUILD)/homent.inc $(sort $(wildcard p5/*.inc p6/*.inc))
 FARMISS     = $$(awk '/\.FARMISS$$/ {print "0x" $$2; exit}' $(BUILD)/gwbasic.lbl)
 
 LD65 = @echo ld65 $(1); ld65 $(1) 2>$(2).ld; s=$$?; w=$$(cat $(2).ld); rm -f $(2).ld; \
@@ -60,7 +60,7 @@ $(BUILD)/res/%.o: res/%.s $(INCS) | $(BUILD)/res
 
 $(BUILD)/gwbasic.res: $(RES_OBJ) res.cfg
 	$(call LD65,-C res.cfg $(RES_OBJ) -o $@ -m $(BUILD)/gwbasic.map -vm -Ln $(BUILD)/gwbasic.lbl,$@)
-	$(PYTHON) ../tools/rules.py $@ --map $(BUILD)/gwbasic.map --code STARTUP,CODE,LOADER --farcall $(FARMISS) \
+	$(PYTHON) oodos/tools/rules.py $@ --map $(BUILD)/gwbasic.map --code STARTUP,CODE,LOADER --farcall $(FARMISS) \
 	    --lbl $(BUILD)/gwbasic.lbl --inline SYNCHR
 
 $(BUILD)/ressym.s: $(BUILD)/gwbasic.res tools/gwsym.py
@@ -85,24 +85,24 @@ $(BUILD)/$(1)_hdr.o: $(BUILD)/$(1)_hdr.s $(BUILD)/entries.inc
 	ca65 $$(AFLAGS) $$< -o $$@
 $(BUILD)/$(1).bin: $(BUILD)/$(1)_hdr.o $(patsubst $(1)/%.s,$(BUILD)/$(1)/%.o,$(sort $(wildcard $(1)/*.s))) $(LIB_$(1)) $(BUILD)/ressym.o $(BUILD)/ressym.lst $(if $(filter p8,$(1)),home.cfg,blk.cfg)
 	$$(call LD65,-C $(if $(filter p8,$(1)),home.cfg,blk.cfg) $(BUILD)/$(1)_hdr.o $(patsubst $(1)/%.s,$(BUILD)/$(1)/%.o,$(sort $(wildcard $(1)/*.s))) $(LIB_$(1)) $(BUILD)/ressym.o -o $$@ -m $(BUILD)/$(1).map -Ln $(BUILD)/$(1).lbl,$$@)
-	$$(PYTHON) ../tools/rules.py $$@ --load 0xC800 --map $(BUILD)/$(1).map --code CODE --farcall $$(FARMISS) \
+	$$(PYTHON) oodos/tools/rules.py $$@ --load 0xC800 --map $(BUILD)/$(1).map --code CODE --farcall $$(FARMISS) \
 	    --import $$$$(cat $(BUILD)/ressym.lst) --lbl $(BUILD)/gwbasic.lbl --inline SYNCHR
 endef
 $(foreach b,$(BLOCKS),$(eval $(call BLOCK,$(b))))
 
 # Block P5 also links OOLIB's gxmem.s (7c's tail: P5's seed, p5/seed.s) and gxmode.s (7d1's TXMODE), assembled as the library's own
-# modules are (../Makefile's lib rule), its zero page gwbasic.inc's (p5/seed.s exports GXP, GXQ, GXT).
-$(BUILD)/p5/gxmem.o: ../lib/gxmem.s $(sort $(wildcard ../lib/*.inc)) ../include/oodos.inc ../include/biosfn.inc ../include/oolib.inc | $(BUILD)/p5
-	ca65 $(AFLAGS) -I ../lib $< -o $@
-$(BUILD)/p5/gxmode.o: ../lib/gxmode.s $(sort $(wildcard ../lib/*.inc)) ../include/oodos.inc ../include/biosfn.inc ../include/oolib.inc | $(BUILD)/p5
-	ca65 $(AFLAGS) -I ../lib $< -o $@
+# modules are (oodos's Makefile's lib rule), its zero page gwbasic.inc's (p5/seed.s exports GXP, GXQ, GXT).
+$(BUILD)/p5/gxmem.o: oodos/lib/gxmem.s $(sort $(wildcard oodos/lib/*.inc)) oodos/include/oodos.inc oodos/include/biosfn.inc oodos/include/oolib.inc | $(BUILD)/p5
+	ca65 $(AFLAGS) -I oodos/lib $< -o $@
+$(BUILD)/p5/gxmode.o: oodos/lib/gxmode.s $(sort $(wildcard oodos/lib/*.inc)) oodos/include/oodos.inc oodos/include/biosfn.inc oodos/include/oolib.inc | $(BUILD)/p5
+	ca65 $(AFLAGS) -I oodos/lib $< -o $@
 
 # Block P7 (7f) links OOLIB's music: mu.s (MU_INIT, MU_BLOCK, MU_COUNT, MU_THRESH, MU_STOP, MU_QUIT, on
 # the sound card's music sequencer: revision 3) and physof.s, assembled as the library's own modules are,
 # MUP gwbasic.inc's (p7/sound.s exports it). P7 builds its own note blocks (one a statement, the tone
 # generator's voice), so neither munote.s nor mutone.s is linked (branch C of the sound device).
-$(BUILD)/p7/mu.o $(BUILD)/p7/physof.o: $(BUILD)/p7/%.o: ../lib/%.s $(sort $(wildcard ../lib/*.inc)) ../include/oodos.inc ../include/biosfn.inc ../include/oolib.inc | $(BUILD)/p7
-	ca65 $(AFLAGS) -I ../lib $< -o $@
+$(BUILD)/p7/mu.o $(BUILD)/p7/physof.o: $(BUILD)/p7/%.o: oodos/lib/%.s $(sort $(wildcard oodos/lib/*.inc)) oodos/include/oodos.inc oodos/include/biosfn.inc oodos/include/oolib.inc | $(BUILD)/p7
+	ca65 $(AFLAGS) -I oodos/lib $< -o $@
 
 $(BUILD)/GWBASIC.COM: $(BUILD)/gwbasic.res $(BLOCKS:%=$(BUILD)/%.bin) tools/mkgw.py tools/gwsize.py
 	$(PYTHON) tools/gwsize.py $(BUILD)/gwbasic.map $(BLOCKS:%=--block $(BUILD)/%.map) --min $(GWSIZE_MIN) --free $(BUILD)/free.txt
@@ -128,7 +128,7 @@ FLAT_SRC    = test/harness.s test/flatp4.s test/flatp5.s test/flatp6.s test/flat
               $(filter-out p4/% p5/% p6/% p7/% p8/far4.s p8/chain.s,$(sort $(wildcard p[1-8]/*.s)))
 FLAT_OBJ    = $(FLAT_SRC:%.s=$(BUILD)/flat/%.o)
 # The emulator's components/, the ooe-6502 repository's since the split: make test EMU=<ooe-6502>/components
-EMU        ?= ../../emulator/components
+EMU        ?= ../ooe-6502/components
 CHECK      ?=
 
 $(BUILD)/flat/%.o: %.s $(INCS)
@@ -190,7 +190,7 @@ B816_LIB    =
 INCS816     = $(INCS) $(BUILD)/os2.inc
 
 # OODOS 2.x's names (oodos2/include/os.inc) for the 2.x OEM layer (816/), less the one 1.x's oodos.inc has too.
-$(BUILD)/os2.inc: ../../oodos2/include/os.inc | $(BUILD)
+$(BUILD)/os2.inc: oodos/include/os.inc | $(BUILD)
 	grep -v '^IN_FLUSH ' $< > $@
 
 $(B8)/res/%.o: res/%.s $(INCS816)
@@ -205,9 +205,9 @@ $(B8)/$(1)/%.o: $(1)/%.s $(INCS816)
 	ca65 $$(AFLAGS816) -D BLOCK_$(1) $(if $(filter p8,$(1)),,-D NOHOME) $$< -o $$@
 endef
 $(foreach b,$(BLOCKS),$(eval $(call BLK816,$(b))))
-$(B8)/lib/%.o: ../lib/%.s $(sort $(wildcard ../lib/*.inc)) ../include/oodos.inc ../include/biosfn.inc ../include/oolib.inc
+$(B8)/lib/%.o: oodos/lib/%.s $(sort $(wildcard oodos/lib/*.inc)) oodos/include/oodos.inc oodos/include/biosfn.inc oodos/include/oolib.inc
 	@mkdir -p $(dir $@)
-	ca65 $(AFLAGS816) -I ../lib $< -o $@
+	ca65 $(AFLAGS816) -I oodos/lib $< -o $@
 
 # A pair of links (LINKS816: the directory, bank A's objects, bank B's, WSTOP, TPATOP): bank A's and B's, and each
 # a page higher for native.py (gwa1, gwb1). The thunks first: bank B's table from bank A's imports (tb), bank A's
@@ -262,8 +262,8 @@ GW816_STACK ?= 512
 ifdef GWLINK
 $(eval $(call LINKS816,$(GWLINK),$(A816_OBJ),$(B816_OBJ) $(B816_LIB),0x10000,0xFFFF))
 endif
-$(BUILD)/GWBASIC.816: $(A816_OBJ) $(B816_OBJ) $(B816_LIB) 816a.cfg 816b.cfg tools/gw816.py ../../tools/mk816.py Makefile
-	$(PYTHON) ../../tools/mk816.py -o $@ --seg a=code,align=bank --seg b=code,align=bank --seg f=bss,bss=__FARRAM_SIZE__ \
+$(BUILD)/GWBASIC.816: $(A816_OBJ) $(B816_OBJ) $(B816_LIB) 816a.cfg 816b.cfg tools/gw816.py oodos/tools/mk816.py Makefile
+	$(PYTHON) oodos/tools/mk816.py -o $@ --seg a=code,align=bank --seg b=code,align=bank --seg f=bss,bss=__FARRAM_SIZE__ \
 	    --link '$(MAKE) -s --no-print-directory -C $(CURDIR) BUILD=$(abspath $(BUILD)) GWLINK={dir} BASEA={a} BASEB={b} BASEF={f} {dir}/gwb.bin' \
 	    --file '{dir}/gw{seg}.bin' --syms '{dir}/gwa.lbl' --entry GW2GO --dbr a --stack $(GW816_STACK) --dp 256
 

@@ -1,21 +1,17 @@
-The files of this directory derived from Microsoft GW-BASIC (1983) are under
-the licence below. Each says so in its first lines ("Derived from Microsoft
-GW-BASIC"): the translated modules in res/, p1/, p2/, p3/ and p8/, gwbasic.inc, and
-test/mbf.py and test/basic.py. res/oem.s, the console's OEM layer, is partly
-derived ("Partly derived from Microsoft GW-BASIC"): the routines it names as
-translated (OUTDO, LPOUT1, CRDO, CRDONZ, CRFIN, FINLPT, FINPRT, ISFLIO, SCNSEM, ITSCTC
-and CNTCCN) are under the licence below, the rest of it is the project's own.
-The rest (the loader, res/todo*.s's stand-ins, the far call stubs and the
-home block's way back (res/far3.s, p8/far3.s, res/home.s), the tools, the link configs,
-the Makefile, ledger.txt, srcnames.txt and the tests) are the project's own,
-under the repository's LICENSE.
+OOBASIC is an altered version of Microsoft GW-BASIC (1983). Two notices apply.
 
-GWBASIC.816 carries a copy of the OO-2's text font, oo2/font/vga8x16.bin (816/scr.s
-puts it on a surface of its own for GW-BASIC's screen). The font is IBM VGA 8x16
-from The Ultimate Oldschool PC Font Pack by VileR (https://int10h.org/oldschool-pc-fonts/),
-under the Creative Commons Attribution-ShareAlike 4.0 International License
-(oo2/font/LICENSE-CC-BY-SA-4.0.txt), not the licences here: oo2/font/README.md has
-its credit and terms, which go with GWBASIC.816 wherever it is distributed.
+1. Microsoft's, to the files derived from GW-BASIC: each says so in its first
+   lines. Where a file says "Partly derived", it is the routines it names.
+2. The project's, to the rest.
+
+The font, font/vga8x16.bin, which GWBASIC.816 carries a copy of, is under neither.
+It is IBM VGA 8x16 from The Ultimate Oldschool PC Font Pack by VileR
+(https://int10h.org/oldschool-pc-fonts/), under the Creative Commons
+Attribution-ShareAlike 4.0 International License
+(font/LICENSE-CC-BY-SA-4.0.txt). That credit and licence go with GWBASIC.816
+wherever it is distributed.
+
+---- 1. Microsoft GW-BASIC ----
 
     MIT License
 
@@ -38,3 +34,27 @@ its credit and terms, which go with GWBASIC.816 wherever it is distributed.
     LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
+
+---- 2. OOBASIC ----
+
+The MIT License (MIT)
+
+Copyright (c) 2024-2026 Jefferson J. Hunt
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.

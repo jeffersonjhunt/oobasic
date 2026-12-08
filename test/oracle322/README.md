@@ -1,13 +1,13 @@
 # GW-BASIC 3.22's oracle (T4)
 
-Stage GW1b of [the 2.x port's plan](../../../../hw/future/gwbasic2.md#6-testing): the test corpus run on real
+Stage GW1b of the 2.x port's plan (oodos's `hw/future/gwbasic2.md`, section 6): the test corpus run on real
 GW-BASIC 3.22 under DOSBox, each program's output compared with what the port is held to. The owner's answers 18
 and 19: the IBM 3.0 manual rules where it speaks, measured 3.22 where it is silent, each conflict brought to the
 owner; the run uses the owner's MS-DOS 3.30 / GW-BASIC 3.22 disk image, read-only, in a throwaway container with no
 network, its sha256 checked, and nothing of the image goes into a repository. [FINDINGS.md](FINDINGS.md) is the
 list for the owner from the first run.
 
-    make -C oodos/gwbasic oracle322 GW322_IMAGE=<the image> [NAMES="e_tm1 gc"]   # BUILD/oracle322/report.txt
+    make oracle322 GW322_IMAGE=<the image> [NAMES="e_tm1 gc"]   # BUILD/oracle322/report.txt
 
 It is run by hand and is in no gate, since the image is the owner's alone. Without `GW322_IMAGE` it says so and
 skips. `GW322_SHA256` (the Makefile gives the owner's image's) is checked before the run, and the image's sha256 is

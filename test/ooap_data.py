@@ -24,7 +24,7 @@ import sys
 import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OODOS = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))  # the repository's top
+OODOS = os.path.dirname(HERE)  # the repository's top
 SETS = ("edge", "basic")
 # Contract (d)'s table, as ooap-0.1's vectors name the files: (the vectors file, the data's name).
 FILES = [("%s-mbf-single-mbf32.vec" % op, "%s-mbf32.gwb" % op)
@@ -65,9 +65,9 @@ def records(path):
 
 
 def generate(args):
-    dirty = git("status", "--porcelain", "--", "oodos/gwbasic", cwd=OODOS)
+    dirty = git("status", "--porcelain", cwd=OODOS)
     if dirty and not args.allow_dirty:
-        sys.exit("ooap_data: oodos/gwbasic has changes; commit them (or --allow-dirty for a trial):\n" + dirty)
+        sys.exit("ooap_data: the repository has changes; commit them (or --allow-dirty for a trial):\n" + dirty)
     commit = git("rev-parse", "HEAD", cwd=OODOS)
     ooap_commit = git("rev-parse", "HEAD", cwd=args.ooap)
     ooap_tag = git("describe", "--tags", "--always", "--dirty", cwd=args.ooap)

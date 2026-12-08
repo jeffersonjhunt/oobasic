@@ -43,7 +43,7 @@ sys.path.insert(0, HERE)
 import basic  # noqa: E402
 import mbf  # noqa: E402
 
-SRC = os.path.dirname(HERE)  # oodos/gwbasic
+SRC = os.path.dirname(HERE)  # the repository
 RUNNER = None  # --runner
 IMAGE = None  # --image
 LABELS = None  # beside the image
@@ -994,7 +994,7 @@ def write_programs(d):
     for name, src in progs:
         with open(os.path.join(d, name + ".bas"), "w") as f:
             f.write(src.lstrip("\n"))
-    print("wrote %s: run sh oodos/gwbasic/tools/oracle.sh %s %s" % (", ".join(n for n, _ in progs), d,
+    print("wrote %s: run sh tools/oracle.sh %s %s" % (", ".join(n for n, _ in progs), d,
                                                                  " ".join(n for n, _ in progs)))
 
 
@@ -1005,7 +1005,7 @@ def write_oracle():
         for e in oracle_lines():
             f.write("%d PRINT %s\r\n" % (n, e))
             n += 10
-    print("wrote %s: run sh oodos/gwbasic/tools/oracle.sh %s math" % (os.path.join(ORACLE, "math.bas"), ORACLE))
+    print("wrote %s: run sh tools/oracle.sh %s math" % (os.path.join(ORACLE, "math.bas"), ORACLE))
 
 
 class Expr:

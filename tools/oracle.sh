@@ -3,7 +3,7 @@
 # container from pinned images only, never installed on this machine. Run by hand, when a test program
 # changes; its outputs are committed as expected text, never PC-BASIC itself (GPLv3).
 #
-#   sh oodos/gwbasic/tools/oracle.sh DIR NAME...
+#   sh tools/oracle.sh DIR NAME...
 #
 # For each DIR/NAME.bas: PC-BASIC runs it (-n: no interface; -q: quit at the end) and its output becomes
 # DIR/NAME.out. If DIR/NAME.in is there, it is what is typed: the lines INPUT reads, each ended by a CR, on
