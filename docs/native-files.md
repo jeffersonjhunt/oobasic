@@ -34,8 +34,8 @@ of 60,000 bytes free stays, and the figure goes up a little.
 ## The risky spots
 
 - **An output file's 2 KB wait in memory**, where 128 bytes did. A write costs OODOS about 0.16 s whatever its size, so
-  this is most of the gain. To keep it out of sight, they are written before the program opens, deletes, renames or
-  lists a file, asks LOF, or waits for a key, and at the prompt. On a volume nearly full, or a file open twice, nothing
+  this is most of the gain. To keep it out of sight, they are written before the program opens a file or lists them, asks
+  LOF, or waits for a line or (INPUT$) a key, and at the prompt. On a volume nearly full, or a file open twice, nothing
   waits: each 128 bytes go at once, so Disk full comes where it does today.
 - **The end of a file.** A text file's last part buffer is still filled with ^Zs, so EOF, LOC and GET past the end say
   what they say today.

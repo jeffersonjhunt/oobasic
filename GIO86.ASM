@@ -9,7 +9,7 @@
 
 .export BAKCHR, BCHRSI, BINPSV, BINSAV, BLOAD, BSAVE, BXVEC, CLOSE, CLS, CLSALL, CLSALP, CLSFIL, COLOR, CRDH
 .export CRDL, CRDO, CRDONZ, CRFIN, CRIFEL, DERBFM, DERBRN, DERDFL, DERDNA, DERFAE, DERFAO, DERFNF, DERFNO
-.export DERFOV, DERIFN, DERIOE, DERRAD, DERRPE, DERTMF, DEVBIN, DEVBOT, DPUTG, DSBSV, FDBTAB, FILFNP, FILGET
+.export DERFOV, DERIFN, DERIOE, DERRAD, DERRPE, DERTMF, DEVBIN, DEVBOT, DPUTG, DSBSV, FDB0, FDBTAB, FILFNP, FILGET
 .export FILINP, FILMOD, FILOPT, FILSCN, FILSET, FINLPT, FINPRT, FLUSHR, FSTLOD, GETDAT, GETPTR, GFCODE
 .export GIOINP, INCHR, INCHSI, INDSKC, INIFDB, KEY, KYBGET, LDFLG, LDRUN, LOCATE, NAMSCN, NULOPM, OPEN, OUTDO
 .export PRGFIL, PRINT, PTRAIL, RUNFLG, SCDASC, SCDBIN, SCREEN, SETPTR, SNEND, UPDPOS, WIDTH
@@ -646,7 +646,7 @@ DEVSWD:         BCC     @dev
 
 ; NAMSCN: a file's name, a string formula; NAMSC1: the one just evaluated. A device of the table (FILDEV negative,
 ; PARDEV's): the rest of the string, its options, goes to FILOPT, ended by a 0 (64 bytes or more is Bad file name), for
-; the device's open to read; C clear. Else a disk file: the whole string is OODOS's path, PATHA's (OODOS.ASM PATHCP: "\"
+; the device's open to read; C clear. Else a disk file: the whole string is OODOS's path, PATHA's (GIODSK.ASM PATHCP: "\"
 ; made "/", no wild cards, where the 8086 makes an FCB's drive, name and type); C set if its last name has a ".". TXTPTR
 ; is kept.
 NAMSCN:         JSR     FRMEVL
@@ -939,53 +939,15 @@ BPARM3:         JSR     SYNCHR
 
 ; --- DSRUNH, DSPUTH: BLOAD's and BSAVE's runs --------------------------------------------------
 
-; (option 3 of 2026-11-19): moved here from the graphics' seed (OEMGFX.ASM) to give the graphics room, the
-; routines as they were there but for their names and two things: what they need of the graphics (its graphics
-; mode) comes by one call to DSINFO, on the screen page's path only; and the scratch byte (the probe's DM_COPY
-; target, and DSPUTH's ^Z test) is this block's own, its physical address found by function 73 at the first run
-; (DSSPH). BSAVE and BLOAD call them here without a call. DSADR, BLKOF, DSPAGE, DSVX, DSSWAP and DSCALL are
-; copies of the graphics', which DSBYTE (PEEK and POKE) keeps.
-;
-;   DSRUNH    BLOAD's and BSAVE's run checked whole, before anything moves: its 20-bit start returned; a run on
-;             the screen page staged in bank 8's RAM
-;   DSPUTH    after BLOAD's BLDRUN: a run DSRUNH staged for the screen page, from bank 8's RAM to the card, as
-;             far as the file gave bytes
-;
-; DSRUN's run is linear, from segment x 16 + offset for its length (the
-; 8086 wraps the offset inside the segment: a recorded deviation). Refused,
-; Illegal function call: a run past $FFFFF (it would meet bank F, OODOS's);
-; one that meets bank 8 but for a run on the screen page; one with any
-; 16 KB block that function 83 won't copy from, found by a one-byte DM_COPY
-; from each block's first byte (83 decides by the block, so one byte
-; answers for all of it). A length of 0 is no run: nothing checked.
-;
-; the screen page (-6 of 2026-11-18): a run inside bank 8, in screen mode, whose last byte is below the page's
-; reach (DSRUN routes it by the 20-bit address, as DSBYTE does) is staged in bank 8's own RAM at its own
-; address, $80000 + its offset (GW-BASIC's after GX_BANK8, B7's question 1): DSSRUN copies the page's bytes
-; there by DM_VREAD, BSAVEP saves them from there and BLDRUN loads the file over them, and DSPUT then writes to
-; the card by DM_VWRITE the bytes the file gave (a file shorter than its header: those before its last record's
-; ^Z), so the rest stays as it was, as a PC's BLOAD. The file code is unchanged: its DM_COPY and DM_LOAD reach
-; only GW-BASIC's RAM, and the card only function 83's port operations. Refused, Illegal function call: in
-; console mode, a run from bank 7 into bank 8 or from it into bank 9, and one past the reach. The staging takes
-; $80000 up to the reach ($812BF at most): nothing else of GW-BASIC's uses bank 8's RAM.
-;
-; SCREEN 1 and 2's page (the PC's CGA layout): DSSRUN's DSGSR, the run's last byte below
-; &H4000, staged the same way, $80000 up to $83FFF; BSAVE's staging filled from the card and BLOAD's written to
-; it by DSGRUN (one call each), which only the graphics may do (the aperture). The gaps (&H1F40-&H1FFF,
-; &H3F40-&H3FFF) are bank 8's RAM at their own address: never filled, never written to the card, so BSAVE saves
-; them and BLOAD keeps the file's there.
-
-; DSRUNH: DX the segment, BX the offset, CX the length (0: none). The run
-; checked whole (above): Illegal function call, nothing moved, if refused;
-; else DX and BL its 20-bit start (DSA).
+; DSRUNH: BLOAD's and BSAVE's run checked whole, before anything moves: DX the segment, BX the offset, CX the length (0:
+; none). Illegal function call if it is refused; else DX and BL its 24-bit start. DSPUTH: after BLOAD's, SCREEN 1 and 2's
+; staging to the card. (OEMGFX.ASM DSR816 and DSP816: segment 0 the workspace's bank, the screen page's segments the
+; page's bytes in the aperture or that staging.)
 DSRUNH:
-; (OODOS's runs are OEMGFX.ASM DSR816: segment 0 the workspace's bank, the screen page's segments the page's
-; bytes in the aperture or SCREEN 1 and 2's staging; the file code's DM_COPY and DM_LOAD take the 24-bit
-; address)
                 JSL     B_DSR816
                 RTS
 
-DSPUTH:         JSL     B_DSP816         ; (OEMGFX.ASM's, SCREEN 1 and 2's staging to the card)
+DSPUTH:         JSL     B_DSP816
                 RTS
 
 ;   PRINT LPRNTP   PRINT and LPRINT (PRINT, LPRINT): items, ";", ","'s
@@ -1574,7 +1536,7 @@ NULOPN:         STZ     RCL
 NAMBAS:         LDA     FILDEV
                 BMI     NAMBAX
                 LDA     PEXT           ; OODOS: PATHA's last name with no "."
-                BNE     NAMBAX         ; (OODOS.ASM), ".BAS" put on its end
+                BNE     NAMBAX         ; (GIODSK.ASM), ".BAS" put on its end
                 JSR     PBAS
                 BCC     NAMBAX
                 JMP     DERIFN
@@ -1867,11 +1829,12 @@ OUTDO:          PHP
                 JSL     B_TXRUN
                 JMP     @done
 @out:           PHX                    ; X: the device
-                LDY     #C_WRITE
                 CPX     #0
-                BEQ     :+
-                LDY     #L_WRITE
-:               JSR     BDOS
+                BNE     :+
+                JSR     CONOUT
+                PLX
+                RTS
+:               JSR     LPTOUT
                 PLX
                 RTS
 

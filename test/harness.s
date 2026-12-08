@@ -201,8 +201,7 @@ MATHRUN:        LDA     #<HERROR
 NEXT:           LDA     HCOUNT
                 ORA     HCOUNT+1
                 BNE     :+
-                LDY     #P_TERMCPM
-                JMP     BDOS
+                JMP     OSEXIT
 :               TSX
                 STX     HSAVES
                 LDA     SSP

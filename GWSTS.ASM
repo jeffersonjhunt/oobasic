@@ -2,8 +2,8 @@
 ; Copyright (c) Microsoft Corporation. MIT licence, see LICENSE.
 ;
 ; GWSTS.ASM: the PC's statements: screen, sound, clock, keys, events and the joystick. Microsoft's GWSTS.ASM,
-; translated from the 8086 to the 65816, but for what is this project's own: DIRGO, DIRHK, DIROK, ERPNF, EVSTM,
-; GETF, GPUTH, HPENST, JOYF, NOTCHD, PUTF, SADV, SCNDEV, SSNERR, TIMERS and the changes marked OO-2.
+; translated from the 8086 to the 65816, but for what is this project's own: DIRGO, DIRHK, EVSTM,
+; GETF, GPUTH, HPENST, JOYF, PUTF, SADV, SCNDEV, SSNERR, TIMERS and the changes marked OO-2.
 
 .include "OOBASIC.INC"
 .include "os.inc"
@@ -12,7 +12,8 @@
 .export GTPRMS, GWWIDP, HPENST, JOYF, JOYFP, KEYSP, LCOPY, LOCATP, MKDIR, ONGOTP, ONSETP, PENTST, PFCERR
 .export PLAYP, PLAYS, PLONP, PLYN, PUT, RMDIR, SCNDEV, SCNINT, SCRNFP, SCRNP, SETEV1, SETGSB, SKEYOP, SOUND
 .export SWIDP, TIMERS, TIMES, TIMESP, TIMOFP, TIMONP, TIMPOL, TRPTBL, TSTCEV, VARPT2, XFUNP
-.import APAGE, APGSET, ATTR, A_ADVERR, A_BDOS, A_CHRGTR, A_CONINT, A_EVTRP, A_FCERR, A_FDIVS, A_FRCSNG
+.import A_CLKGET, A_CLKSET
+.import APAGE, APGSET, ATTR, A_ADVERR, A_CHRGTR, A_CONINT, A_EVTRP, A_FCERR, A_FDIVS, A_FRCSNG
 .import A_FRESTR, A_FRMEVL, A_GETBYT, A_MAKINT, A_PARCHK, A_PENTST, A_PUTNEW, A_QINT, A_STRINI, A_TIMHK
 .import A_TSTCEV, BANDS, BEATS, BGC, BLKNEW, BRDC, B_BEEPP, B_DATESP, B_GPUTG, B_JOYFP, B_LCPYP, B_ONSETP
 .import B_PLAYP, B_PLONP, B_SOUNDP, B_TIMESP, B_TIMOFP, B_TIMONP, CHRGTR, CLRSCN, COMARM, CRTWID, CSRX, CSRY
@@ -832,16 +833,11 @@ TIMERS:         PHA                    ; (C4: the statement's end
 ADVERR:         LDA     #ERRADV
                 JMP     ERROR
 
-;   DIRHK   X 0 CHDIR, 1 MKDIR, 2 RMDIR; the path a string formula (a number
-;           is Type mismatch, as NAMFIL's names are). CHDIR to "\", "." or ""
-;           (the root, the only directory) is done; any other CHDIR and any
-;           RMDIR are Path not found (76); MKDIR is Path/file access error
-;           (75), as GW-BASIC gives them under MS-DOS.
-
+; DIRHK: X 0 CHDIR, 1 MKDIR, 2 RMDIR; the path a string formula (a number is Type mismatch, as NAMFIL's names are), and
+; GIODSK.ASM DIR816 the statement.
 DIRHK:          PHX
                 JSR     FRMEVL         ; the path
                 JSR     FRESTR         ; a string, its temporary freed; RBL its descriptor
-; OODOS ((a)): the name a path, OODOS.ASM DIR816 the statement (FS_CHDIR, FS_MKDIR, FS_DELETE of a folder).
                 LDA     (RBL)
                 STA     RCL
                 LDY     #1
@@ -852,32 +848,6 @@ DIRHK:          PHX
                 STA     PTR2+1
                 PLX
                 JMP     DIR816
-                PLX
-                BNE     NOTCHD
-                LDA     (RBL)          ; CHDIR: "" is the root
-                BEQ     DIROK
-                CMP     #1
-                BNE     ERPNF
-                LDY     #1
-                LDA     (RBL),Y
-                STA     PTR
-                INY
-                LDA     (RBL),Y
-                STA     PTR+1
-                LDA     (PTR)
-                CMP     #$5C           ; "\"
-                BEQ     DIROK
-                CMP     #'.'
-                BEQ     DIROK
-ERPNF:          LDA     #ERRPNF
-                JMP     ERROR
-
-NOTCHD:         DEX                    ; RMDIR
-                BNE     ERPNF
-                LDA     #ERRPAE        ; MKDIR
-                JMP     ERROR
-
-DIROK:          RTS
 
 .segment "CODEB"
 
@@ -2267,10 +2237,9 @@ DATESP:         JSR     TMSTR          ; the string: TSP, TSN
                 STA     DAT
                 LDA     T1
                 STA     DAT+1
-SETDT:          LDA     #<DAT          ; function 104 (its seconds 0)
+SETDT:          LDA     #<DAT          ; the clock set (its seconds 0)
                 LDX     #>DAT
-                LDY     #T_SET
-                JSR     A_BDOS
+                JSR     A_CLKSET
                 STZ     TCAL           ; TIMER's base taken anew
                 RTS
 
@@ -2530,12 +2499,11 @@ MLEN:           CPX     #1
 :               LDA     CS DAYSPM,X
                 RTS
 
-; GETDT: function 105: DAT (the day, the hour and minute BCD), TSEC the
+; GETDT: the clock read: DAT (the day, the hour and minute BCD), TSEC the
 ; seconds since midnight (24 bits), TSS the second; no clock: all 0.
 GETDT:          LDA     #<DAT
                 LDX     #>DAT
-                LDY     #T_GET
-                JSR     A_BDOS
+                JSR     A_CLKGET
                 CPX     #$FF
                 BNE     :+
                 STZ     DAT

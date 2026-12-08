@@ -1,7 +1,7 @@
 ; Derived from Microsoft GW-BASIC (1983).
 ; Copyright (c) Microsoft Corporation. MIT licence, see LICENSE.
 ;
-; OOBASIC.INC: what every module shares: the zero page, the tokens, the macros, and OODOS.ASM's numbers. The names are
+; OOBASIC.INC: what every module shares: the zero page, the tokens, the macros. The names are
 ; Microsoft's (GWDATA.ASM, GWRAM.ASM, OEM.H, IBMRES.ASM, BINTRP.H); the macros and the 65816's part are this project's
 ; own.
 ;
@@ -317,7 +317,7 @@ F_MODE          = 1                    ; the mode (MD_*); 0: the FDB is free
 F_DSK           = 2                    ; a disk file's own, F_DSKL bytes (some spare):
 F_HND           = F_DSK + 0            ;   OODOS's handle, 0 none
 F_APP           = F_DSK + 1            ;   nonzero: opened for APPEND
-F_ID            = F_DSK + 2            ;   the file's identity (IDLEN bytes: OODOS.ASM FIDENT)
+F_ID            = F_DSK + 2            ;   the file's identity (IDLEN bytes: GIODSK.ASM FIDENT)
 F_OLEN          = F_DSK + 8            ;   its length when it was opened, 4 bytes
 F_BCNT          = F_DSK + 12           ;   the bytes in its big buffer (GIODSK.ASM FBUFS), 2 bytes:
                                        ;     an input file's read ahead, an output file's not yet written
@@ -692,7 +692,7 @@ STKTMP          = $FD                  ; TXSS's A, TABY's X: a macro's byte, hel
 RBPB            = RBP + 2              ; $0E: FOUT's powers' bank, bank A
 .define CS      f:
 .define CPTR(p) [p]
-.global BDOS
+.global CONKEY, CONRDL, CONOUT, CONST, LPTOUT, OSEXIT ; OODOS.ASM
 .global TPATOP                         ; the workspace's last byte (OOBASIC.CFG)
 .global STROUTC, PTRC8
 .macro  PTRCODE
@@ -700,8 +700,7 @@ RBPB            = RBP + 2              ; $0E: FOUT's powers' bank, bank A
 .endmacro
 .global WSEND                          ; the workspace's RAM's end (START.ASM): TXTTAB less 1
 .macro  EXIT
-        LDY     #P_TERMCPM
-        JMP     BDOS
+        JMP     OSEXIT
 .endmacro
 .macro  TPALO
         LDA     #<TPATOP
@@ -768,24 +767,7 @@ RBPB            = RBP + 2              ; $0E: FOUT's powers' bank, bank A
         LDA     STKTMP
 .endmacro
 
-; --- OODOS.ASM's functions --------------------------------------------------------------------
-;
-; JSR BDOS, the number in Y, A or A and X (high) its argument and result: CP/M's numbers, as OODOS 1.x had them, which
-; OODOS.ASM answers with OODOS 2.x's calls.
-P_TERMCPM       = 0
-C_WRITE         = 2
-L_WRITE         = 5
-C_RAWIO         = 6
-C_READSTR       = 10
-C_STAT          = 11
-F_DMAOFF        = 26
-O_FRAME         = 80
-T_SET           = 104
-T_GET           = 105
-C_MODE          = 109
-FT_COUNT        = 1
-DM_LOAD         = 1
-DM_COPY         = 2
+; --- The video card's copies (OEMSCN.ASM VDO's numbers) ---
 DM_VWRITE       = 7
 DM_VREAD        = 8
 DM_VCOPY        = 10

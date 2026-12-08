@@ -36,12 +36,13 @@ far:            JSR     name
 
 ; Bank A's routines that bank B calls.
                 CALLA   ADVERR
-                CALLA   BDOS
                 CALLA   CHKINT
                 CALLA   CHRGT2
                 CALLA   CHRGTR
                 CALLA   CHSNS
                 CALLA   CIRCA
+                CALLA   CLKGET
+                CALLA   CLKSET
                 CALLA   CONINT
                 CALLA   ERROR
                 CALLA   EVTRP
@@ -61,7 +62,9 @@ far:            JSR     name
                 CALLA   GPUTA
                 CALLA   INTFR2
                 CALLA   ISLET2
+                CALLA   LPTOUT
                 CALLA   MAKINT
+                CALLA   MSGET
                 CALLA   OMERR
                 CALLA   OSX
                 CALLA   OVERR

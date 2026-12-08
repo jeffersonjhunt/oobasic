@@ -517,6 +517,30 @@ TEST(files_open_print_input_append_random_access_and_file_already_open_on_both_v
     }
 }
 
+// Files longer than the 2 KB OOBASIC reads and writes at a time (GIODSK.ASM FBUFS), three at once, one of them added to;
+// and a file open twice, each FDB seeing what the other writes.
+TEST(files_longer_than_the_big_buffer_three_at_once_and_one_file_open_twice)
+{
+    GwFiles m;
+    for (const std::string vol : {"GW:", "OLD:"})
+    {
+        std::printf("  %s\n", vol.c_str());
+        m.enter({"10 FOR F=1 TO 3:OPEN \"O\",#F,\"" + vol + "L\"+CHR$(48+F):NEXT",
+                 "20 FOR I=1 TO 300:FOR F=1 TO 3:PRINT #F,\"LINE\";I*F:NEXT F,I:CLOSE",
+                 "30 OPEN \"A\",#1,\"" + vol + "L1\":FOR I=301 TO 600:PRINT #1,\"LINE\";I:NEXT:CLOSE",
+                 "40 FOR F=1 TO 3:OPEN \"I\",#F,\"" + vol + "L\"+CHR$(48+F):NEXT",
+                 "50 FOR I=1 TO 300:FOR F=1 TO 3:LINE INPUT #F,A$:IF VAL(MID$(A$,5))<>I*F THEN PRINT \"BAD\";F;A$",
+                 "60 NEXT F,I:FOR I=301 TO 600:LINE INPUT #1,A$:IF VAL(MID$(A$,5))<>I THEN PRINT \"BAD\";A$",
+                 "70 NEXT:PRINT EOF(1);EOF(2);EOF(3):CLOSE"});
+        CHECK(same(m.say("RUN"), "-1 -1 -1 \r\n"));
+        REQUIRE(m.say("NEW") == "");
+        m.enter({"10 F$=\"" + vol + "L2\":OPEN \"I\",#1,F$:A$=INPUT$(10,#1):OPEN \"R\",#2,F$,128:FIELD #2,128 AS R$",
+                 "20 LSET R$=\"CHANGED\":PUT #2,2:A$=INPUT$(125,#1):PRINT RIGHT$(A$,7):CLOSE"});
+        CHECK(same(m.say("RUN"), "CHANGED\r\n"));
+        REQUIRE(m.say("NEW") == "");
+    }
+}
+
 TEST(files_chdir_mkdir_rmdir_and_files_on_folders_kill_and_name)
 {
     GwFiles m;

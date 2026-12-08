@@ -12,7 +12,7 @@
 .export EDTMAP, EVB, EVP816, EVWAIT, FGC, FKYADV, FKYFMT, FLUSH6, G8ARG, G8K, G8N, G8SC, GSH, GSM, GSTG, INRDW
 .export KEYDP, KLED816, LCPYP, LOCLIM, NPAGES, P6IN, P6OUT, PALB, PGINIT6, PRTMAP, PUTC, SCNIPL, SCPAGP
 .export SCRATR, SCRINP, SCROLL, SCROUT, SCRSTR, SETCSR, STCTYP, TXRUN, VBLK, VPAGE, VSHOW
-.import A_BDOS, A_FCERR, A_OSX, CRTWID, CSRX, CSRY, ESCFLG, EVP7, FSTCOL, FSTLIN, F_CRET, F_EDIT, F_EDP6
+.import A_FCERR, A_LPTOUT, A_OSX, CRTWID, CSRX, CSRY, ESCFLG, EVP7, FSTCOL, FSTLIN, F_CRET, F_EDIT, F_EDP6
 .import F_INST, G8CGA, G8DS, GGRP, GMOD, KEYDSP, KEYEV, KEYINI, KEYSW, LINCNT, LINLEN, LSTCHR, LSTCOL, LSTLNE
 .import OSA, OSF, OSR, OSY, SAVSEG, SCNBRK, SCNCLR, SCNIPL8, SCNOUT, SCNSWI, SCRMOD, TTCOL, TTTRM, TXBUF
 .import TXLEN, xAH, xAL, xBH, xBL, xCH, xCL, xDH, xDL
@@ -644,8 +644,7 @@ LCHAR:          CMP     #' '
 @x:             CMP     #' '
                 RTS
 
-LSTOUT:         LDY     #L_WRITE
-                JMP     A_BDOS
+LSTOUT:         JMP     A_LPTOUT
 
 ; P6IN: OUTDO's bytes waiting in TXBUF, out first (every entry of the screen's but TXRUN's own does this before
 ; anything else). OO-2: a run of PRINT's characters goes straight into the cached row (FASTRN), as PUTC and

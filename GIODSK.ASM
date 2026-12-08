@@ -2,19 +2,21 @@
 ; Copyright (c) Microsoft Corporation. MIT licence, see LICENSE.
 ;
 ; GIODSK.ASM: disk files, and the statements that work on the disk. Microsoft's GIODSK.ASM, translated from the
-; 8086 to the 65816, but for what is this project's own: DRAIN and the changes marked OO-2.
+; 8086 to the 65816, but for what is this project's own: the paths and folders (PSYS to NLEN), the big buffers (FBFLSH,
+; FBNONE, FBUFAT, FLHELD, TWICE), the block moves (BLKOUT, DSKBOT, PIECE, ADVN), CLOCUP, DRAIN, DSKERR, DSKREL, ERDVGT,
+; FDBUF, RNDSHT, SYSCHK, WRTERR and the changes marked OO-2.
 
 .include "OOBASIC.INC"
 .include "os.inc"
 .smart
 
-.export BLKOUT, CMPFBP, DIRBUF, DSKDSP, DSKERR, DSKREL, ERDVGT, FILES, FLHELD, KILL, LDADR, NAME, NHI, PDECOD
-.export PROCHK, PRODIR, PROSAV, RESET, SYSTEM, SYSTME
-.import BINPSV, B_SNDINI, CHRGTR, CLSALL, CLSALP, CRDO, DERBFM, DERBRN, DERDFL, DERFAO, DERFNF, DERFOV, DERIFN
-.import ERDVNM, ERROR, FCERR, FDBTAB, FIB, FIDENT, FILMOD, FLS816, FLUSHR, FOUT, FRCDBL, FREEB, FREESH, FREFDB
-.import FRESTR, FRMEVL, FSDEL, FSINFO, FSCLOS, FSOPEN, FSPOS, FSREAD, FSROOM, FSSEEK, FSTRUN, FSWRIT, GETDAT, GTMPRT
-.import IDENT, INIFDB, IOADR, IOCNT, IODONE, IOPOS, KILONE, KILW, MAXREC, PATHAB, PATHCP, PFOUND, PSYS, PWILD
-.import RENAM, SCCPTR, STROUT, SYNCHR, VFREE, VIDX, WSBUF
+.export BLKOUT, CMPFBP, DIR816, DSKDSP, DSKERR, DSKREL, ERDVGT, ERDVLN, ERDVOL, FILES, FLHELD, KILL, LDADR, NAME, NHI
+.export PATHCP, PBAS, PDECOD, PEXT, PROCHK, PRODIR, PROSAV, RESET, SYSTEM, SYSTME
+.import BINPSV, B_SNDINI, CHRGTR, CLSALL, CLSALP, CRDO, DERBFM, DERBRN, DERDFL, DERFAE, DERFAO, DERFNF, DERFOV
+.import DERIFN, DERRAD, ERROR, FCERR, FDBTAB, FIB, FILMOD, FLUSHR, FOUT, FRCDBL, FREFDB, FRESTR, FRMEVL, FSCHD
+.import FSCLOS, FSCWD, FSCWDA, FSDEL, FSINFO, FSMKD, FSNEXT, FSOPEN, FSPOS, FSREAD, FSRENM, FSROOM, FSSEEK, FSSTAT
+.import FSTRUN, FSWRIT, GETDAT, GTMPRT, INIFDB, IOADR, IOCNT, IODONE, IOPOS, LINLEN, MAXREC, OUTDO, PATHA, PATHB
+.import POLKEY, SCCPTR, STROUT, SYNCHR, VOLINF, WSBUF
 
 ASCCTZ          = 26                   ; ^Z, a text file's end
 ERRDWP          = 70                   ; GWDATA.ASM's: Disk write protected
@@ -37,15 +39,9 @@ LOFV            = RNDPRD               ; OO-2: TOFAC's size in bytes (RNDMUL isn
 
 .code
 
-; FILES (OO-2, the IBM spec's fix-up: the IBM manual's pp. 102-103): the directory's name on a line before the
-; names, here the drive's root ("A:\": OODOS has no directories), and the drive's free bytes on a line after
-; them (" n Bytes free": function 46's records x 128, printed as a double); FILESP lists the names as the source
-; does, and is unchanged. The drive is the name's "d:" or the current one (function 25), A-P only. No heading
-; for a name that isn't a string, is null, or names another drive (FILESQ's Type mismatch, Bad file name), nor
-; the free bytes when the listing ends in an error. The name is evaluated once, here, and FILESQ lists from its
-; descriptor (F10). FILES (OODOS, (a)): OODOS.ASM FLS816 lists (the folder's name, its entries in the shell's
-; Tab list's columns), and the volume's free bytes follow as OODOS 1.x's: FREEB's blocks, 24 bits, times 2 to FREESH
-; (" n Bytes free"). A null name is Bad file name.
+; FILES (OO-2: the IBM manual's pp. 102-103): FLS816 lists the folder's name, then its entries in the shell's Tab list's
+; columns, and the volume's free bytes follow, FREEB's blocks, 24 bits, times 2 to FREESH (" n Bytes free"), printed as a
+; double; none after a listing that ends in an error. A null name is Bad file name.
 FILES:          PHP
                 JSR     FLHELD
                 PLP
@@ -416,7 +412,7 @@ NTAPNF:         CMP     #MD_RND
                 BEQ     MAKFIL
                 JMP     DERFNF
 
-; SYSCHK (the project's own): a system file (FSF_SYSTEM: OODOS.ASM PSYS) isn't there for OPEN (and LOAD, SAVE, CHAIN,
+; SYSCHK (the project's own): a system file (FSF_SYSTEM: PSYS) isn't there for OPEN (and LOAD, SAVE, CHAIN,
 ; MERGE), as MS-DOS's FCB open passes over one and FILES, KILL and NAME do here: INPUT is File not found; OUTPUT, APPEND
 ; and random, which would delete or change it, Path/File access error. IDENT is the file's identity, for CHKFOP.
 SYSCHK:         JSR     PSYS
@@ -1365,7 +1361,7 @@ DSKERR:         CMP     #E_NOTFOUND
 
 ; --- CHKFOP (GIODSK.ASM 714) --------------------------------------------------------------
 
-; CHKFOP: File already open if an FDB has the file IDENT says (OODOS.ASM PSYS) open. A kept. OO-2: the file's own
+; CHKFOP: File already open if an FDB has the file IDENT says (PSYS) open. A kept. OO-2: the file's own
 ; identity, where the 8086 compares its drive and name; and the table's FDBs in use (F_MODE not 0), a disk's (F_DEV not
 ; negative) with a handle (so not the one being opened), where the 8086 walks its chain; PTR is the 8086's DI.
 CHKFOP:         PHA
@@ -1768,7 +1764,7 @@ PROCHK:         PHP
 
 ; --- FILES, KILL, NAME (GIODSK.ASM 931) --------------------------------------------------
 
-; KILL, NAME: the names paths (OODOS.ASM PATHCP). KILL with "*" or "?" deletes each file of the folder that matches
+; KILL, NAME: the names paths (PATHCP). KILL with "*" or "?" deletes each file of the folder that matches
 ; (KILW); without, the one file, found (not a folder, not a system file: File not found) and not open (CHKFOP). NAME: the
 ; old name so, then the new; FS_RENAME (RENAM) gives File already exists and Rename across disks.
 KILL:          JSR     NAMFIL
@@ -1779,7 +1775,10 @@ KILL:          JSR     NAMFIL
                 BEQ     :+
                 JMP     KILW
 :               JSR     OLDCHK
-                JMP     KILONE
+                JSR     FSDEL
+                BCS     :+
+                RTS
+:               JMP     DSKERR
 
 NAME:          JSR     NAMFIL
                 LDA     #0
@@ -1838,8 +1837,7 @@ RESETX:         RTS
 
 ; SYSTEM (nothing may follow it): back to OODOS, every file closed first
 ; (CLSALL). GWTERM, the OEM's part: the console mode as it was, and what was
-; typed ahead drained, so the CCP doesn't get it (X2: while function 11 says
-; a key waits, function 6 reads and drops it). (GIOTRM, the devices' end,
+; typed ahead drained, so the CCP doesn't get it (CONKEY). (GIOTRM, the devices' end,
 ; has nothing to do: the disk is the only device.)
 SYSTEM:         BEQ     :+
                 RTS
@@ -1848,15 +1846,740 @@ SYSTME:         JSL     B_SNDINI         ; the sound card given back
                 JSR     DRAIN
                 EXIT
 
-DRAIN:          LDY     #C_STAT
-                JSR     BDOS
+DRAIN:          JSR     CONKEY
+                CMP     #0
+                BNE     DRAIN
+                RTS
+
+; --- Paths and folders (the project's own) ---------------------------------------------------------------------------------------------
+
+; PSYS: PATHA's entry: PFOUND 0 none, 1 a file, 2 a folder; IDENT its identity (none there, zeros); and C set if it is a
+; system file (FSF_SYSTEM), which OPEN, LOAD and the rest don't see.
+PSYS:           STZ     PFOUND
+                JSR     FSSTAT
+                BCC     @f
+                LDX     #IDLEN - 1
+@z:             STZ     IDENT,X
+                DEX
+                BPL     @z
+                CLC
+                RTS
+@f:             LDA     f:FIB + FIB_KIND
+                CMP     #FSK_FOLDER
+                BNE     :+
+                INC     PFOUND
+:               INC     PFOUND
+                JSR     FIDENT
+                LDA     f:FIB + FIB_FLAGS
+                AND     #FSF_SYSTEM
+                CMP     #1             ; C: a system file
+                RTS
+
+; FIDENT: IDENT the identity of the entry FIB describes, on PATHA's volume: its ID there, and the volume's name hashed
+; (VHASH).
+FIDENT:         JSR     VHASH
+                REP     #$30           ; (VHASH's: said)
+                STA     IDENT + 4
+                LDA     f:FIB + FIB_ID
+                STA     IDENT
+                LDA     f:FIB + FIB_ID + 2
+                STA     IDENT + 2
+                SEP     #$30
+                RTS
+
+; VHASH: A (16 bits) PATHA's volume's name hashed, h x 31 + c, its letters upper case: the name before PATHA's ":"
+; (one before any "/"), or with none the current volume's (PROC_CWD, to PATHB); 1 is ORed in (never 0), and 1 is
+; the answer with no current volume. 16 bits.
+VHASH:          REP     #$30
+                LDX     #0
+@c:             LDA     f:PATHA,X      ; a ":" before the first "/"?
+                AND     #$00FF
+                BEQ     @cwd
+                CMP     #'/'
+                BEQ     @cwd
+                CMP     #':'
+                BEQ     @a
+                INX
+                BRA     @c
+@a:             STX     VHEND
+                LDX     #0
+                BRA     @h0
+@cwd:           JSR     FSCWD
+                REP     #$30
+                LDA     #1
+                BCS     @x             ; (none: 1)
+                LDX     #0
+@d:             LDA     f:PATHB,X      ; its ":"
+                AND     #$00FF
+                BEQ     @e
+                CMP     #':'
+                BEQ     @e
+                INX
+                BRA     @d
+@e:             TXA
+                CLC
+                ADC     #.loword(PATHB) - .loword(PATHA)
+                STA     VHEND
+                LDX     #.loword(PATHB) - .loword(PATHA)
+@h0:            STZ     VHSUM
+@h:             CPX     VHEND
+                BEQ     @hx
+                LDA     f:PATHA,X      ; (PATHB follows PATHA: X past 255 reads it)
+                AND     #$007F
+                CMP     #'a'
+                BCC     :+
+                CMP     #'z' + 1
+                BCS     :+
+                AND     #$005F
+:               STA     VHCH
+                LDA     VHSUM          ; x 31: x 32 - x 1
+                ASL     A
+                ASL     A
+                ASL     A
+                ASL     A
+                ASL     A
+                SEC
+                SBC     VHSUM
+                CLC
+                ADC     VHCH
+                STA     VHSUM
+                INX
+                BRA     @h
+@hx:            LDA     VHSUM
+                ORA     #1             ; (never 0)
+@x:             RTS
+
+; PATHCP: the name at PTR2, RCL bytes (8 bits), to PATHA, 0-ended, as OODOS writes a path: "\" made "/". A bit 0
+; set: "*" and "?" taken (KILL's, FILES's), else Bad file name; so is a control character, or no name. PEXT 1 if
+; the last part (after the last "/" or ":") has a ".", PWILD 1 if a "*" or "?" is in it, PLAST its start, PLEN
+; the length. C set: refused. 8 bits back.
+PATHCP:         SEP     #$30
+                STA     PCFL
+                STZ     PEXT
+                STZ     PWILD
+                STZ     PLAST
+                LDA     RCL
+                BEQ     @bad
+                LDY     #0
+                TYX
+@l:             CPY     RCL
+                BEQ     @end
+                LDA     (PTR2),Y
+                CMP     #' '
+                BCC     @bad
+                CMP     #$5C           ; "\"
+                BNE     :+
+                LDA     #'/'
+:               CMP     #'/'
+                BEQ     @sep
+                CMP     #':'
+                BNE     @ch
+@sep:           STZ     PEXT
+                STZ     PWILD
+                PHA
+                TXA
+                INC     A
+                STA     PLAST
+                PLA
+                BRA     @st
+@ch:            CMP     #'.'
+                BNE     :+
+                PHA
+                LDA     #1
+                STA     PEXT
+                PLA
+:               CMP     #'*'
+                BEQ     @w
+                CMP     #'?'
+                BNE     @st
+@w:             PHA
+                LDA     PCFL
+                LSR     A
+                PLA
+                BCC     @bad
+                PHA
+                LDA     #1
+                STA     PWILD
+                PLA
+@st:            STA     f:PATHA,X
+                INX
+                INY
+                BRA     @l
+@end:           CPX     PLAST          ; a last name ended by "." (not "." or
+                BEQ     @z             ; ".."): the "." dropped, as MS-DOS
+                LDA     f:PATHA-1,X    ; takes "NAME." for "NAME"
+                CMP     #'.'
+                BNE     @z
+                TXA
+                SEC
+                SBC     PLAST
+                CMP     #2
+                BCC     @z             ; (".")
+                LDA     f:PATHA-2,X
+                CMP     #'.'
+                BEQ     @z             ; ("..", or "x..": kept)
+                DEX
+@z:             LDA     #0
+                STA     f:PATHA,X
+                STX     PLEN
+                CLC
+                RTS
+@bad:           SEC
+                RTS
+
+; PBAS: ".BAS" on PATHA's end (NAMBAS's, a name with no type): past 250 characters, Bad file name's C.
+PBAS:           SEP     #$30
+                LDX     PLEN
+                CPX     #250
+                BCS     @x
+                LDA     #'.'
+                STA     f:PATHA,X
+                LDA     #'B'
+                STA     f:PATHA+1,X
+                LDA     #'A'
+                STA     f:PATHA+2,X
+                LDA     #'S'
+                STA     f:PATHA+3,X
+                LDA     #0
+                STA     f:PATHA+4,X
+                TXA
+                CLC
+                ADC     #4
+                STA     PLEN
+                LDA     #1
+                STA     PEXT
+                CLC
+@x:             RTS
+
+; --- FILES, KILL, NAME, CHDIR, MKDIR, RMDIR -------------------------------------------------
+
+; ERDVNM (the IBM manual's ERDEV$): DSKERR's, a disk error's volume: its name and its ":" to ERDVOL, ERDVLN long:
+; PATHA's, the name before its ":" (one before any "/"), else the current volume's (PROC_CWD, to PATHA: GW-BASIC's error
+; follows, nothing reads it again); none, 0 long. (A file's read or write names no path: PATHA is the last name GW-BASIC
+; made a path.)
+ERDVNM:         JSR     ERDVS
+                BCC     @x
+                JSR     FSCWDA
+                BCS     @n
+                JSR     ERDVS
+                BCC     @x
+@n:             LDA     #0
+                STA     f:ERDVLN
+@x:             RTS
+
+; ERDVS: PATHA's volume, to its ":", into ERDVOL, ERDVLN its length; C set if none.
+ERDVS:          LDX     #0
+@c:             LDA     f:PATHA,X
+                BEQ     @no
+                CMP     #'/'
+                BEQ     @no
+                STA     f:ERDVOL,X
+                INX
+                CMP     #':'
+                BEQ     @y
+                CPX     #FS_VOLNAME_MAX + 1
+                BCC     @c
+@no:            SEC
+                RTS
+@y:             TXA
+                STA     f:ERDVLN
+                CLC
+                RTS
+
+; PATHAB: PATHA to PATHB (NAME's old name), 256 bytes. 8 bits back.
+PATHAB:         REP     #$30
+                LDX     #254
+:               LDA     f:PATHA,X
+                STA     f:PATHB,X
+                DEX
+                DEX
+                BPL     :-
+                SEP     #$30
+                RTS
+
+; RENAM: NAME's rename, PATHB to PATHA: the new name taken, File already exists; two volumes, Rename across disks.
+RENAM:          JSR     FSRENM
+                BCC     @x
+                CMP     #E_EXISTS
+                BNE     :+
+                JMP     DERFAE
+:               CMP     #E_BADARG
+                BEQ     :+
+                JMP     DSKERR
+:               JMP     DERRAD
+@x:             RTS
+
+; DIR816: CHDIR (X 0), MKDIR (1), RMDIR (2) of the name at PTR2, RCL bytes, as the manual's (GWSTS.ASM DIRHK):
+; FS_CHDIR, FS_MKDIR, FS_DELETE of a folder. CHDIR "" changes nothing (OODOS 1.x's). A folder that isn't there, or a
+; file where one is needed, is Path not found (76); MKDIR of a name that is there, RMDIR of a folder with
+; entries or open, or a volume that has no folders (a CP/M volume's), is Path/File access error (75); the rest
+; as DSKERR's.
+DIR816:         SEP     #$30
+                STX     DIRX
+                CPX     #0
+                BNE     :+
+                LDA     RCL
+                BEQ     @x
+:               LDA     #0
+                JSR     PATHCP
+                BCC     :+
+                JMP     DERIFN
+:               LDX     DIRX
+                BEQ     @cd
+                DEX
+                BEQ     @md
+                JSR     FSSTAT         ; RMDIR: a folder's
+                BCS     @e
+                LDA     f:FIB + FIB_KIND
+                CMP     #FSK_FOLDER
+                BEQ     :+
+                LDA     #E_NOTDIR
+                BRA     @e
+:               JSR     FSDEL
+                BRA     @c
+@md:            JSR     FSMKD
+                BRA     @c
+@cd:            JSR     FSCHD
+@c:             BCC     @x
+@e:             CMP     #E_NOTFOUND
+                BEQ     @pnf
+                CMP     #E_NOTDIR
+                BEQ     @pnf
+                CMP     #E_EXISTS
+                BEQ     @pae
+                CMP     #E_NOTEMPTY
+                BEQ     @pae
+                CMP     #E_BUSY
+                BEQ     @pae
+                CMP     #E_UNSUPP
+                BEQ     @pae
+                CMP     #E_BADARG
+                BEQ     @pae
+                JMP     DSKERR
+@pnf:           LDA     #ERRPNF
+                JMP     ERROR
+@pae:           LDA     #ERRPAE
+                JMP     ERROR
+@x:             RTS
+
+; SPLIT: PATHA's last name (from PLAST) to PATHC, the pattern, and PATHA cut to its folder: "." for none, a "/"
+; ending it dropped (but a volume's root's, "/" or "x:/"); FOLEN the folder's length in PATHA as given, where
+; NAMEAT puts a name. 8 bits back.
+SPLIT:          SEP     #$30
+                LDX     PLAST
+                LDY     #0
+:               LDA     f:PATHA,X
+                PHX
+                TYX
+                STA     f:PATHC,X
+                PLX
+                INX
+                INY
+                CMP     #0
+                BNE     :-
+                LDX     PLAST
+                STX     FOLEN
+                STZ     FOSEP
+                BNE     :+
+                LDA     #'.'           ; none: the current folder
+                STA     f:PATHA
+                LDA     #0
+                STA     f:PATHA + 1
+                RTS
+:               LDA     f:PATHA - 1,X
+                CMP     #'/'
+                BNE     @cut
+                CPX     #2
+                BCC     @cut           ; "/": the root
+                LDA     f:PATHA - 2,X
+                CMP     #':'
+                BEQ     @cut           ; "x:/"
+                CMP     #'/'
+                BEQ     @cut
+                DEX                    ; "a/": the "/" dropped (NAMEAT puts it
+                LDA     #'/'           ; back)
+                STA     FOSEP
+@cut:           LDA     #0
+                STA     f:PATHA,X
+                RTS
+
+; NAMEAT: the entry FIB names put after SPLIT's folder in PATHA, a path to it. 8 bits back.
+NAMEAT:         SEP     #$30
+                LDX     FOLEN
+                LDA     FOSEP
+                BEQ     :+
+                STA     f:PATHA - 1,X
+:               LDY     #0
+@n:             PHX
+                TYX
+                LDA     f:FIB + FIB_NAME,X
+                PLX
+                STA     f:PATHA,X
                 CMP     #0
                 BEQ     @x
-                LDA     #$FF
-                LDY     #C_RAWIO
-                JSR     BDOS
-                BRA     DRAIN
+                INX
+                BEQ     @x             ; (past 255: cut; FS_ calls refuse it)
+                INY
+                BRA     @n
 @x:             RTS
+
+; MATCH: C set if FIB's name matches PATHC's pattern: "*" any characters, "?" any one, the rest alike but for case;
+; an empty pattern matches every name, and as MS-DOS's ".*" matches a name's end ("*.*", "NAME.*"). 8 bits.
+MATCH:          SEP     #$30
+                LDA     f:PATHC
+                BNE     :+
+                SEC
+                RTS
+:               STZ     MN
+                STZ     MP
+                LDA     #$FF
+                STA     MSP
+@l:             LDX     MN
+                LDA     f:FIB + FIB_NAME,X
+                BEQ     @end
+                JSR     UPPER
+                STA     MCH
+                LDX     MP
+                LDA     f:PATHC,X
+                CMP     #'*'
+                BNE     @q
+                STX     MSP            ; a "*": its place kept, and the name's
+                INC     MP
+                LDA     MN
+                STA     MSN
+                BRA     @l
+@q:             CMP     #'?'
+                BEQ     @one
+                JSR     UPPER
+                CMP     MCH
+                BEQ     @one
+                LDA     MSP            ; no match: back to the last "*", one more
+                CMP     #$FF           ; of the name its
+                BEQ     @no
+                INC     A
+                STA     MP
+                INC     MSN
+                LDA     MSN
+                STA     MN
+                BRA     @l
+@one:           INC     MP
+                INC     MN
+                BRA     @l
+@end:           LDX     MP             ; the name's end: "*"s and ".*"s left
+@e:             LDA     f:PATHC,X
+                BEQ     @yes
+                CMP     #'*'
+                BEQ     @s
+                CMP     #'.'
+                BNE     @no
+                LDA     f:PATHC + 1,X
+                CMP     #'*'
+                BNE     @no
+                INX
+@s:             INX
+                BRA     @e
+@yes:           SEC
+                RTS
+@no:            CLC
+                RTS
+
+UPPER:          CMP     #'a'
+                BCC     :+
+                CMP     #'z' + 1
+                BCS     :+
+                AND     #$DF
+:               RTS
+
+; OPDIR: PATHA's folder opened (FS_OPEN to read) to DIRH; a folder that isn't there, or a file, Path not found.
+; RDDIR: its next entry to FIB, C set at the end (the handle closed); hidden and system ones passed over. 8 bits back.
+OPDIR:          LDA     #FSO_READ
+                JSR     FSOPEN
+                BCS     @e
+                STA     DIRH
+                RTS
+@e:             CMP     #E_NOTFOUND
+                BEQ     :+
+                CMP     #E_NOTDIR
+                BEQ     :+
+                JMP     DSKERR
+:               LDA     #ERRPNF
+                JMP     ERROR
+
+RDDIR:          LDA     DIRH
+                JSR     FSNEXT
+                BCS     @end
+                LDA     f:FIB + FIB_FLAGS
+                AND     #FSF_HIDDEN | FSF_SYSTEM
+                BNE     RDDIR
+                CLC
+                RTS
+@end:           PHA
+                JSR     CLDIR
+                PLA
+                CMP     #E_NOTFOUND    ; (the end; another error raised)
+                BEQ     :+
+                JMP     DSKERR
+:               SEC
+                RTS
+
+; CLDIR: DIRH closed. 8 bits back.
+CLDIR:          LDA     DIRH
+                JMP     FSCLOS
+
+; KILW: KILL with "*" or "?": each file of the folder whose name matches deleted; none, File not found. One open
+; (GW-BASIC's own handle on it) is File already open (FS_DELETE's E_BUSY), the folder closed first.
+KILW:           JSR     SPLIT
+                JSR     OPDIR
+                STZ     FMCNT
+@n:             JSR     RDDIR
+                BCS     @x
+                LDA     f:FIB + FIB_KIND
+                CMP     #FSK_FILE
+                BNE     @n
+                JSR     MATCH
+                BCC     @n
+                JSR     NAMEAT
+                JSR     FSDEL
+                BCS     @e
+                INC     FMCNT
+                BRA     @n
+@e:             PHA
+                JSR     CLDIR
+                PLA
+                JMP     DSKERR
+@x:             LDA     FMCNT
+                BNE     :+
+                JMP     DERFNF
+:               RTS
+
+; FLS816: FILES's list: A 0 every entry of the current folder, else the name at PTR2, RCL bytes: a
+; folder (all its entries), or a pattern in one ("*" and "?", MATCH). The folder's name on a line first (the
+; current one's as PROC_CWD gives it), then the entries that match in the shell's Tab list's columns ((a)): as
+; wide as the longest name and two, as many as fit the width (LINLEN), each folder's name with a "/" after it;
+; none, File not found. Then the volume's free space for FILES: FREEB its blocks (24 bits) and FREESH their
+; size's power of 2; C set, no free space line (the volume not found).
+FLS816:         SEP     #$30
+                CMP     #0
+                BNE     @name
+                STZ     PLEN
+                STZ     PLAST
+                STZ     PWILD
+                LDA     #0
+                STA     f:PATHA
+                BRA     @sp
+@name:          LDA     #1
+                JSR     PATHCP
+                BCC     :+
+                JMP     DERIFN
+:               LDA     PWILD          ; a folder, named whole?
+                BNE     @sp
+                LDA     PLEN
+                CMP     PLAST
+                BEQ     @sp            ; ("x/", "x:": SPLIT's)
+                JSR     FSSTAT
+                BCS     @sp
+                LDA     f:FIB + FIB_KIND
+                CMP     #FSK_FOLDER
+                BNE     @sp
+                LDA     #0             ; all of it
+                STA     f:PATHC
+                BRA     @hd
+@sp:            JSR     SPLIT
+@hd:            LDA     f:PATHA        ; the heading: the folder, or the
+                CMP     #'.'           ; current one's
+                BNE     @h1
+                LDA     f:PATHA + 1
+                BNE     @h1
+                JSR     FSCWD
+                BCS     @h3
+                LDX     #0
+@h0:            LDA     f:PATHB,X
+                BEQ     @h3
+                JSR     OUTDO
+                INX
+                BRA     @h0
+@h1:            LDX     #0
+@h2:            LDA     f:PATHA,X
+                BEQ     @h3
+                JSR     OUTDO
+                INX
+                BRA     @h2
+@h3:            JSR     CRDO
+                JSR     OPDIR          ; pass 1: the widest
+                STZ     FWID
+                STZ     FMCNT
+@w:             JSR     RDDIR
+                BCS     @w2
+                JSR     MATCH
+                BCC     @w
+                INC     FMCNT
+                JSR     NLEN
+                CMP     FWID
+                BCC     @w
+                STA     FWID
+                BRA     @w
+@w2:            LDA     FMCNT
+                BNE     :+
+                JMP     DERFNF
+:               LDA     FWID           ; the column: the widest and 2
+                CLC
+                ADC     #2
+                BCC     :+
+                LDA     #255
+:               STA     FWID
+                LDX     #0             ; the columns: LINLEN / it, at least 1
+                LDA     LINLEN
+@cl:            CMP     FWID
+                BCC     @c2
+                SBC     FWID
+                INX
+                BRA     @cl
+@c2:            TXA
+                BNE     :+
+                INC     A
+:               STA     FCOLS
+                JSR     OPDIR          ; pass 2: the names
+                STZ     FCOL
+@p:             JSR     RDDIR
+                BCS     @pe
+                JSR     MATCH
+                BCC     @p
+                JSR     POLKEY         ; ^C, ^S between the names
+                LDA     FCOL           ; the last one's padding first
+                BEQ     @p2
+@pad:           LDA     FPAD
+                BEQ     @p2
+                DEC     FPAD
+                LDA     #' '
+                JSR     OUTDO
+                BRA     @pad
+@p2:            JSR     NLEN
+                STA     FPAD
+                LDA     FWID
+                SEC
+                SBC     FPAD
+                STA     FPAD
+                LDX     #0
+@pc:            LDA     f:FIB + FIB_NAME,X
+                BEQ     @pd
+                PHX
+                JSR     OUTDO
+                PLX
+                INX
+                BNE     @pc
+@pd:            LDA     f:FIB + FIB_KIND
+                CMP     #FSK_FOLDER
+                BNE     :+
+                LDA     #'/'
+                JSR     OUTDO
+:               INC     FCOL
+                LDA     FCOL
+                CMP     FCOLS
+                BCC     @p
+                JSR     CRDO
+                STZ     FCOL
+                BRA     @p
+@pe:            LDA     FCOL
+                BEQ     VFREE
+                JSR     CRDO
+                ; (on to VFREE)
+
+; VFREE: the free space of PATHA's volume (FS_VOLINFO's, the one of its name: PATHA's "name:" or PROC_CWD's) to
+; FREEB and FREESH, its number, from 1, to VIDX; C set if none. 8 bits back.
+VFREE:          SEP     #$30
+                LDX     #0             ; PATHA's ":" before any "/"
+@c:             LDA     f:PATHA,X
+                BEQ     @cwd
+                CMP     #'/'
+                BEQ     @cwd
+                CMP     #':'
+                BEQ     @a
+                STA     f:PATHC,X      ; (the pattern isn't needed now)
+                INX
+                BRA     @c
+@a:             LDA     #0
+                STA     f:PATHC,X
+                BRA     @v
+@cwd:           JSR     FSCWD
+                BCC     :+
+                RTS
+:               LDX     #$FF
+:               INX
+                LDA     f:PATHB,X
+                STA     f:PATHC,X
+                BEQ     @v
+                CMP     #':'
+                BNE     :-
+                LDA     #0
+                STA     f:PATHC,X
+@v:             STZ     VIDX           ; each mounted volume's name
+@vn:            LDA     VIDX
+                JSR     VOLINF
+                BCC     :+
+                RTS                    ; (past the last: none)
+:               INC     VIDX
+                LDX     #0
+@cmp:           LDA     f:FIB + VIB_NAME,X
+                JSR     UPPER
+                STA     MCH
+                LDA     f:PATHC,X
+                JSR     UPPER
+                CMP     MCH
+                BNE     @vn
+                CMP     #0
+                BEQ     @got
+                INX
+                BRA     @cmp
+@got:           LDX     #3             ; the blocks
+:               LDA     f:FIB + VIB_FREE,X
+                STA     FREEB,X
+                DEX
+                BPL     :-
+                STZ     FREESH         ; the block's size's power of 2
+                LDX     #3
+:               LDA     f:FIB + VIB_BLKSIZE,X
+                STA     MN16,X
+                DEX
+                BPL     :-
+@sh:            LSR     MN16 + 3
+                ROR     MN16 + 2
+                ROR     MN16 + 1
+                ROR     MN16
+                LDA     MN16
+                ORA     MN16 + 1
+                ORA     MN16 + 2
+                ORA     MN16 + 3
+                BEQ     @fit
+                INC     FREESH
+                BRA     @sh
+@fit:
+                LDA     FREEB + 3      ; 24 bits: the rest shifted off
+                BEQ     @x
+                LSR     FREEB + 3
+                ROR     FREEB + 2
+                ROR     FREEB + 1
+                ROR     FREEB
+                INC     FREESH
+                BRA     @fit
+@x:             CLC
+                RTS
+
+; NLEN: A FIB's name's length, and 1 for a folder's "/" (255 at most). 8 bits.
+NLEN:           SEP     #$30
+                LDX     #0
+:               LDA     f:FIB + FIB_NAME,X
+                BEQ     :+
+                INX
+                BNE     :-
+                DEX
+:               LDA     f:FIB + FIB_KIND
+                CMP     #FSK_FOLDER
+                BNE     :+
+                CPX     #255
+                BEQ     :+
+                INX
+:               TXA
+                RTS
 
 .rodata
 
@@ -1907,7 +2630,6 @@ FBHELD:         .res    1              ; OO-2: nonzero: an output file has bytes
 LDADR:          .res    3              ; DFSTLD's and BLKOUT's place in memory, 24 bits
 PRCL:           .res    1              ; PENCOD's and PDECOD's CL and CH
 PRCH:           .res    1
-DIRBUF:         .res    128            ; START.ASM's command line
 FLDSAV:         .res    2              ; FLDGET's and FLDPUT's PTR, kept
 RNDAL:          .res    1              ; DSKRND's function (the 8086's AL)
 RNDPRD:         .res    4              ; RNDMUL's product (the 8086's DX:AX)
@@ -1915,7 +2637,40 @@ NHI:            .res    1              ; OO-2: a record number's top byte (RECNU
 MHA:            .res    3              ; MULHI's LEN, shifted
 RNDREC:         .res    3              ; DSKRND's record, till it is checked
 
+PCFL:           .res    1              ; PATHCP's: bit 0 wild cards taken
+PEXT:           .res    1              ; PATHA's last part has a "."
+PWILD:          .res    1              ;   a "*" or "?"
+PLAST:          .res    1              ;   its start
+PLEN:           .res    1              ; PATHA's length
+VHEND:          .res    2              ; VHASH's: the name's end
+VHSUM:          .res    2              ;   the sum
+VHCH:           .res    2              ;   a character
+IDENT:          .res    IDLEN          ; PSYS's and FIDENT's: a file's identity
+PFOUND:         .res    1              ; PSYS's: 0 none, 1 a file, 2 a folder
+DIRX:           .res    1              ; DIR816's statement
+DIRH:           .res    1              ; OPDIR's handle
+FOLEN:          .res    1              ; SPLIT's: the folder's length,
+FOSEP:          .res    1              ;   the "/" it dropped
+MN:             .res    1              ; MATCH's: the name's place,
+MP:             .res    1              ;   the pattern's,
+MSP:            .res    1              ;   the last "*"'s ($FF none),
+MSN:            .res    1              ;   the name's place then
+MCH:            .res    1              ;   a character
+FMCNT:          .res    1              ; KILW's and FLS816's matches
+FWID:           .res    1              ; FLS816's column,
+FCOLS:          .res    1              ;   the columns,
+FCOL:           .res    1              ;   this one,
+FPAD:           .res    1              ;   the padding after the last name
+VIDX:           .res    1              ; VFREE's volume, from 1
+MN16:           .res    4              ;   the block's size
+FREEB:          .res    4              ; the free blocks (24 bits, then 0)
+FREESH:         .res    1              ;   their size's power of 2
+
 .segment "FARRAM"
+
+ERDVLN:         .res    1              ;   ERDEV$'s length,
+ERDVOL:         .res    FS_VOLNAME_MAX + 1 ;   and its name and ":"
+PATHC:          .res    256            ; KILL's and FILES's pattern
 
 FBUFS:          .res    FBUFL * (NMFILE + 1) ; each file's big buffer, by its number
 

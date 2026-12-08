@@ -55,16 +55,11 @@ INLIN0:         PHP
                 INX
                 BRA     @queue
 @go:            STZ     BUF,X
-                LDA     #BUFLEN        ; function 10's buffer: BUF-2 its size, BUF-1 the length
+                LDA     #BUFLEN        ; CONRDL's buffer: BUF-2 its size, BUF-1 the length
                 STA     RBUF
-                LDA     #<RBUF         ; at the DMA address, BUF's characters taken first
+                LDA     #<RBUF         ; BUF's characters taken first
                 LDX     #>RBUF
-                LDY     #F_DMAOFF
-                JSR     BDOS
-                LDA     #0
-                LDX     #0
-                LDY     #C_READSTR
-                JSR     BDOS
+                JSR     CONRDL
                 LDX     BUFMIN         ; the length
                 STX     T0
                 LDA     #','           ; BUFMIN's comma back, for INPUT and READ
@@ -91,7 +86,7 @@ INLIN0:         PHP
 @dx:            DEX
                 BRA     @tr
 @end:           STZ     BUF,X
-INCRTX2:        STZ     TTYPOS         ; function 10 echoed the CR
+INCRTX2:        STZ     TTYPOS         ; CONRDL echoed the CR
                 LDA     SEMFLG         ; INPUT; keeps the line
                 BNE     INCRTF2
                 LDA     #10
@@ -118,7 +113,7 @@ SCNSEM:         CMP     #';'
 ; After a Syntax error in a program line: that line to edit, as GW-BASIC's
 ; EDIT gives it (EREDIT). GW-BASIC lists it and leaves the cursor in it;
 ; here the line, as LIST shows it, is put in BUF (PRELOD) for the next line
-; read, which function 10 shows and lets be edited as if just typed. The
+; read, which CONRDL shows and lets be edited as if just typed. The
 ; caller goes on to MAIN.
 ERREDT:         STZ     ERRFLG
                 LDA     ERRLIN         ; DX: the line
@@ -263,7 +258,7 @@ LTLONG:         LDA     #LBOERN
 ;
 ; DSKCHI (a program line from a file) is SCNEDT.ASM. OO-2: INLHLP, the edit key the IBM keyboard hasn't, isn't
 ; reached (Ctrl-A is a character); ERREDT's and EDIT's line and AUTO's number come as BUF's preload (PRELOD way
-; for function 10), printed here first as the source prints them, so the line read back holds them: EDIT's with
+; for CONRDL), printed here first as the source prints them, so the line read back holds them: EDIT's with
 ; the cursor at its start (PRELOD 1), AUTO's with it after them (2).
 
 SCINLN:         PHP
