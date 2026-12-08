@@ -6,6 +6,12 @@ Read [README.md](README.md) and [NOTICE.md](NOTICE.md) first.
   and Microsoft's copyright; a new file made from one gets them. Never remove `LICENSE` or `NOTICE.md`.
 - **No other third-party text or code:** nothing copied or closely paraphrased from the IBM or Microsoft manuals,
   and nothing from PC-BASIC or a GW-BASIC disk.
+- **Where code goes:** a routine of Microsoft's in the file Microsoft has it in; the OO-2's own in the `OEM` files. No
+  new folders. A comment marked "OO-2" says where ours differs from Microsoft's. Keep comments about the code, not
+  about how it came to be.
+- **The 65816:** [OOBASIC.INC](OOBASIC.INC)'s start says how the registers, zero page and banks are used,
+  [FARCALL.ASM](FARCALL.ASM) how one code bank calls the other. `tools/native.py`, which `make` runs, catches the usual
+  mistakes.
 - **What it should do:** Microsoft's source, and IBM's BASIC 3.0 manual where it speaks.
 - **The OO-1's version is finished,** at the tag `oobasic-1.0`. Its tag never moves.
 - **Testing, in proportion to the change:** while building, only what the change touches; the whole test once, at a

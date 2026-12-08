@@ -1,18 +1,16 @@
-"""GW-BASIC's test programs on the flat image, against PC-BASIC's output (the project's own).
+"""OOBASIC's test programs, against PC-BASIC's output. This project's own; `make test816` runs it.
 
-    python3 -I programs.py --runner RUN6502 --image flat.bin [--dir DIR] [NAME...] [-v]
+    python3 -I programs.py --runner RUN816 --image LINK [--dir DIR] [NAME...] [-v]
 
-Each DIR/NAME.bas (DIR: programs/ beside this file) is tokenised by basic.py and run in the flat
-harness (harness.s: the program at $C000, run through NEWSTT, printed by the stand-in PRINT, which
-prints numbers and strings with ";" between them). What it prints must be DIR/NAME.out, PC-BASIC's
-output for the same file (tools/oracle.sh). GW-BASIC's error printer (res/gwmain.s's ERROR, P2's
-messages) prints an error as PC-BASIC does; then READY prints "Ok" and asks for a line, which ends
-the run (run6502 has no lines to give): PC-BASIC's run, with -n, ends with no "Ok", so the 6502's
+Each DIR/NAME.bas (DIR: programs/ beside this file) is tokenised by basic.py and run in the
+harness (harness.s: the program at $C000, run through NEWSTT, as RUN would). What it prints must be DIR/NAME.out, PC-BASIC's
+output for the same file (tools/oracle.sh). GW-BASIC's error printer (GWMAIN.ASM's ERROR) prints an error as PC-BASIC does; then READY prints "Ok" and asks for a line, which ends
+the run (run816 has no lines to give): PC-BASIC's run, with -n, ends with no "Ok", so OOBASIC's
 last "Ok" is dropped. The $FF GW-BASIC sends after a message, to mark the line "not typed", isn't
-sent to the console (res/oem.s's OUTDO), so it is dropped from PC-BASIC's text.
+sent to the console (OUTDO), so it is dropped from PC-BASIC's text.
 
 Where GW-BASIC's 1983 source and PC-BASIC differ, the port keeps the source's behaviour, and
-DIR/NAME.differ is what the 6502 must print instead: its first line, "# why", says why; the rest is
+DIR/NAME.differ is what OOBASIC must print instead: its first line, "# why", says why; the rest is
 the expected text, line by line. NAME.out stays PC-BASIC's, for the record.
 
 A line "REM @memsize N" in a program puts the top of the string space N bytes past the program's
@@ -20,7 +18,7 @@ end (harness.s's MEMSIZ), so the variables and strings have N bytes: a small spa
 collector to work hard in. PC-BASIC reads it as a remark; such a program prints nothing that
 depends on the size. Without it the space ends at $CBEE.
 
-A must-fail can be run against a broken image: the check exits non-zero on any difference.
+Exits non-zero on any difference.
 """
 
 import argparse
@@ -35,7 +33,7 @@ sys.path.insert(0, HERE)
 
 import basic  # noqa: E402
 
-CTRL, PROGRAM = 0xCBF0, 0xC000  # G11: the program at $C000 (the owner's, 2026-11-18, 7d2; $9400 from 7c)
+CTRL, PROGRAM = 0xCBF0, 0xC000  # harness.s's
 assert PROGRAM + 0xBF0 == CTRL  # check.py's layout
 
 def expected(text):
@@ -62,7 +60,7 @@ def run(runner, image, src, work):
 
 
 def image_end(image):
-    """The flat image's last byte, from its map (check.py's test): it must end below the program."""
+    """The test image's last byte, from its map (check.py's test): it must end below the program."""
     end = 0
     for l in open(os.path.splitext(image)[0] + ".map"):
         m = re.match(r"(\w+)\s+([0-9A-F]{6})\s+([0-9A-F]{6})\s+([0-9A-F]{6})", l)
@@ -81,7 +79,7 @@ def main():
     a = ap.parse_args()
     end = image_end(a.image)
     if end >= PROGRAM:
-        sys.exit("the flat image ends at $%04X, past $%04X where the test data begin (test/flat.cfg)" % (end, PROGRAM))
+        sys.exit("the test image ends at $%04X, past $%04X where the test data begin (OOBASIC.CFG)" % (end, PROGRAM))
     names = a.names or sorted(f[:-4] for f in os.listdir(a.dir) if f.endswith(".bas"))
     failed = 0
     with tempfile.TemporaryDirectory() as work:
@@ -96,7 +94,7 @@ def main():
                 want = "".join(l + "\r\n" for l in lines[1:])
             got, err = run(os.path.abspath(a.runner), os.path.abspath(a.image), src, work)
             if got is None:
-                print("Program %-10s run6502 failed: %s" % (name, err.strip()))
+                print("Program %-10s run816 failed: %s" % (name, err.strip()))
                 failed += 1
                 continue
             if got.endswith("Ok\r\n"):  # READY's, after the program

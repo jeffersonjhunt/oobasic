@@ -1,8 +1,8 @@
-"""run6502's --ooap-operands mode (APD1, ooap's contract (d)): hand-checked cases.
+"""run816's --ooap-operands mode (ooap's contract (d)): hand-checked cases.
 
-The project's own. `make test-ooap` runs it (and `make test`):
+The project's own. `make test816` runs it:
 
-    python3 -I test_ooap.py --runner RUN6502 --image flat.bin
+    python3 -I test_ooap.py --runner RUN816 --image LINK
 
 Each case is a record of ooap's contract (c), written here, and its answer is worked out here from exact
 arithmetic (fractions), not from mbf.py or ooap's model: 1+1, 1/3, CDBL and CSNG of a third, STR$ of the single
@@ -30,7 +30,7 @@ MBF32, MBF64 = 6, 7
 MODE = 0x80  # MBF, SINGLE
 OVF, UNF, DZ = 0x01, 0x02, 0x04
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
-BUILD = "GW-BASIC for the OO-1"
+BUILD = "OOBASIC for the OO-2"
 
 
 def mbf(x, bits=24):
@@ -135,7 +135,7 @@ def main():
             vdata = vec_file(src, op, fmt, [c[0] for c in cases])
             p = run(src, dst)
             if p.returncode:
-                print("FAIL op $%02X: run6502: %s" % (op, p.stderr.strip()))
+                print("FAIL op $%02X: run816: %s" % (op, p.stderr.strip()))
                 bad += 1
                 continue
             out = open(dst, "rb").read()

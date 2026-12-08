@@ -4,11 +4,11 @@ OOBASIC is an altered version of Microsoft GW-BASIC (1983). Two notices apply.
    lines. Where a file says "Partly derived", it is the routines it names.
 2. The project's, to the rest.
 
-The font, font/vga8x16.bin, which GWBASIC.816 carries a copy of, is under neither.
+The font, VGA8X16.BIN, which OOBASIC.816 carries a copy of, is under neither.
 It is IBM VGA 8x16 from The Ultimate Oldschool PC Font Pack by VileR
 (https://int10h.org/oldschool-pc-fonts/), under the Creative Commons
 Attribution-ShareAlike 4.0 International License
-(font/LICENSE-CC-BY-SA-4.0.txt). That credit and licence go with GWBASIC.816
+(docs/VGA8X16-LICENSE-CC-BY-SA-4.0.txt). That credit and licence go with OOBASIC.816
 wherever it is distributed.
 
 ---- 1. Microsoft GW-BASIC ----

@@ -1,4 +1,4 @@
-"""ooap's GW-BASIC cases as programs for the 3.22 oracle (hw/future/gwbasic2.md, T4; stage GW1b). The project's own.
+"""ooap's GW-BASIC cases as programs for the 3.22 oracle. The project's own.
 
     python3 -I ooapcases.py --vectors <ooap>/vectors --commit <ooap commit> [--out DIR]
 

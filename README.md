@@ -1,42 +1,52 @@
 > **OOBASIC is an altered version of Microsoft GW-BASIC.** It translates the source Microsoft
 > [released](https://github.com/microsoft/GW-BASIC) under the MIT licence, GW-BASIC as of 1983, from the 8086 to the
-> 65C02 and the 65C816. It is not the original, and Microsoft is not responsible for it. Microsoft's licence and
-> copyright notices are kept ([LICENSE](LICENSE), [NOTICE.md](NOTICE.md)).
+> 65C816. It is not the original, and Microsoft is not responsible for it. Microsoft's licence and copyright notices
+> are kept ([LICENSE](LICENSE), [NOTICE.md](NOTICE.md)).
 
 # OOBASIC
 
-BASIC for the One Off computers.
+BASIC for the OO-2, a 65C816 computer, under its operating system, OODOS 2.x. The program is `OOBASIC.816`: type
+`OOBASIC` at OODOS's prompt.
 
-| Machine | Operating system | Program | Where |
-|---|---|---|---|
-| **OO-1** (W65C02S) | OODOS 1.x | `GWBASIC.COM` and `GWBASIC.OVL` | the tag **`oobasic-1.0`**: the same files, byte for byte, as OODOS 1.0.1's card |
-| **OO-2** (W65C816S) | OODOS 2.x | `GWBASIC.816` | `main`, where the work goes on |
-
-Until December 2026 this was `oodos/gwbasic/` in the OODOS repository; its history came with it.
+The version for the OO-1 (a 65C02 computer, OODOS 1.x) is finished, at the tag **`oobasic-1.0`**.
 
 ## Building
 
-It needs cc65 2.19 (ca65, ld65, od65), make and Python 3:
+It needs cc65 2.19 (ca65 and ld65), make and Python 3:
 
 ```
-make                                        # build/GWBASIC.COM, GWBASIC.OVL and GWBASIC.816, and their checks
-make test test816 EMU=<ooe-6502>/components # the arithmetic and the test programs, on the emulator's two CPUs
+make                                     # build/OOBASIC.816, and a check of its code
+make test816 EMU=<ooe-6502>/components   # the tests (test/README.md)
 ```
 
-The tests also need a C++20 compiler and a checkout of the emulator, ooe-6502. [test/README.md](test/README.md) says
-what they check.
+## The source
 
-## What is here
+The files are Microsoft's, by the same names, so the two can be read side by side. Each says in its first lines what it
+is and whether it is Microsoft's, partly or not at all.
 
-| Folder or file | What |
+| Microsoft's file | What |
 |---|---|
-| `res/`, `p1/` to `p8/` | the interpreter. The OO-1 maps it a block at a time, so one of Microsoft's files can be in several: `res/` is always in memory, `p1/` to `p8/` are the blocks |
-| `816/` | the OO-2's own layer: files, screen, graphics, sound and serial on OODOS 2.x |
-| `gwbasic.inc`, `*.cfg` | the definitions every module includes, and the link layouts |
-| `ledger.txt`, `srcnames.txt` | what has been translated, routine by routine, against the original's names |
-| `tools/`, `test/` | the build's tools, and the tests |
-| `demos/` | BASIC programs to try; `demos/oo2/` has the OO-2's copies |
-| `oodos/` | what the build borrows from OODOS, unchanged ([its MANIFEST](oodos/MANIFEST)) |
-| `font/` | the text font in `GWBASIC.816` |
+| `GWMAIN.ASM` | the interpreter: the main loop, and most of the statements |
+| `GWEVAL.ASM` | expressions |
+| `GWLIST.ASM` | LIST, and turning lines into tokens and back |
+| `GWSTS.ASM` | the statements for events, sound, the clock and the screen |
+| `GWDATA.ASM`, `IBMRES.ASM` | the variables; the reserved words and their tables |
+| `GWINIT.ASM`, `ITSA86.ASM` | starting up |
+| `BIMISC.ASM`, `BIPTRG.ASM`, `BISTRS.ASM`, `BIPRTU.ASM` | stack and program housekeeping; variables and arrays; strings; PRINT USING |
+| `FIVEO.ASM`, `NEXT86.ASM`, `CALL86.ASM` | WHILE, CHAIN and others; NEXT; CALL |
+| `MATH1.ASM`, `MATH2.ASM` | arithmetic and the functions |
+| `GENGRP.ASM`, `ADVGRP.ASM`, `MACLNG.ASM` | PSET and LINE; CIRCLE, PAINT, GET, PUT and DRAW; DRAW's and PLAY's strings |
+| `SCNDRV.ASM`, `SCNEDT.ASM` | the screen editor |
+| `GIO86.ASM`, `DSKCOM.ASM` | files |
+| `GIOTBL.ASM` and `GIO`...`.ASM` | the devices: `CON` the console, `DSK` disks, `KYB` the keyboard, `SCN` the screen, `LPT` the printer, `COM` serial |
 
-A comment that names `hw/...` means the OODOS repository's design notes.
+| This project's file | What |
+|---|---|
+| `START.ASM` | the program's start |
+| `OODOS.ASM` | calls to OODOS |
+| `OEMSCN.ASM`, `OEMGFX.ASM`, `OEMSND.ASM`, `OEMCOM.ASM` | the OO-2's text screen, graphics, sound and clock, and serial port: the parts Microsoft left to each computer's maker |
+| `FARCALL.ASM` | calls between the program's two banks of code |
+| `OOBASIC.INC`, `OOBASIC.CFG` | the definitions every file includes (partly Microsoft's); the memory layout |
+| `VGA8X16.BIN` | the font |
+
+`demos/` has BASIC programs to try, `test/` the tests, `tools/` what the build runs, and `docs/` the font's licence.

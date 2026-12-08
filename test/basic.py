@@ -18,7 +18,7 @@ in MBF (Python's nearest single: the program carries the bytes).
 run(src) is what GW-BASIC prints for the same program, read the way its
 interpreter reads it (FRMEVL's precedences and type rules, IF's skipping of
 ELSE clauses) with mbf.py doing the arithmetic. It is the expected output
-check.py compares the 6502's with.
+check.py compares OOBASIC's with.
 """
 
 import re
@@ -33,7 +33,7 @@ KEYWORDS = {"END": 0x81, "DIM": 0x86, "LET": 0x88, "GOTO": 0x89, "IF": 0x8B, "RE
 FUNCS = {"SGN": 0x84, "INT": 0x85, "ABS": 0x86, "CINT": 0x9C, "CSNG": 0x9D, "FIX": 0x9F}
 SFUNCS = {"LEFT$": 0x81, "RIGHT$": 0x82, "MID$": 0x83, "FRE": 0x8F, "LEN": 0x92, "STR$": 0x93, "VAL": 0x94,
           "ASC": 0x95, "CHR$": 0x96, "SPACE$": 0x98, "OCT$": 0x99, "HEX$": 0x9A, "CDBL": 0x9E}
-XFUNCS = {"CVS": 0x82, "CVD": 0x83, "MKS$": 0x85, "MKD$": 0x86}  # $FD's (gwbasic.inc's _XF); tokenised only: run() doesn't read them
+XFUNCS = {"CVS": 0x82, "CVD": 0x83, "MKS$": 0x85, "MKD$": 0x86}  # $FD's (OOBASIC.INC's _XF); tokenised only: run() doesn't read them
 OPS = {">": 0xE6, "=": 0xE7, "<": 0xE8, "+": 0xE9, "-": 0xEA, "*": 0xEB, "/": 0xEC, "^": 0xED, "\\": 0xF4}
 PREC = {"+": 121, "-": 121, "*": 124, "/": 124, "^": 127, "AND": 80, "OR": 70, "XOR": 60, "EQV": 50, "IMP": 40,
         "MOD": 122, "\\": 123}

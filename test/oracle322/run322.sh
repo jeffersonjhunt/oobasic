@@ -1,5 +1,5 @@
 #!/bin/sh
-# GW-BASIC 3.22's oracle (hw/future/gwbasic2.md, T4; stage GW1b): the corpus run on real GW-BASIC 3.22 under DOSBox,
+# GW-BASIC 3.22's oracle: the corpus run on real GW-BASIC 3.22 under DOSBox,
 # each program's output compared with its expected text. The project's own. Run by hand (make oracle322): the disk
 # image is the owner's alone, so it isn't part of any gate.
 #

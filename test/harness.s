@@ -1,16 +1,16 @@
-; The math harness of GW-BASIC's flat test image (the project's own, from the
-; size spike's oodos/spike/gwbasic/harness.s): segment HARNESS, at $0300.
-; check.py writes the vectors and reads them back; run6502 runs the image.
+; The test harness: first in code bank A of the test link (segment HARNESS).
+; This project's own. check.py writes the vectors and reads them back; run816
+; runs the link.
 ;
 ; A control block at $CBF0 says what to do:
 ;
 ;   $CBF0   0: run the math vectors at $CC00; 1: run the program at $C000;
 ;           2: GW-BASIC itself, from READY, with its workspace at $C001 (to
-;           MEMSIZ), its lines typed from run6502's --input file
+;           MEMSIZ), its lines typed from run816's --input file
 ;   $CBF2   the number of vectors
 ;   $CBF6   a program's MEMSIZ, the string space's top (0: $CBEE, leaving a
 ;           byte below the control block for VAL's zero)
-;   $CBFE   run6502's count of the characters output (--outcount)
+;   $CBFE   run816's count of the characters output (--outcount)
 ;
 ; A vector is 80 bytes:
 ;
@@ -29,11 +29,7 @@
 ;   +56     in: $FIN's text, to its zero (23 characters at most)
 ;
 ; The program is GW-BASIC's tokenised form at $C001 (link, line number,
-; tokens, zero), after a zero at $C000, ending with a zero link. (G11: at
-; $9000 until 7c, the owner's, 2026-11-14; at $9400 until 7d2, then $C000,
-; the owner's, 2026-11-18: the image may end below $C000. The control block
-; stays $BF0 past the program, so a program's workspace is as it was; the
-; vectors follow it, to $FE00, clear of the CPU's vectors.)
+; tokens, zero), after a zero at $C000, ending with a zero link.
 
 .include "OOBASIC.INC"
 
@@ -77,7 +73,7 @@ START:          CLD
                 STZ     ONELIN+1
                 STZ     TRCFLG
                 STZ     ONGSBF
-                STZ     TRPON          ; no event trap on, no test trigger (7b step e)
+                STZ     TRPON          ; no event trap on
                 STZ     ERRFLG
                 STZ     PTRFLG
                 STZ     FMTAL
@@ -87,7 +83,7 @@ START:          CLD
                 LDA     #$FF           ; as start-up leaves them (GWINIT, INITSA): errors
                 STA     INITFG         ; are BASIC's; both stacks' tops for STKINI
                 STA     TOPS
-                STA     HOMSTK         ; the home block's base (res/home.s)
+                STA     HOMSTK         ; S at start-up (ITSA86.ASM)
                 LDA     #<SSTOP
                 STA     TOPMEM
                 LDA     #>SSTOP
@@ -101,7 +97,7 @@ START:          CLD
 
 ; --- GW-BASIC from READY ------------------------------------------------------------
 
-; As P2's GWINIT leaves memory (but the workspace here), then INITSA: NEW and
+; As GWINIT leaves memory (but the workspace here), then INITSA: NEW and
 ; READY. No heading.
 INTRUN:         LDA     #<(PROGRAM+1)
                 STA     TXTTAB
@@ -139,8 +135,7 @@ BASRUN:         LDA     #<(PROGRAM+1)
                 LDA     #$FF
                 STA     CURLIN
                 STA     CURLIN+1
-; The workspace as RUN's CLEARC leaves it (BIMISC.ASM's, the interpreter's
-; own to translate): the variables after the program's zero link, no
+; The workspace as RUN's CLEARC leaves it (BIMISC.ASM): the variables after the program's zero link, no
 ; arrays, the string space empty, no temporaries, every letter single.
                 LDA     TXTTAB
                 STA     PTR
@@ -464,9 +459,9 @@ OPFINDB:        JSR     LDTXT
                 JMP     FINEND
 OPLDTXT:        JSR     LDTXT
                 JMP     FINEND
-; For run6502's ooap mode (APD1, ooap's contract (d)): CDBL of a single, and
+; For run816's ooap mode: CDBL of a single, and
 ; VAL's text to a single as X!=VAL(T$) makes it: CHRGTR past the leading
-; spaces and $FINDB, as p1/strfn.s's VAL does, then $FS.
+; spaces and $FINDB, as VAL does, then $FS.
 OPCDS:          JSR     LDFAC
                 JMP     CDS
 OPVAL:          JSR     LDTXT
