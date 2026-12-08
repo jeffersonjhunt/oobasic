@@ -46,152 +46,10 @@
 
 .code
 
-.ifdef CPU816
 ; (GW4: OODOS 2.x's palettes are 816/gfx.s's, by VID_PALSET: VPAL isn't called, and VBACK is G8BACK's)
 VPAL:           RTS
 VBACK:          BJSR    G8BACK
                 RTS
-.else
-VPAL:           TAY
-                LDA     RCL            ; the palette's page
-                STA     VPG
-                LDA     RCH
-                STA     VPG + 1
-                TYA
-                BNE     VINIT
-VBK:            LDA     RDL
-                ; (on into VBACK)
-
-; VBACK: entry 0 the console's entry A (0-15).
-VBACK:          ASL     A
-                LDX     #0             ; to entry 0, 2 bytes
-                LDY     #2
-                ; (on into VCON)
-
-; VCON: Y bytes (1-255) from the console's palette at its byte A (card
-; memory's first page) to entry X of the palette on.
-VCON:           STA     VB + 1
-                STZ     VB + 2
-                STZ     VB + 3
-                STY     VB + 7
-                STZ     VB + 8
-VCPY:           JSR     VDST
-                LDA     #DM_VCOPY
-VGO:            STA     VB
-                LDA     #<VB
-                LDX     #>VB
-                LDY     #O_DMA
-                JMP     BDOS
-
-VINIT:          CPY     #2
-                BEQ     V10
-                LDA     #0             ; the console's 512 bytes
-                STA     VB + 1
-                STA     VB + 2
-                STA     VB + 3
-                STA     VB + 7
-                LDA     #>512
-                STA     VB + 8
-                LDX     #0             ; to entry 0
-                JSR     VCPY
-                LDX     #VGRPN - 1     ; its groups' entries, from its CGA entries
-VG:             PHX
-                LDA     CS PALDST,X
-                PHA
-                LDA     CS PALSRC,X
-                ASL     A
-                PLX
-                LDY     #2
-                JSR     VCON
-                PLX
-                DEX
-                BPL     VG
-                RTS
-
-; V10 (7e5, U3): SCREEN 10's own palette. Entries 0-15 the console's, then
-; for each r its 40 entries made in BUF (the line buffer, free while a
-; statement runs) and written by DM_VWRITE, 80 bytes, from its physical
-; address (function 73).
-V10:            LDA     #0             ; the console's 16
-                LDX     #0
-                LDY     #32
-                JSR     VCON
-                LDA     #<BUF          ; BUF's physical address: the source
-                STA     VB + 4
-                LDA     #>BUF
-                STA     VB + 5
-                LDA     #<(VB + 4)
-                LDX     #>(VB + 4)
-                LDY     #O_PHYSADDR
-                JSR     BDOS
-                LDA     VB + 6         ; the paragraph x 16 + the offset
-                STA     VB + 1
-                LDA     VB + 7
-                STA     VB + 2
-                STZ     VB + 3
-                LDX     #4
-@x16:           ASL     VB + 1
-                ROL     VB + 2
-                ROL     VB + 3
-                DEX
-                BNE     @x16
-                LDA     VB + 1
-                ORA     VB + 4
-                STA     VB + 1
-                LDA     #80
-                STA     VB + 7
-                STZ     VB + 8
-                STZ     T2             ; r
-                LDA     #16            ; its first entry
-                STA     T3
-@r:             LDY     #0
-                STZ     T0             ; g
-@g:             STZ     T1             ; b
-@b:             LDX     T0
-                LDA     CS LEVG,X      ; green high, blue low; then red
-                LDX     T1
-                ORA     CS LEVB,X
-                STA     BUF,Y
-                INY
-                LDX     T2
-                LDA     CS LEVR,X
-                STA     BUF,Y
-                INY
-                INC     T1
-                LDA     T1
-                CMP     #5
-                BCC     @b
-                INC     T0
-                LDA     T0
-                CMP     #8
-                BCC     @g
-                LDX     T3
-                JSR     VDST
-                LDA     #DM_VWRITE
-                JSR     VGO
-                CLC
-                LDA     T3
-                ADC     #40
-                STA     T3
-                INC     T2
-                LDA     T2
-                CMP     #6
-                BCC     @r
-                RTS
-
-; VDST: VB's destination the palette's entry X (its card page x 256 + 2X).
-VDST:           TXA
-                ASL     A
-                STA     VB + 4
-                LDA     #0
-                ROL     A
-                ADC     VPG
-                STA     VB + 5
-                LDA     VPG + 1
-                ADC     #0
-                STA     VB + 6
-                RTS
-.endif
 
 VCOLOR:         LDX     RAL
                 LDY     #3             ; SCREEN 1: two parameters at most (7e1)
@@ -205,12 +63,6 @@ VCOLOR:         LDX     RAL
 @ok:            STY     T0
                 CMP     T0             ; one too many: the manual's form has two
                 BCS     @fc
-.ifndef CPU816
-                LDA     RCL            ; the palette's page
-                STA     VPG
-                LDA     RCH
-                STA     VPG + 1
-.endif
                 LDA     RDH
                 BEQ     @pal
                 LDA     RDL
@@ -226,19 +78,3 @@ VCOLOR:         LDX     RAL
 @fc:            SEC
                 RTS
 
-.ifndef CPU816
-.segment "RODATA"
-; GW-BASIC's palette's groups: the console's CGA entries (PALSRC) to theirs.
-PALSRC:         .byte   2, 4, 6, 3, 5, 7, 15
-PALDST:         .byte   17, 18, 19, 33, 34, 35, 49
-VGRPN           = * - PALDST
-; 7e5: SCREEN 10's levels, (v x 15 + n / 2) / n: red (n 5) in byte 1's low
-; bits, green (n 7) in byte 0's high, blue (n 4) its low.
-LEVR:           .byte   0, 3, 6, 9, 12, 15
-LEVG:           .byte   $00, $20, $40, $60, $90, $B0, $D0, $F0
-LEVB:           .byte   0, 4, 8, 11, 15
-
-.segment "BRAM"
-VPG:            .res    2              ; the palette's card page
-VB:             .res    9              ; function 83's block
-.endif

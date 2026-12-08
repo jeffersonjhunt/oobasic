@@ -99,9 +99,7 @@
 .export DEVSOT, GIOINP, CDEVID, TBLDSP, GFCODE, FILOPT, UPCASE, INCHSI, BCHRSI, DEVBIN
 .export CRIFEL, UPDPOS, CRDL, CRDH, BXVEC, SCDBIN
 .export NAMSCN, NULOPM, GETPTR, SKPNAM, DEVSWD
-.ifdef CPU816
 .import PATHCP, PBAS, PEXT
-.endif
 .export OPENP, CLOSEP, CLSALP, FILFNP, FILGET, FILINP, FINPRP, FLUSHP
 .export FILSET, FILSCN, FDBPTR, INCHR, INDSKC, BAKCHR, SETPTR, FLUSHR, INIFDB, FFREE
 .export INCHRI, SIDSP, FILNAM, FILMOD, OPNNUM, FDBTAB
@@ -136,9 +134,7 @@ ERROM           = 7                    ; Out of memory
 FNAML           = 11                   ; MSDOSU's: a name and type's bytes
 BSVFID          = $FD                  ; GIO86U's: a BSAVE file's first byte
 
-.if .defined(CPU816) .and (.not .defined(FLAT))
 .import EVWAIT
-.endif
 
 .code
 
@@ -476,13 +472,11 @@ NULOPN:         STZ     RCL
 ; (FILDEV negative) is left as it is.
 NAMBAS:         LDA     FILDEV
                 BMI     NAMBAX
-.ifdef CPU816
                 LDA     PEXT           ; OODOS 2.x: PATHA's last name with no "."
                 BNE     NAMBAX         ; (816/dos.s), ".BAS" put on its end
                 JSR     PBAS
                 BCC     NAMBAX
                 JMP     DERIFN
-.endif
                 LDA     FILNM+8
                 CMP     #' '
                 BNE     NAMBAX
@@ -653,15 +647,11 @@ BCHRSI:         LDY     #F_BAKC
 ; INCHRI (GIOKYB.ASM's, the OEM's: the project's own): the next key typed,
 ; not echoed, waited for (CHSNS: the keys polled, ^C breaks).
 INCHRI:         JSR     CHSNS
-.if .defined(CPU816) .and (.not .defined(FLAT))
                 BNE     @x             ; (GW3: none queued, so the next poll's first read waits, in screen mode: the
                 LDA     #1             ; wait sleeps; the console's mode doesn't read it)
                 STA     f:EVWAIT
                 BRA     INCHRI
 @x:
-.else
-                BEQ     INCHRI
-.endif
                 RTS
 
 ; --- BSAVE, BLOAD (GIO86.ASM 296) ---------------------------------------------------------
@@ -1024,7 +1014,6 @@ SCOM1:          LDA     #0
                 CLC                    ; "." not scanned
                 RTS
 NAMDSK:
-.ifdef CPU816
 ; OODOS 2.x (the owner's answer 12 (a)): the whole string a path, PATHA's
 ; (816/dos.s's PATHCP: "\" made "/", a volume's "name:" kept, no wild
 ; cards); FILNM blank (the FCB's name bytes hold the file's identity:
@@ -1041,7 +1030,6 @@ NAMDSK:
                 LDA     PEXT
                 CMP     #1
                 RTS
-.endif
                 CLC                    ; "." not scanned
                 PHP
                 LDX     #0             ; DI: FILNM (the disk's: no other device)
@@ -1103,10 +1091,6 @@ NODVNM:         LDA     #0             ; no device
                 RTS
 DEVNM:          CPY     #0             ; the device's name: Y bytes
                 BEQ     ERIFN2
-.ifndef CPU816                         ; (OODOS 2.x: "A:" a volume's name)
-                CPY     #1
-                BEQ     DSKNAM         ; one: a disk's
-.endif
 ; DEVSRC (1608): the name's Y bytes against each of DEVTBL's names (X its
 ; place; each name is followed by its number, which has bit 7 set, and a 0
 ; ends the table): every byte alike and then a number is the device.
@@ -1143,36 +1127,11 @@ NMTCH1:         INX
 NOMTCH:         LDA     CS DEVTBL,X    ; to this entry's number
                 BPL     NMTCH1
 NMTCH2:         LDA     CS DEVTBL+1,X  ; the end of the table?
-.ifdef CPU816
                 BEQ     VOLNAM         ; OODOS 2.x: not a device, a volume
-.else
-                BEQ     ERIFN2
-.endif
                 INX                    ; the next entry
                 BRA     DEVSRC
-.ifdef CPU816
 VOLNAM:         LDA     #1             ; a disk's: the name, its volume and
                 RTS                    ; all, a path (NAMDSK)
-.else
-DSKNAM:         LDA     (PTR2)
-                JSR     UPCASE
-                SEC
-                SBC     #'A' - 1       ; A is 1
-                BCC     ERIFN2
-                CMP     #16 + 1        ; OO-1: past P:
-                BCS     ERIFN2
-                PHA                    ; DEVRET: past "x:"
-                CLC
-                LDA     PTR2
-                ADC     #2
-                STA     PTR2
-                BCC     :+
-                INC     PTR2+1
-:               DEC     RCL
-                DEC     RCL
-                PLA
-                RTS
-.endif
 ERIFN2:         JMP     DERIFN
 
 UPCASE:         CMP     #'a'

@@ -71,7 +71,6 @@ CALLS1:         ROR     CLFLG          ; bit 7: CALLS (4-byte entries)
                 FJSR    FRQINT         ; BX: the offset
 ; The address: SAVSEG x 16 + BX, 20 bits; below $0C000, the CPU's own, else
 ; Illegal function call.
-.if .defined(CPU816) .and (.not .defined(FLAT))
                 LDA     SAVSEG         ; (GW5, the owner's answer 15: DEF SEG's segment 0, the workspace's bank, any
                 ORA     SAVSEG+1       ;   offset; any other segment Illegal function call)
                 BNE     CLFC
@@ -80,32 +79,6 @@ CALLS1:         ROR     CLFLG          ; bit 7: CALLS (4-byte entries)
                 LDA     RBH
                 STA     CLADR+1
                 BRA     CALLS2
-.else
-                LDA     SAVSEG         ; RCL, A, RCH: SAVSEG x 16, 24 bits
-                STA     RCL
-                STZ     RCH
-                LDA     SAVSEG+1
-                LDX     #4
-@s:             ASL     RCL
-                ROL     A
-                ROL     RCH
-                DEX
-                BNE     @s
-                TAX                    ; (C clear: RCH's bit 7 was 0)
-                LDA     RCL
-                ADC     RBL
-                STA     CLADR
-                TXA
-                ADC     RBH
-                STA     CLADR+1
-                LDA     RCH
-                ADC     #0
-                AND     #$0F           ; wrapping at 1 MB
-                BNE     CLFC
-                LDA     CLADR+1
-                CMP     #$C0
-                BCC     CALLS2         ; $0C000 on: not the CPU's own
-.endif
 CLFC:           JMP     FCERR
 CALLS2:         LDA     #0             ; the stacks' room, a list or none (the source's
                 JSR     GETSTK         ; GETSTK; review B4)
@@ -230,7 +203,6 @@ CLGO:           LDA     SSP            ; RCL: the lowest entry
                 LDA     CLSSP+1
                 STA     SSP+1
                 RTS
-.if .defined(CPU816) .and (.not .defined(FLAT))
 ; CLJMP (GW5): the routine at CLADR in the workspace's bank, by JSL (its RTL comes back to CLRT): A, X and Y as
 ; the convention says, kept; RTL to it from a pushed bank and address less one.
 CLJMP:          STA     CLA
@@ -249,9 +221,6 @@ CLJMP:          STA     CLA
                 RTL
 CLRT:           SEP     #$30           ; (back by RTL: the widths 8 bits whatever it left)
                 RTS
-.else
-CLJMP:          JMPI    CLADR
-.endif
 
 .segment "BRAM"
 CLFLG:          .res    1              ; bit 7: CALLS
@@ -260,6 +229,4 @@ CLADR:          .res    2              ; the routine's address
 CLSSP:          .res    2              ; SSP before the list
 CLN:            .res    1              ; the parameters
 CLARY:          .res    1              ; nonzero: an array element taken (SARYFL)
-.if .defined(CPU816) .and (.not .defined(FLAT))
 CLA:            .res    1              ; (GW5) CLJMP's A
-.endif

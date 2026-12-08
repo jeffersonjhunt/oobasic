@@ -698,11 +698,7 @@ FNV40:          PLA
 
 ; S: the sign and a "0" in case the number is zero. Returns Z if it is.
 ; (CPU816: FOUTS, since S is the 65816's stack register to ca65.)
-.ifdef CPU816
 FOUTS:
-.else
-S:
-.endif
                 LDA     #<(FBUFF+1)
                 STA     FBPTR
                 LDA     #>(FBUFF+1)
@@ -722,11 +718,7 @@ FO20:           INCW    FBPTR
                 RTS
 
 ; $FOUT: the FAC as text in FBUFF; returns FBPTR at its start.
-.ifdef CPU816
 FOUT:           JSR     FOUTS
-.else
-FOUT:           JSR     S
-.endif
                 BNE     FOUT2
                 INCW    FBPTR
                 LDA     #0

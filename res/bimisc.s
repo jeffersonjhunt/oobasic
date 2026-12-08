@@ -44,11 +44,9 @@ SYNCHR:         PLA
                 PLA
                 STA     SYNPTR+1
                 INCW    SYNPTR         ; the inline byte
-.ifdef CPU816                          ; (CPU816: in the caller's code bank; 816/synchb.s is bank B's)
                 PHK
                 PLA
                 STA     SYNPTRB
-.endif
                 LDA     (TXTPTR)
                 CMP     CPTR(SYNPTR)
                 BNE     SYNERR

@@ -22,11 +22,9 @@
 .include "os2.inc"
 
 .export BDOS816, OSX, OSCWS, OSF, OSA, OSY, OSR, DMA
-.ifndef FLAT
 .import DOSFN
 .export YLDINI, YIELD, TOCONS
 .import YLD, OSVB, SCRMOD, TXLEN
-.endif
 
 BP              = $FE                  ; function 10's pointer: the page's last 2 bytes, no one else's
 
@@ -75,10 +73,8 @@ BDOS816:        PHP
                 BEQ     @tset
                 CPY     #O_FRAME
                 BEQ     @frame
-.ifndef FLAT                           ; (T1's flat image has no P4, nor 816/dos.s)
                 JSR     DOSFN          ; the file calls (816/dos.s)
                 BCC     @dos
-.endif
                 LDA     #$FF           ; a function neither has
                 TAX
 @dos:           PLP
@@ -243,7 +239,6 @@ OSX:            REP     #$30
                 LDA     OSR            ; (C kept: the call's)
                 RTS
 
-.ifndef FLAT
 ; TOCONS (GW7): GW-BASIC is about to say why it ends before it has started (P2's CMDERR; ERRFIN, the program named on
 ; the command line not loaded): the console is COM1 alone while a program has the display, so on its own screen the
 ; display is given back (VID_CLOSE) and the output is the console's from here. A, X and Y used.
@@ -310,7 +305,6 @@ YIELD:          LDA     f:YLD
                 STZ     OSY+1
                 JSR     OSX
 @x:             RTS
-.endif
 
 ; OSTMB: OS_TIME_GET or OS_TIME_SET (A the operation's low byte) on TMB.
 OSTMB:          STA     OSF

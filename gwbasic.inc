@@ -43,13 +43,9 @@
 ; stack at SSP (SPUSH and SPOP in bimisc.s), which grows down through the
 ; TPA, so a deep formula costs page 1 only its return addresses.
 
-.ifdef CPU816
 .setcpu "65816"                        ; OODOS 2.x's build (CPU816, below): 8-bit A, X and Y throughout
 .a8
 .i8
-.else
-.setcpu "65C02"
-.endif
 .include "oodos.inc"
 
 ; --- Pseudo-registers ($00-$0F) ---------------------------------------------
@@ -64,11 +60,7 @@ RCH             = $07
 RSI             = $08                  ; SI, 2 bytes
 RDI             = $0A                  ; DI, 2 bytes
 RBP             = $0C                  ; BP, 2 bytes
-.ifdef CPU816
 PTR             = $F0                  ; CPU816: in the page's top 16 bytes (below), its bank byte after it
-.else
-PTR             = $0E                  ; a pointer into memory, for (PTR),Y
-.endif
 
 ; --- Math scratch and state ($10-$1F) ---------------------------------------
 T0              = $10                  ; T0-T7: one routine's work bytes
@@ -128,11 +120,7 @@ ERRFLG          = $83                  ; the last error's number
 ERRLIN          = $84                  ; its line
 ONELIN          = $86                  ; ON ERROR's line
 STKLOW          = $88                  ; how low the BASIC stack may grow
-.ifdef CPU816
 SYNPTR          = $F3                  ; CPU816: SYNCHR's return address and its bank (below)
-.else
-SYNPTR          = $8A                  ; SYNCHR's return address
-.endif
 PTR2            = $8C                  ; a second pointer into memory
 
 ; --- The rest of the math, in P1 ($90-$9F) ----------------------------------
@@ -143,13 +131,8 @@ FINDX           = $95                  ; its DX: the exponent typed
 FINNEG          = $97                  ; the number's sign: $FF for a "-"
 FINDIG          = $98                  ; the digit $FIDIG adds
 PX              = $99                  ; $POLY's x, 4 bytes
-.ifdef CPU816
 PCP             = $F9                  ; CPU816: $POLY's coefficient pointer and its bank (below)
 PCN             = $C4                  ; CPU816 (GW4): KRP's 1.x place, so GXP has $9D-$9F (below)
-.else
-PCP             = $9D                  ; $POLY's coefficient pointer
-PCN             = $9F                  ; $POLY's coefficients left
-.endif
 
 ; --- Variables and strings ($A0-$BF): BIPTRG.ASM's and BISTRS.ASM's ----------
 ;
@@ -186,11 +169,7 @@ SLEN            = $BF                  ; and a length
 ; character out tests them.
 KDP             = $C0                  ; CRUNCH's and BUFLIN's deposit pointer (the 8086's DX; CX)
 KCNT            = $C2                  ; the bytes left there (CX; BUFLIN's DH); CRUNCH: then the count
-.ifdef CPU816
 KRP             = $F6                  ; CPU816: the reserved word table's pointer and its bank (below)
-.else
-KRP             = $C4                  ; the reserved word table's pointer (DX in the search)
-.endif
 KSRC            = $C6                  ; the text pointer saved while a word is tried
 DONUM           = $C8                  ; CRUNCH: 0 a number, 1 a line number, $FF in a name
 DORES           = $C9                  ; CRUNCH: crunching stopped (DATA); BUFLIN: quote, DATA, REM
@@ -302,12 +281,8 @@ ERRFDR          = 66                   ; and Direct statement in file
 ; library's would land on $00: they are here instead, and p5/seed.s exports
 ; them to gxmem (.globalzp). Only P5 touches them. ($E0-$E1 is the flat test
 ; harness's too, test/harness.s, but the flat image has no P5.)
-.ifdef CPU816
 GXP             = $9D                  ; CPU816 (GW4): the graphics cursor's byte in the aperture, a long pointer
                                        ;   ([GXP]: its bank byte at $9F, PCP's and PCN's 1.x places; p5/p5.inc's GXA)
-.else
-GXP             = $8E                  ; a pointer: DSBYTE's address, gxmem's into W1
-.endif
 GXQ             = $E0                  ; a second: DSADR's segment
 GXT             = $EE                  ; gxmem's scratch (GX_BLOCK's bit)
 
@@ -686,11 +661,7 @@ BLK_BASE        = $C800
 ; FDB_HI: the lowest high byte of a file's FDB in PTRFIL (OUTDO, PTRGPS, PTRWDC, CMPFBP tell a file from LPT1:,
 ; $FFFF, by it): 1.x's FDBs are P4's, in W3's window from BLK_BASE; OODOS 2.x's (CPU816) are in the workspace's
 ; RAM at its foot, any page but 0 (GW2).
-.ifdef CPU816
 FDB_HI          = $01
-.else
-FDB_HI          = >BLK_BASE
-.endif
 BLK_FIX         = BLK_BASE             ; +0-1 the block's FARFIX list, +2-3 its count
 BLK_NFIX        = BLK_BASE + 2
 BLK_ENTRY       = BLK_BASE + 4         ; the jump table
@@ -707,7 +678,6 @@ BLK_END         = $F800                ; common memory from here: the north brid
         .popseg
 .endmacro
 
-.ifdef CPU816
 ; OODOS 2.x's build (CPU816, at the end): a far call within a code bank is a
 ; JSR; across, a JSL to the target's thunk in the other bank (TA_NAME in bank
 ; A, TB_NAME in bank B: JSR NAME, RTL), which tools/gw816.py makes from the
@@ -737,18 +707,6 @@ BLK_END         = $F800                ; common memory from here: the north brid
         .global .ident(.concat("TB_", .string(name))): far
         JSL     .ident(.concat("TB_", .string(name)))
 .endmacro
-.elseif .defined(FLAT)
-; The flat test build (test/, the project's own): every module, resident or
-; banked, in one image for the W65C02S core alone, so a far call is a JSR.
-.macro  FJSR    name
-        .global name
-        JSR     name
-.endmacro
-.else
-.macro  FJSR    name
-        FAR     .ident(.concat("PG_", .string(name))), .ident(.concat("E_", .string(name)))
-.endmacro
-.endif
 
 ; --- 16-bit helpers ---------------------------------------------------------
 .macro  INCW    addr
@@ -774,9 +732,6 @@ BLK_END         = $F800                ; common memory from here: the north brid
                 PHA
 .endmacro
 
-.ifndef CPU816
-.global FARMISS
-.endif
 .include "entries.inc"
 ; The home block's entries (P8, p8/home.s: 7c's home block) are the resident
 ; core's and the home block's alone: a banked block P1-P7 is assembled with
@@ -859,7 +814,6 @@ HOMPAGE         = 8                    ; the home block's page
 ;
 ; The direct page's top 16 bytes, 1.x's RSXs' ($F0-$FF), are the program's
 ; under 2.x: the pointers read long, each with its bank byte, and the stack.
-.ifdef CPU816
 PTRB            = PTR + 2              ; $F2: PTR's bank (bank A), for CPTR(PTR)
 SYNPTRB         = SYNPTR + 2           ; $F5: SYNCHR's return's bank, PHK's
 KRPB            = KRP + 2              ; $F8: bank A
@@ -955,40 +909,3 @@ BANKB           = 0
         .i8
         LDA     STKTMP
 .endmacro
-.else
-.define CS      a:
-.define CPTR(p) (p)
-.macro  EXIT
-        JMP     WBOOT
-.endmacro
-.define STROUTC STROUT
-.macro  PTRCODE
-.endmacro
-.macro  TPALO
-        LDA     BDOS+1
-.endmacro
-.macro  TPAHI
-        LDA     BDOS+2
-.endmacro
-.macro  JMPI    vec
-        JMP     (vec)
-.endmacro
-.macro  TXSS
-        TXS
-.endmacro
-.macro  BRAX    t
-        BRA     t
-.endmacro
-.macro  BCSX    t
-        BCS     t
-.endmacro
-.macro  TABY    o, t
-        o       t,Y
-.endmacro
-.macro  LDYX    t
-        LDY     t,X
-.endmacro
-.macro  LDXY    t
-        LDX     t,Y
-.endmacro
-.endif

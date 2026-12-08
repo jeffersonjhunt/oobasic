@@ -51,10 +51,8 @@
 ;@entry KEYEV
 .export KEYEV, KEYINI, KTSET
 .import CHSNS, PKQUE, KYBQIN, KYBQOUT, EVAREA, TXLEN, TXRUN, STRTAB
-.ifdef CPU816
 .include "os2.inc"
 .import INRDW, KLED816, EVB: far, EVWAIT: far
-.endif
 
 K_CTRL          = $11                  ; EV_MODS: left or right
 K_SHIFT         = $22
@@ -150,7 +148,6 @@ KEYEV:          STA     KUSE
 
 ; KPAUSE: GIOKYB.ASM's CNTCCN pause: the queue read until a key that isn't
 ; ^S, dropped; ^C: A = $80 (the break), else 0.
-.ifdef CPU816
 ; (GW3: the input group's queue, each event waited for: 816/scr.s's INRDW.)
 KPAUSE:         JSR     INRDW
                 BCS     @go            ; (the call refused: the pause ends)
@@ -177,47 +174,6 @@ KPAUSE:         JSR     INRDW
                 RTS
 @go:            LDA     #0
                 RTS
-.else
-KPAUSE:         LDX     EVAREA + EV_QTAIL
-                CPX     EVAREA + EV_QHEAD
-                BEQ     KPAUSE
-                TXA
-                ASL     A
-                ASL     A
-                ASL     A
-                TAY
-                INX
-                CPX     EVAREA + EV_QSLOTS
-                BCC     :+
-                LDX     #0
-:               LDA     EVAREA + EV_QUEUE + EQ_KIND,Y
-                CMP     #EK_KEY
-                BNE     @next
-                LDA     EVAREA + EV_QUEUE + EQ_VALUE,Y
-                BEQ     @next
-                LDA     EVAREA + EV_QUEUE + EQ_MODS,Y
-                STA     KMOD
-                LDA     EVAREA + EV_QUEUE + EQ_CODE,Y
-                STA     KUSE
-                STX     EVAREA + EV_QTAIL
-                JSR     KXLAT
-                BCS     KPAUSE
-                LDA     KTWO
-                BNE     @go
-                LDA     KC1
-                CMP     #$13
-                BEQ     KPAUSE
-                CMP     #3
-                BNE     @go
-                JSR     KDRAIN
-                LDA     #$80
-                RTS
-@go:            JSR     KDRAIN
-                LDA     #0
-                RTS
-@next:          STX     EVAREA + EV_QTAIL
-                BRA     KPAUSE
-.endif
 
 ; KXLAT: KUSE, KMOD a key's code: KC1, or (KTWO set) 0 and KC2, the scan
 ; code. C set: none.
@@ -368,21 +324,8 @@ KX_pad:           CMP     #$54
 
 ; KLEDS: the keyboard's lights (function 81's IN_LEDS): Caps Lock as CAPS, Num Lock on.
 KLEDS:
-.ifdef CPU816
                 LDA     CAPS           ; (GW3: by IN_CONFIG, 816/scr.s's KLED816)
                 JMP     KLED816
-.else
-                LDA     #IN_LEDS
-                STA     LEDB
-                LDA     CAPS
-                AND     #$02
-                ORA     #$01           ; Num Lock's on (the keypad gives digits)
-                STA     LEDB + 1
-                LDA     #<LEDB
-                LDX     #>LEDB
-                LDY     #O_INPUT
-                JMP     BDOS
-.endif
 
 ; KTSET (7f): see above.
 KTSET:          BCS     @def
@@ -455,9 +398,7 @@ KEYINI:         LDA     #$FF
 
 ; KDRAIN: the cooked keys thrown away (X2: function 11, then 6 for each).
 KDRAIN:
-.ifdef CPU816
                 RTS                    ; (GW3: INO_TAKE keeps the keys from the console: nothing to drain)
-.endif
                 LDY     #C_STAT
                 JSR     BDOS
                 CMP     #0
@@ -477,10 +418,8 @@ KEYSIN:         JSR     CHSNS
                 JSR     SETCSR
                 JSR     FLUSH
 @w:             JSR     KDRAIN         ; the editor's wait drains too (W1)
-.ifdef CPU816
                 LDA     #1             ; (GW3: the queue empty, so the poll's first read waits: the wait sleeps)
                 STA     f:EVWAIT
-.endif
                 JSR     CHSNS
                 BEQ     @w
 @got:           PHA

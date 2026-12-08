@@ -44,9 +44,7 @@
 .import CDS, FRCSNG, CHRGTR
 .import FOUTO, FOUTH, RNDX
 .import MEMSIZ, TEMPST, DEFTBL, OPTVAL, SUBFLG, INITFG, TOPS, TOPMEM, INITSA, HOMSTK
-.ifdef CPU816
 .import GW816I
-.endif
 
 CTRL            = $CBF0
 OUTCNT          = $CBFE
@@ -63,9 +61,7 @@ HOUT            = $E8                  ; OUTCNT before the vector
 .segment "HARNESS"
 
 START:          CLD
-.ifdef CPU816                          ; T1 (CPU816): the start-up's own part first (816/start.s)
-                JSR     GW816I
-.endif
+                JSR     GW816I         ; the start-up's own part first (816/start.s)
                 LDX     #$FF
                 TXSS
                 LDA     #<SSTOP        ; the BASIC stack, and the state
@@ -532,8 +528,6 @@ OPFOUTT:        JSR     LDFAC          ; $FOUT without OPFOUT's copy of the text
 OPFOUT:         JSR     LDFAC          ; the text to +32
                 JSR     FOUT
                 JMP     TXTOUT
-
-.segment "FARFIX"                      ; none in a flat image, but the loader names it
 
 .segment "BSS"
 

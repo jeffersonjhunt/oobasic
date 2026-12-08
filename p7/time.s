@@ -40,10 +40,8 @@
 .export TIMEP, DATEF, TIMEF, DATESP, TIMESP, TIMONP, TIMOFP, TIMSET
 .import FCERR, CHRGTR, SYNCHR, FRMEVL, FRESTR, STRINI, PUTNEW, DSCTMP, FDIVS, FRCSNG, QINT
 .import MSNOW, MSN, TIMN, TIMCNT, TIMREQ, TIMON, TIMHK
-.ifdef CPU816
 .export TIMPOL
 .import TIMNXT: far                    ; (GW5: 816/devram.s)
-.endif
 
 .code
 
@@ -737,7 +735,6 @@ TIMONP:         JSR     TIMOFP         ; (review round 1, C3: the hook off while
                 STA     TIMCNT,X
                 DEX
                 BPL     :-
-.ifdef CPU816
                 JSR     MSNOW          ; (GW5: no tick hook in 2.x; the trap poll's TIMPOL counts the seconds, from
                 LDX     #0             ;   a second from now: TIMNXT)
                 CLC
@@ -753,22 +750,10 @@ TIMONP:         JSR     TIMOFP         ; (review round 1, C3: the hook off while
                 INX
                 CPX     #2
                 BNE     :-
-.else
-                LDA     #<TIMHB
-                LDX     #>TIMHB
-                LDY     #O_FRAME
-                JSR     BDOS
-.endif
                 LDA     #1
                 STA     TIMON
                 RTS
 TIMOFP:
-.ifndef CPU816
-                LDA     #FT_TICKHOOK   ; (no block: the hook off)
-                LDX     #0
-                LDY     #O_FRAME
-                JSR     BDOS
-.endif
                 STZ     TIMON
                 LDA     TIMREQ         ; (C1: a request not yet taken: its ONGSBF given
                 BEQ     :+             ; back)
@@ -778,7 +763,6 @@ TIMOFP:
                 DEC     ONGSBF
 :               RTS
 
-.ifdef CPU816
 ; TIMPOL (GW5: the trap poll's, 816/sio.s's DEVPOL, every 8th statement while a trap is on): with TIMER on, the
 ; resident TIMHK once for each second past TIMNXT (the hook's work, as 1.x's tick hook did it every 1,000 ms), TIMNXT
 ; a second on each time; so the seconds count while BASIC waits too, and are caught up at the next poll.
@@ -812,12 +796,8 @@ TIMPOL:         LDA     TIMON
                 BNE     :-
                 BRA     @l
 @x:             RTS
-.endif
 
 .rodata
-.ifndef CPU816
-TIMHB:          .byte   FT_TICKHOOK, <TIMHK, >TIMHK, <1000, >1000 ; function 80: the hook, every 1,000 ms
-.endif
 DAYSPM:         .byte   31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31
 
 .segment "BRAM"

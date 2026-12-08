@@ -71,12 +71,10 @@
 ;@entry CMPFBP
 .export DSKDSP, DSKOPN, RESETP, PROSAV, PDECOD, FILESP, KILLP, NAMEP, CMPFBP
 .export BUFPHY, BXFER, P73, WRITES, LDBLK, ERDVGT, FILESQ, NHI
-.ifdef CPU816
 .export DIRBUF                         ; (CPU816: 816/main.s's command line, before start-up's end)
 .export PHYERR
 .import PATHCP, PSYS, PFOUND, FCBREL, PWILD, KILONE, KILW, PATHAB, RENAM
 .import ERD816, ERD2                ; (GW3: ERDEV's)
-.endif
 .import FREFDB, FILNAM, FILMOD, INIFDB, CLSALP, FDBTAB, GETDAT, FLUSHR, DERFOV, DERBRN
 .import MAXREC, ERROR
 .import DEVBOT, BINPSV, GTMPRT, CHRGTR
@@ -291,14 +289,10 @@ DSKSZ:          LDA     #F_SIZE
 ; ERDVGT (OO-1, an entry: P8's ERDEVP, the IBM manual's ERDEV): RBL the
 ; code of the last physical error OODOS gave (appendix A's 1-9), 0 if none.
 ERDVGT:
-.if .defined(CPU816) .and (.not .defined(FLAT))
                 LDA     ERDCOD         ; (GW3: the 2.x error's code, 816/dos.s's ERD816, 0 before any)
                 BEQ     :+
                 LDA     f:ERD2
 :
-.else
-                LDA     ERDCOD
-.endif
                 STA     RBL
                 RTS
 
@@ -538,7 +532,6 @@ ER_FNF:         JMP     DERFNF
 ; in error mode $FF, so a physical error says nothing here: the open, the
 ; delete or the make that follows meets it as before, its function named.
 SYSCHK:
-.ifdef CPU816
 ; OODOS 2.x: FS_INFO of PATHA (816/dos.s's PSYS), the file's identity to
 ; the FCB's name bytes for CHKFOP; its system flag (FSF_SYSTEM) as 1.x's
 ; SYS attribute.
@@ -552,7 +545,6 @@ SYSCHK:
                 JMP     ERROR
 SYSCX:          RTS
 SYSCH1:                                ; (1.x's, not reached)
-.endif
                 STZ     FILNAM + 12    ; EX, S1, S2: the first extent's entry
                 STZ     FILNAM + 13
                 STZ     FILNAM + 14
@@ -760,11 +752,7 @@ NOFORC:         JSR     SETBUF
                 STA     (FDBP),Y
                 LDY     #F_ATTRIB      ; (the FDB is freed next: f6' left)
                 JSR     FCBDOS
-.ifdef CPU816
 @x:             JMP     FCBREL         ; OODOS 2.x: the handle closed (816/dos.s)
-.else
-@x:             RTS
-.endif
 
 ; --- DSKSIN, DSKINP (GIODSK.ASM 351) ------------------------------------------------------
 
@@ -1406,9 +1394,7 @@ PBDOS:          JSR     BDOS
                 CPX     #0
                 BEQ     PBDOSR         ; X 0: a result code's $FF
 PHYERR:
-.if .defined(CPU816) .and (.not .defined(FLAT))
                 JSR     ERD816         ; (GW3: the 2.x error's code and the volume's name, 816/dos.s's)
-.endif
                 STX     ERDCOD         ; OO-1: ERDEV's (P8's ERDEVP, by ERDVGT)
                 LDA     CS PHYTAB - 1,X ; (CPU816: PHYERR, 816/dos.s's RAISE)
                 JMP     ERROR
@@ -1975,7 +1961,6 @@ SKPSYS:         CMP     #$FF
 ; FILES's SKPSYS: MS-DOS's FCB search and delete pass over a system file):
 ; each other match is deleted by its own name, the search begun again after
 ; each, since CP/M's delete of the pattern would take the SYS files too.
-.ifdef CPU816
 ; KILLP, NAMEP (OODOS 2.x, the owner's answer 12 (a)): the names paths
 ; (816/dos.s's PATHCP). KILL with "*" or "?" deletes each file of the
 ; folder that matches (KILW); without, the one file, found (not a folder,
@@ -2020,9 +2005,6 @@ OLDCHK:         JSR     FCBFDB
                 JMP     CHKFOP
 :               JMP     DERFNF
 KILLX:                                 ; (1.x's, not reached)
-.else
-KILLP:
-.endif
                 JSR     NAMFIL
                 JSR     FILFCB
                 JSR     SETDIR
@@ -2079,11 +2061,7 @@ KILL3:          ASL     A              ; OO-1 (W7): each match but a SYS file,
 ; "?" in either name is Bad file name, and the new name is searched for
 ; first, on the old one's drive (found: File already exists). The rename's
 ; $FF (no old name: the 8086's File already exists) is then not reached.
-.ifdef CPU816
 NAMEX:                                 ; (1.x's, not reached)
-.else
-NAMEP:
-.endif
                 JSR     NAMFIL
                 JSR     FILFCB         ; FILNAM: the old name
                 JSR     SETDIR
@@ -2298,10 +2276,8 @@ RESETX:         RTS
 PHYTAB:         .byte   ERRDME, ERRDWP, ERRPAE, ERRDNR ; Disk I/O, Read Only, File R/O, Invalid Drive
                 .byte   ERRDME, ERRDME, ERRPAE ; (5, 6), Password Error
                 .byte   ERRFAX, ERRNMX ; File Exists, ? in Filename
-.ifdef CPU816
                 .byte   55, 67, 76, 61 ; OODOS 2.x's (816/dos.s's EMAP): File already open, Too many
                                        ; files, Path not found, Disk full
-.endif
 PHYEND:
 ; FILFCB's parse block (function 152): the string BUF, the FCB FILNAM.
 PARSBK:         .addr   BUF, FILNAM

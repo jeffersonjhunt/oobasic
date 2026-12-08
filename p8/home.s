@@ -34,12 +34,8 @@
 ;@entry HPOLL
 .export HREADY, HGONE4, HFINI, ERDEVP, HPOLL, HSUM
 .import COMARM, EVAREA
-.if .defined(CPU816) .and (.not .defined(FLAT))
 .import RXCNT
-.endif
-.if .defined(CPU816) .and (.not .defined(FLAT))
 .import ERDVLN, ERDVOL        ; (GW3: ERDEV$'s, 816/dos.s's)
-.endif
 .import TOPS, GONE4, READY, FINIH, CHRGTR, MAKINT, DSEGZ, STRINI, PUTNEW, DSCTMP
 .import ENDST, GOTO, IFS, LET, REM, DATA, ELSES, PRINT, SNERR
 .import RUN, STOP, LIST, LLIST, SCRATH, CONT, TON, TOFF, DELETE, ADVERR
@@ -101,7 +97,6 @@ ERDEVP:         INCW    TXTPTR         ; the token
                 STA     VALTYP
                 JMP     CHRGTR
 @d:
-.if .defined(CPU816) .and (.not .defined(FLAT))
                 LDA     f:ERDVLN       ; (GW3: the volume's name and its ":", 816/dos.s's ERD816; none known, "")
                 JSR     STRINI
                 LDA     DSCTMP+1
@@ -119,28 +114,6 @@ ERDEVP:         INCW    TXTPTR         ; the token
                 BNE     :-
 :               JSR     PUTNEW
                 JMP     CHRGTR
-.else
-                LDA     #<ERDSCB       ; the drive: the SCB's $51 (function 49)
-                LDX     #>ERDSCB
-                LDY     #S_SCB
-                JSR     BDOS
-                PHA
-                LDA     #2             ; "d:"
-                JSR     STRINI
-                LDA     DSCTMP+1
-                STA     PTR
-                LDA     DSCTMP+2
-                STA     PTR+1
-                PLA
-                CLC
-                ADC     #'A'
-                STA     (PTR)
-                LDY     #1
-                LDA     #':'
-                STA     (PTR),Y
-                JSR     PUTNEW
-                JMP     CHRGTR
-.endif
 
 ; PMAPH (OO-1, 7e4; the IBM manual's pp. 256-257: the source has no PMAP
 ; function): PMAP(x,n), TXTPTR at its second token byte. Console mode:
@@ -193,11 +166,7 @@ HPOLL:          LDA     TRPTST         ; test only: the trigger (p3/trptst.s)
                 BEQ     :+
                 FJSR    TRPTSP
 :               LDX     #1             ; COM2, then COM1
-.if .defined(CPU816) .and (.not .defined(FLAT))
 @p:             LDA     RXCNT,X        ; (GW5: res/oem.s's, 816/sio.s's DEVPOL keeps COM2's)
-.else
-@p:             LDA     EVAREA + EV_RXCNT,X
-.endif
                 TAY
                 LDA     COMARM
                 AND     CS HFRESH,X
@@ -238,9 +207,6 @@ ERDSCB:         .byte   $51, 0, 0, 0   ; function 49: get SCB $51, the drive of 
 
 .segment "HOMTAB"
 .export STMDSP
-.if .not (.defined(FLAT) .or .defined(CPU816))
-.assert STMDSP = HOMTAB, lderror, "STMDSP isn't at HOMTAB (home.cfg)"
-.endif
 
 ; STMDSP: the statements END ($81) to LOCATE ($CA), each address less one
 ; for GONE2's RTS, in IBMRES.ASM's order. ADVERR (Advanced Feature): a
@@ -329,9 +295,6 @@ STMDSP:         SD      ENDST          ; END
 ; resident GONE4 (res/ibmres.s) reads it in W3 at HOMTAB + 2 * NUMCMD.
 ; SYSTEM is resident (res/oem.s); 7c's statements are stubs in this block.
 .export STMDSX
-.if .not (.defined(FLAT) .or .defined(CPU816))
-.assert STMDSX = HOMTAB + 2 * NUMCMD, lderror, "STMDSX isn't after STMDSP (res/ibmres.s)"
-.endif
 STMDSX:         SD      FILES          ; FILES
                 SD      FIELD          ; FIELD
                 SD      SYSTEM         ; SYSTEM
@@ -372,12 +335,7 @@ STMDSX:         SD      FILES          ; FILES
 .assert * - STMDSX = 2 * NUMSTX, error, "STMDSX: one entry an extended statement"
 ; HSUM (7g): the poll's sum at HPOLL's last (above), right after STMDSX, so
 ; the resident NEWSTT reads it in W3 (gwbasic.inc's HOMSUM).
-.if .not (.defined(FLAT) .or .defined(CPU816))
-.assert * = HOMSUM, lderror, "HSUM isn't at HOMSUM (gwbasic.inc)"
-.endif
-.ifdef CPU816                          ; CPU816: HPOLL writes it, and the code bank isn't the workspace
 .segment "BRAM"
-.endif
 HSUM:           .byte   0
 
 .segment "BRAM"

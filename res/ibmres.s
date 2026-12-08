@@ -22,11 +22,7 @@
 ; STMDSX, the extended statements' table, is the home block's (p8/home.s),
 ; right after STMDSP, read here in W3. (CPU816: P8 is in bank A with the
 ; resident core, so STMDSX is its label, read long: CS.)
-.if .defined(FLAT) .or .defined(CPU816)
 .import STMDSX
-.else
-STMDSX          = HOMTAB + 2 * NUMCMD
-.endif
 
 .code
 

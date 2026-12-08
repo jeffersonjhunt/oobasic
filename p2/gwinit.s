@@ -28,12 +28,8 @@
 .import INITFG, OLDMOD, BUFMIN, KBUF, ERROR, BUF, CHRGTR
 .import MAKUPL, SYNCHR, SNERR, LINGET, OCTCNS, SAVSEG, SCRMOD, TXLEN, MAXREC
 
-.if .defined(CPU816) .and (.not .defined(FLAT))
 .import CMDTL, TOCONS
 CMDT            = CMDTL                ; (CPU816: the command line, 816/main.s's copy; T1's harness has no start-up)
-.else
-CMDT            = BP_DMA               ; the command line, the base page's
-.endif
 
 .code
 
@@ -73,11 +69,7 @@ GWINIT:
 ; event area, then GX_BANK8 (B7's question 5).
                 STZ     SAVSEG
                 STZ     SAVSEG+1
-.ifndef CPU816
-                FJSR    GXSTRT
-.elseif .not .defined(FLAT)            ; (CPU816, GW3: 816/scr.s's SCRSTR, the display and the keys; else the
                 BJSR    SCRSTR         ; console's mode, SCRMOD 0. T1's harness has neither)
-.endif
 ; 7d1: in screen mode (SCRMOD, GXSTRT's choice) ^S and ^P are GW-BASIC's too,
 ; so the console mode gets bit 1 as well ($0A: the Programmer's Guide,
 ; chapter 8), and the cooked keys' drain (function 11) never stops on a ^S;
@@ -119,17 +111,10 @@ NOSCRN:
                 STA     TEMPPT+1
 ; The memory map.
                 CLC                    ; TXTTAB
-.ifdef CPU816                          ; (CPU816: past the workspace's RAM, 816/start.s's WSEND)
                 LDA     WSEND
                 ADC     #1
                 STA     TXTTAB
                 LDA     WSEND+1
-.else
-                LDA     #<LOAD
-                ADC     #1
-                STA     TXTTAB
-                LDA     #>LOAD
-.endif
                 ADC     #0
                 STA     TXTTAB+1
                 TPALO           ; the TPA's top
@@ -196,7 +181,6 @@ ENDCMD:         LDA     #0             ; the terminator, for CHRGTR
                 JSR     CHRGTR         ; leading spaces passed over
                 CMP     #0
                 JEQ     DONCMD
-.ifdef CPU816
                 JSR     ISSWT
                 BEQ     FNDSLH
                 LDX     TXTPTR         ; (a quote there already: TEMP8 at it)
@@ -205,10 +189,6 @@ ENDCMD:         LDA     #0             ; the terminator, for CHRGTR
                 STX     PTR2+1
                 CMP     #'"'
                 BEQ     NXSLH
-.else
-                CMP     #'/'
-                BEQ     FNDSLH
-.endif
                 DECW    TXTPTR         ; a quote before the name
                 PHA
                 LDA     #'"'
@@ -220,7 +200,6 @@ ENDCMD:         LDA     #0             ; the terminator, for CHRGTR
                 PLA
                 INCW    TXTPTR
 ISSLH:
-.ifdef CPU816
                 JSR     ISSWT
                 BEQ     FNDSW
 NXSLH:          JSR     CHRGTR
@@ -259,14 +238,6 @@ TRIMSP:         LDA     TXTPTR
                 STA     TXTPTR
                 RTS
 FNDSW:          JSR     TRIMSP
-.else
-                CMP     #'/'
-                BEQ     FNDSLH
-                JSR     CHRGTR
-                CMP     #0
-                BNE     ISSLH
-                BRA     DONCMD
-.endif
 FNDSLH:         LDA     #0             ; the name ends at the "/"
                 STA     (TXTPTR)
 ; SCANSW (GWINIT.ASM 237): the switches, each "/" and a letter, a colon and
@@ -362,19 +333,6 @@ DONCMD:         LDA     MSWFLG
                 LDA     TXTTAB+1
                 SBC     RBH
                 BCS     GOMERR
-.ifndef CPU816                         ; (CPU816: INITSA is in the code bank, not the workspace)
-                LDA     MSWSIZ         ; OO-1 (7e3, review F1): VAL's zero, at n - 1,
-                CMP     #<(INITSA + 1) ; not on the start-up code still to run (the
-                LDA     MSWSIZ+1       ; loader's INITSA to INITEND), else the
-                SBC     #>(INITSA + 1) ; command line's error too
-                BCC     :+
-                LDA     MSWSIZ
-                CMP     #<(INITEND + 1)
-                LDA     MSWSIZ+1
-                SBC     #>(INITEND + 1)
-                BCC     GOMERR
-:
-.endif
                 LDA     MSWSIZ         ; the new top: VAL's zero, then MEMSIZ
                 STA     PTR
                 LDA     MSWSIZ+1
@@ -452,9 +410,7 @@ ERRORJ:         JMP     ERROR
 ; (GW7): the display is given back first (816/bdos.s's TOCONS).
 CMDERR:         LDA     SCRMOD
                 PHA
-.if .defined(CPU816) .and (.not .defined(FLAT))
                 JSR     TOCONS
-.endif
                 STZ     SCRMOD
                 STZ     TXLEN
                 LDA     #<HEDING
@@ -472,11 +428,7 @@ CMDERR:         LDA     SCRMOD
                 JMP     SYSTME
 
 .rodata
-.ifdef CPU816
 OEMHED:         .byte   "GW-BASIC for the OO-2", 0        ; GETHED's, the OO-2's
-.else
-OEMHED:         .byte   "GW-BASIC for the OO-1", 0        ; GETHED's, the OO-1's
-.endif
 HEDING:         .byte   13, 10, "(C) Copyright Microsoft 1982"
                 .byte   "         ", 13, 10, 0           ; $DATE: blank
 CERMSG:         .byte   13, 10, "Error detected in command line", 13, 10, 0

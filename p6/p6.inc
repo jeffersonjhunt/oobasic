@@ -25,10 +25,8 @@
 
 ; The OEM's routines (p6/oem.s). (CPU816: P6's PGINIT and FLUSH are PGINIT6 and FLUSH6, since P5's PGINIT and
 ; P7's FLUSH share bank B's link with them; 1.x's blocks are links of their own.)
-.ifdef CPU816
 .define PGINIT  PGINIT6
 .define FLUSH   FLUSH6
-.endif
 .global SCROUT, SCRINP, CLREOL, SCROLL, CLRSCN, SETCSR, CSRDSP, STCTYP, CBEEP
 .global PUTC, P6IN, P6OUT, FLUSH, ATTR, SCATTR, VSHOW, APAGE, VPAGE, PGINIT, BANDS
 .global KEYIN, KEYSIN, KDRAIN, FKYFMT, FKYADV, SKEYON, KEYOX

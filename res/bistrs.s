@@ -1145,10 +1145,6 @@ PARM1:          .res    PRMSIZ         ; the active function's parameters, as si
 
 .rodata
 
-.ifdef CPU816                          ; (CPU816: in the workspace, where TEMP9 reads the chain)
 .segment "DATA"
-.endif
 PRMPRV:         .addr   PRMSTK         ; the link to PRMSTK: GARBA2 walks PARM1 first
-.ifdef CPU816
 .rodata
-.endif

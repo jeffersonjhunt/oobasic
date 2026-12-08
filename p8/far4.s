@@ -55,15 +55,11 @@
 ;@entry HLRUN
 .export OPEN, CLOSE, RESET, LOADS, MERGES, SAVES, HLRUN
 .export FILES, KILL, NAME, CHDIR, MKDIR, RMDIR, FIELD, LSET, RSET, PUT, GET, CHAIN, BSAVE, BLOAD
-.ifdef CPU816
 .export DSBSV                          ; (GW4: 816/gfx.s's DSR816 reads it)
-.endif
 .import SCRTCH, RUNC, FINPRT, NEWSTT, READY, MAIN, OMERR, EDTMAI, LIST, CHRGTR, TOPS
 .import SYNCHR, SNERR, FCERR, SAVSEG, SCRMOD, TXSYNC
 .import FRMEVL, FRESTR, OUTDO, CRDO, STROUT, FRCDBL
-.ifdef CPU816
 .import FLS816, FREEB, FREESH, DERIFN
-.endif
 
 ASCCTZ          = 26                   ; ^Z (DSPUTH: a file's end)
 
@@ -85,7 +81,6 @@ RESET:          FJSR    RESETP
 ; names another drive (FILESQ's Type mismatch, Bad file name), nor the free
 ; bytes when the listing ends in an error. The name is evaluated once, here,
 ; and P4's FILESQ lists from its descriptor (review round 1, F10).
-.ifdef CPU816
 ; FILES (OODOS 2.x, the owner's answer 12 (a)): 816/dos.s's FLS816 lists
 ; (the folder's name, its entries in the shell's Tab list's columns), and
 ; the volume's free bytes follow as 1.x's: FREEB's blocks, 24 bits, times
@@ -150,9 +145,6 @@ FILES:          BEQ     @all
                 JSR     STROUTC        ; (a string in code: bank A's)
                 JMP     CRDO
 FILES1:                                ; (1.x's, not reached)
-.else
-FILES:
-.endif
                 PHP                    ; CHRGTR's Z: no name
                 LDY     #DRV_GET       ; the current drive
                 JSR     BDOS
@@ -443,9 +435,7 @@ BKEEP:          STZ     DSBSV
 ; length): Illegal function call if refused. Then RSI-RDI's first byte its
 ; 20-bit start, RDL-RAH the header again, CX the length.
 BRUN:
-.ifdef CPU816
                 JSR     TXSYNC         ; (GW4: TXBUF emptied, 816/gfx.s's G8RUN moves SCREEN 1 and 2's rows through it)
-.endif
                 LDX     #3
 @a:             LDA     BHD8,X
                 STA     RDL,X
@@ -570,397 +560,12 @@ BPARM3:         JSR     SYNCHR
 ; checked whole (above): Illegal function call, nothing moved, if refused;
 ; else DX and BL its 20-bit start (DSA).
 DSRUNH:
-.ifdef CPU816
 ; (GW4: OODOS 2.x's runs are 816/gfx.s's DSR816: segment 0 the workspace's bank, the screen page's segments the
 ; page's bytes in the aperture or SCREEN 1 and 2's staging; P4's DM_COPY and DM_LOAD take the 24-bit address)
                 BJSR    DSR816
                 RTS
 DSPUTH:         BJSR    DSP816         ; (GW4: 816/gfx.s's, SCREEN 1 and 2's staging to the card)
                 RTS
-.else
-                STZ     DSSCF          ; 7d3: no run staged for DSPUT yet
-                LDA     RDL
-                STA     GXQ
-                LDA     RDH
-                STA     GXQ+1
-                LDA     RBL
-                STA     GXP
-                LDA     RBH
-                STA     GXP+1
-                JSR     DSADR
-                LDA     RCL            ; no bytes: no run
-                ORA     RCH
-                BNE     :+
-                JMP     @ok
-:               LDA     RCL            ; DSE: its last byte, DSA + CX - 1
-                BNE     :+
-                DEC     RCH
-:               DEC     RCL
-                CLC
-                LDA     DSA
-                ADC     RCL
-                STA     DSE
-                LDA     DSA+1
-                ADC     RCH
-                STA     DSE+1
-                LDA     DSA+2
-                ADC     #0
-                STA     DSE+2
-                INC     RCL            ; CX back
-                BNE     :+
-                INC     RCH
-:               LDA     DSE+2
-                CMP     #$10
-                BCS     @fc            ; past $FFFFF: into bank F
-                CMP     #8             ; meets bank 8: from it or below, to it or past
-                BCC     @blocks
-                BNE     @past
-                LDA     DSA+2          ; to it: from it, the screen page (7d3); else from below
-                CMP     #8
-                BCC     @fc
-                JSR     DSSRUN
-                BRA     @ok
-@past:          LDA     DSA+2
-                CMP     #9
-                BCC     @fc 
-@blocks:        LDX     #DSE - DSA     ; the last block
-                JSR     BLKOF
-                STA     DSLAST
-                LDX     #0             ; from the first
-                JSR     BLKOF
-                JSR     DSSPH          ; 7e2: the scratch byte's physical address
-@probe:         STA     DSBLK
-                STZ     DSCB+1         ; its first byte: the block x $4000
-                STZ     DSCB+2
-                LSR     A
-                ROR     DSCB+2
-                LSR     A
-                ROR     DSCB+2
-                STA     DSCB+3
-                LDX     #2
-@s:             LDA     DSSP,X         ; to the scratch byte
-                STA     DSCB+4,X
-                DEX
-                BPL     @s
-                JSR     DSCALL
-                CMP     #$FF
-                BEQ     @fc 
-                LDA     DSBLK
-                CMP     DSLAST
-                INC     A
-                BCC     @probe         ; short of the last
-@ok:            LDA     DSA            ; DX, BL: the start
-                STA     RDL
-                LDA     DSA+1
-                STA     RDH
-                LDA     DSA+2
-                STA     RBL
-                RTS
-@fc:            JMP     FCERR
-
-; DSSRUN (7d3): a run inside bank 8, in screen mode, with bank 8 the
-; program's RAM (GX_BANK8): on the active page (P6's SCPAGP, the cache
-; forgotten) within its reach, else Illegal function call. Staged in bank
-; 8's RAM at its own address ($80000 + its offset): the page's bytes copied
-; there by DM_VREAD, and DSSCF set for DSPUT.
-DSSRUN:
-                BIT     SCRMOD
-                BPL     @fc
-                FJSR    DSINFO         ; 7e2: P5's GMODEV (A)
-                CMP     #3             ; 7e5: the OO-1's modes, SCREEN 0's route: the page
-                BCS     @lin           ; and its reach DSINFO's (T0-T2, GXT)
-                CMP     #0
-                BNE     DSGSR          ; 7e3: SCREEN 1 and 2's page
-                SEC
-                FJSR    SCPAGP
-@pg:            JSR     DSPAGE
-                BCS     @fc
-                LDX     #2
-@s:             LDA     DSA,X
-                STA     DSPH,X
-                DEX
-                BPL     @s
-                LDA     RCL
-                STA     DSVL
-                LDA     RCH
-                STA     DSVL+1
-                LDA     #DM_VREAD
-                JSR     DSVX
-                DEC     DSSCF
-                RTS
-@lin:           LDA     T0
-                LDX     T1
-                LDY     T2
-                BRA     @pg
-@fc:            JMP     FCERR
-
-; DSGSR (7e3): SCREEN 1 and 2's page, the PC's CGA layout (P5's DSGRUN:
-; p5/seed.s): the run's last byte below &H4000, else Illegal function call;
-; staged at its own address as SCREEN 0's (DSPH, DSVL; DSSCF 1, a graphics
-; run, for DSPUTH). BSAVE's (DSBSV) staging filled from the card by DSGRUN,
-; TXBUF emptied first; BLOAD's not (DSPUTH writes only the bytes the file
-; gave). No SCPAGP: the text page isn't reached in a graphics mode. CX kept.
-DSGSR:          LDA     DSE+1
-                CMP     #$40
-                BCS     @fc
-                LDX     #2
-@s:             LDA     DSA,X
-                STA     DSPH,X
-                DEX
-                BPL     @s
-                LDA     RCL
-                STA     DSVL
-                LDA     RCH
-                STA     DSVL+1
-                LDA     #1
-                STA     DSSCF
-                BIT     DSBSV
-                BPL     @x
-                JSR     TXSYNC
-                LDA     RCH            ; CX kept (BRUN's)
-                PHA
-                LDA     RCL
-                PHA
-                STA     RDL            ; DSGRUN: BX the offset, DX the bytes, C set
-                LDA     RCH
-                STA     RDH
-                LDA     DSA
-                STA     RBL
-                LDA     DSA+1
-                STA     RBH
-                SEC
-                FJSR    DSGRUN
-                PLA
-                STA     RCL
-                PLA
-                STA     RCH
-@x:             RTS
-@fc:            JMP     FCERR
-
-; DSPUTH (7d3): after BLOAD's BLDRUN, a run DSRUN put on the screen page:
-; the bytes the file gave, staged in bank 8's RAM, to the card (DSVC, DSPH
-; and DSVL as DSSRUN left them: nothing between calls DSBYTE). Only those
-; (review round 1, F3: a PC's BLOAD of a short file leaves the rest of the
-; screen as it was): the run less the CX that BLDRUN's DFSTLD left (it
-; counts CX down by the bytes it reads, and FINPRT's close keeps AX-DX);
-; and if the file ended first, its last record's bytes only to its first
-; ^Z, the file's end as APPFIN finds it (CP/M's files are whole records:
-; the rest of the record is DSKCLS's ^Z and whatever the buffer held).
-DSPUTH:         LDA     DSSCF
-                BNE     :+
-                RTS                    ; no run staged
-:               STA     DSSCG          ; 7e3: 1, a graphics run
-                STZ     DSSCF
-                SEC                    ; DSVL: the bytes read, the run less CX
-                LDA     DSVL
-                SBC     RCL
-                STA     DSVL
-                LDA     DSVL+1
-                SBC     RCH
-                STA     DSVL+1
-                LDA     RCL
-                ORA     RCH
-                BEQ     DSPW           ; the whole run read
-                SEC                    ; the file ended: its last record, DSVL - 128 on (or 0)
-                LDA     DSVL
-                SBC     #128
-                TAX
-                LDA     DSVL+1
-                SBC     #0
-                BCS     :+
-                LDA     #0
-                TAX
-:               STX     DSE            ; DSE (DSRUNH's, free now): the run's byte looked at
-                STA     DSE+1
-                JSR     DSSPH          ; 7e2: the scratch byte's physical address
-@z:             LDA     DSE            ; past the bytes read: no ^Z
-                CMP     DSVL
-                LDA     DSE+1
-                SBC     DSVL+1
-                BCS     DSPW
-                CLC                    ; its staged byte to the scratch byte (DM_COPY)
-                LDA     DSPH
-                ADC     DSE
-                STA     DSCB+1
-                LDA     DSPH+1
-                ADC     DSE+1
-                STA     DSCB+2
-                LDA     DSPH+2
-                ADC     #0
-                STA     DSCB+3
-                LDX     #2
-@s:             LDA     DSSP,X
-                STA     DSCB+4,X
-                DEX
-                BPL     @s
-                JSR     DSCALL
-                CMP     #$FF
-                BEQ     DSPW           ; (refused: none, the bytes read kept)
-                LDA     DSSB
-                CMP     #ASCCTZ
-                BEQ     @end
-                INC     DSE
-                BNE     @z
-                INC     DSE+1
-                BRA     @z
-@end:           LDA     DSE            ; the ^Z: the file's end
-                STA     DSVL
-                LDA     DSE+1
-                STA     DSVL+1
-DSPW:           LDA     DSVL           ; none: nothing written
-                ORA     DSVL+1
-                BEQ     @x
-                LDA     DSSCG          ; 7e3: SCREEN 1 and 2's page by P5's DSGRUN
-                BPL     @g
-                LDA     #DM_VWRITE
-                JMP     DSVX
-@g:             LDA     DSVL           ; BX the offset, DX the bytes, C clear: to the card
-                STA     RDL
-                LDA     DSVL+1
-                STA     RDH
-                LDA     DSA
-                STA     RBL
-                LDA     DSA+1
-                STA     RBH
-                JSR     TXSYNC
-                CLC
-                FJSR    DSGRUN
-@x:             RTS
-
-; DSSPH (7e2): DSSP the physical address of the scratch byte DSSB, by
-; function 73 while this block is in W3, once (DSSPF).
-DSSPH:          PHA
-                LDA     DSSPF
-                BNE     @x
-                LDA     #<DSSB
-                STA     DSPB
-                LDA     #>DSSB
-                STA     DSPB+1
-                LDA     #<DSPB
-                LDX     #>DSPB
-                LDY     #O_PHYSADDR
-                JSR     BDOS
-                LDA     DSPB+2         ; the paragraph x 16 + the offset (0-15)
-                STA     DSSP
-                LDA     DSPB+3
-                STA     DSSP+1
-                STZ     DSSP+2
-                LDX     #4
-@x16:           ASL     DSSP
-                ROL     DSSP+1
-                ROL     DSSP+2
-                DEX
-                BNE     @x16
-                LDA     DSSP
-                ORA     DSPB
-                STA     DSSP
-                DEC     DSSPF
-@x:             PLA
-                RTS
-
-; DSPAGE (7d3): DSVC the page's card address A/X/Y + DSA's offset; C set if
-; DSE's offset (the run's last byte) isn't below the reach, GXT.
-DSPAGE:         CLC
-                ADC     DSA
-                STA     DSVC
-                TXA
-                ADC     DSA+1
-                STA     DSVC+1
-                TYA
-                ADC     #0
-                STA     DSVC+2
-                LDA     GXT            ; (7e5: 0 the whole 64 KB, SCREEN 11's)
-                ORA     GXT+1
-                CMP     #1
-                BCC     :+
-                LDA     DSE
-                CMP     GXT
-                LDA     DSE+1
-                SBC     GXT+1
-:               RTS
-
-; DSVX (7d3): function 83's A (DM_VREAD, from the card's DSVC to the
-; physical DSPH; DM_VWRITE, the other way), DSVL bytes.
-DSVX:           STA     DSCB
-                LDX     #2
-@a:             LDA     DSVC,X
-                STA     DSCB+1,X
-                LDA     DSPH,X
-                STA     DSCB+4,X
-                DEX
-                BPL     @a
-                LDA     DSVL
-                STA     DSCB+7
-                LDA     DSVL+1
-                STA     DSCB+8
-                LDA     DSCB
-                CMP     #DM_VREAD
-                BEQ     DSGO
-                JSR     DSSWAP
-                BRA     DSGO
-
-; DSSWAP: DSCB's source and destination swapped.
-DSSWAP:         LDX     #2
-@b:             LDA     DSCB+1,X
-                PHA
-                LDA     DSCB+4,X
-                STA     DSCB+1,X
-                PLA
-                STA     DSCB+4,X
-                DEX
-                BPL     @b
-                RTS
-
-; DSCALL: function 83's DM_COPY of DSCB's one byte. A the result.
-DSCALL:         LDA     #DM_COPY
-                STA     DSCB
-                LDA     #1
-                STA     DSCB+7
-                STZ     DSCB+8
-DSGO:           LDA     #<DSCB
-                LDX     #>DSCB
-                LDY     #O_DMA
-                JMP     BDOS
-
-; DSADR: DSA = GXQ (a segment) x 16 + GXP (an offset), wrapping at 1 MB.
-DSADR:          LDA     GXQ
-                STA     DSA
-                LDA     GXQ+1
-                STA     DSA+1
-                STZ     DSA+2
-                LDX     #4
-@x16:           ASL     DSA
-                ROL     DSA+1
-                ROL     DSA+2
-                DEX
-                BNE     @x16
-                CLC
-                LDA     DSA
-                ADC     GXP
-                STA     DSA
-                LDA     DSA+1
-                ADC     GXP+1
-                STA     DSA+1
-                LDA     DSA+2
-                ADC     #0
-                AND     #$0F
-                STA     DSA+2
-DSRET:          RTS
-
-; BLKOF: A the 16 KB block (0-63) of DSA (X 0) or DSE (X 3), a 20-bit
-; address: A16-A19 x 4 and A14-A15.
-BLKOF:          LDA     DSA+1,X
-                ASL     A
-                LDA     DSA+2,X
-                ROL     A
-                STA     DSBLK
-                LDA     DSA+1,X
-                ASL     A
-                ASL     A
-                LDA     DSBLK
-                ROL     A
-                RTS
-.endif
 
 .segment "BRAM"
 FLSDSC:         .res    2              ; FILES's name's descriptor, kept (OO-1)

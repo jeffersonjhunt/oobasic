@@ -40,18 +40,15 @@
 .export SCNIPL, TXRUN, LCPYP
 .export APG, CROW, RWOLO, RWOHI         ; 7d3: p6/scpag.s's SCPAGP
 .import TXBUF, TXLEN, LSTCHR, LINLEN, KEYINI
-.ifdef CPU816
 .include "os2.inc"
 .import DMV816, VSH816, PGAL: far, PGAM: far, PGAB: far
 .export DMB                            ; (GW3: 816/scr.s's moves)
-.endif
 
 .code
 
 ; --- SCNIPL, TXRUN ------------------------------------------------------------------------
 
 SCNIPL:
-.ifdef CPU816
                 LDA     #<CACHE        ; (GW3: the cache's long address, the workspace's bank)
                 STA     CACHEP
                 LDA     #>CACHE
@@ -59,32 +56,6 @@ SCNIPL:
                 PHB
                 PLA
                 STA     CACHEP + 2
-.else
-                STA     PGBASE
-                STX     PGBASE + 1
-                LDA     #<CACHE        ; the cache's physical address
-                STA     PB73
-                LDA     #>CACHE
-                STA     PB73 + 1
-                LDA     #<PB73
-                LDX     #>PB73
-                LDY     #O_PHYSADDR
-                JSR     BDOS
-                LDA     PB73 + 2       ; the paragraph x 16 + the offset
-                STA     CACHEP
-                LDA     PB73 + 3
-                STA     CACHEP + 1
-                STZ     CACHEP + 2
-                LDX     #4
-@x16:           ASL     CACHEP
-                ROL     CACHEP + 1
-                ROL     CACHEP + 2
-                DEX
-                BNE     @x16
-                LDA     CACHEP
-                ORA     PB73
-                STA     CACHEP
-.endif
                 LDA     #7             ; COLOR 7,0,0
                 STA     FGC
                 STA     ATTR
@@ -471,14 +442,7 @@ FLUSH:          LDA     CDHI
 ; DMCALL: function 83 on DMB. (CPU816, GW3: the pages are in the aperture, and the CPU moves the run: 816/scr.s's
 ; DMV816.)
 DMCALL:
-.ifdef CPU816
                 JMP     DMV816
-.else
-                LDA     #<DMB
-                LDX     #>DMB
-                LDY     #O_DMA
-                JMP     BDOS
-.endif
 
 ; CELL: A a row, X a column: the cache on the row, Y the cell's place
 ; (CACHE-2,Y the character, CACHE-1,Y the attribute). C set: no such cell.
@@ -878,7 +842,6 @@ PGINIT:         LDX     #20
                 CPX     #NMLINE + 1
                 BCC     @r
                 JSR     APGSET
-.ifdef CPU816
                 LDA     #NMLINE        ; (GW3: every page a surface of its own: each one's 30 rows)
                 STA     SCI
                 LDA     NPAGES
@@ -888,19 +851,6 @@ PGINIT:         LDX     #20
                 JSR     FILL
                 PLA
                 BNE     @p8
-.else
-                LDA     #0             ; every page: NPAGES x PGSIZE card pages
-                LDX     NPAGES
-@p:             CLC
-                ADC     PGSIZE
-                DEX
-                BNE     @p
-                STA     SCI            ; (at most 96: 24 KB)
-                LDA     #0
-                LDX     PGBASE
-                LDY     PGBASE + 1
-                JSR     FILLP
-.endif
                 ; (on into BANDS)
 
 ; BANDS: with 25 rows, the 30-row layer's rows 26-30 (the bands above and
@@ -925,7 +875,6 @@ BANDS:          SEC
                 LDA     NPAGES
 @p:             DEC     A
                 PHA
-.ifdef CPU816
                 JSR     PGADR          ; (GW3: A/X/Y the page's address)
                 STA     DMB + 4
                 STX     DMB + 5
@@ -942,18 +891,6 @@ BANDS:          SEC
                 ADC     #0
                 TAY
                 PLA
-.else
-                JSR     PGADR          ; A/X the page's first card page
-                LDY     LINCNT         ; row LINCNT+1's offset added
-                CLC
-                ADC     RWOHI + 1,Y
-                BCC     :+
-                INX
-:               PHX
-                TAX
-                LDA     RWOLO + 1,Y
-                PLY
-.endif
                 JSR     FILL
                 PLA
                 BNE     @p
@@ -1008,18 +945,11 @@ FILLP:          PHA                    ; the cached row written back first (FLUS
 ; PGSET: page A's (LCPYP's visual page). The cache forgotten.
 APGSET:         LDA     APAGE
 PGSET:          JSR     PGADR
-.ifdef CPU816
                 STA     APG
                 STX     APG + 1
                 STY     APG + 2
-.else
-                STZ     APG
-                STA     APG + 1
-                STX     APG + 2
-.endif
                 STZ     CROW
                 RTS
-.ifdef CPU816
 ; PGADR (GW3): A a page: A/X/Y its address in the aperture, low to bank (816/scr.s's SCRSTR mapped it).
 PGADR:          TAX
                 LDA     f:PGAB,X
@@ -1029,21 +959,6 @@ PGADR:          TAX
                 LDA     f:PGAL,X
                 PLX
                 RTS
-.else
-; PGADR: A a page: A/X its first card page.
-PGADR:          TAY
-                LDA     PGBASE
-                LDX     PGBASE + 1
-                CPY     #0
-                BEQ     @x
-@l:             CLC
-                ADC     PGSIZE
-                BCC     :+
-                INX
-:               DEY
-                BNE     @l
-@x:             RTS
-.endif
 
 ; VSHOW: the visual page on layer 0, through P5's TXMODE (OOLIB's GX_LAYER,
 ; GX_SCROLL, GX_BORDER, GX_SHOW): A/X its card page, Y BLINK, 25 rows
@@ -1051,7 +966,6 @@ PGADR:          TAY
 ; the border in bits 5-2, 40 columns in bit 0; in a graphics mode (7e1) on
 ; layer 1, over the graphics, bit 1.
 VSHOW:
-.ifdef CPU816
                 LDA     #VLT_TEXT80 | VCF_BLINK ; (GW3: 816/scr.s's VSH816, layer 0 by VID_LAYER, the border by
                 LDX     CRTWID         ; VID_DISPLAY; GW4: in a graphics mode layer 1, over them, GMOD's)
                 CPX     #40
@@ -1060,29 +974,6 @@ VSHOW:
 :               LDX     VPAGE
                 LDY     LINCNT
                 JMP     VSH816
-.else
-                LDA     BRDC
-                ASL     A
-                ASL     A
-                ORA     #$80
-                LDX     LINCNT
-                CPX     #25
-                BNE     :+
-                ORA     #$40
-:               LDX     CRTWID
-                CPX     #40
-                BNE     :+
-                ORA     #$01
-:               LDX     GMOD           ; 7e1: a graphics mode, the text on layer 1
-                BEQ     :+             ; over it (TXMODE's overlay)
-                ORA     #$02
-:               PHA
-                LDA     VPAGE
-                JSR     PGADR
-                PLY
-                FJSR    TXMODE
-                RTS
-.endif
 
 ; --- FKYFMT, FKYADV (the OEM's: the key line's format) ----------------------------------
 

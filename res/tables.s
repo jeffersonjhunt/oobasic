@@ -35,14 +35,10 @@ INTDSP:         .addr   IADD, ISUB, IMULT, INTDIV, ICOMP
 ; and REM step back one before CHRGTR, so the byte before it is read too: in
 ; the 8086 it is a RET ("a kludge to make CHRGET work"), $C3, which reads as
 ; a harmless token. A zero there would end the line.
-.ifdef CPU816                          ; (CPU816: in the workspace, where CHRGTR's TXTPTR reads)
 .segment "DATA"
-.endif
                 .byte   $C3
 NUMCON:         .byte   CONCON, CONCN2
-.ifdef CPU816
 .rodata
-.endif
 
 .rodata
 

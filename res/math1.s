@@ -117,7 +117,6 @@ STROUT:         LDA     (PTR)
                 ORA     #0
                 BNE     STOULP
                 RTS
-.ifdef CPU816
 ; STROUTC: STROUT on a string in code (gwbasic.inc): PTR's bank byte is bank A's.
 STOULC:         JSR     OUTDO
                 CMP     #13
@@ -149,7 +148,6 @@ PTRC8:          PHP
 .segment "RAM"
 CODE8:          .res    8
 .code
-.endif
 
 DZERO:          LDX     #7             ; zero a double
 @z:             STZ     DFACL,X

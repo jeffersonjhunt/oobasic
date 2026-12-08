@@ -50,9 +50,7 @@
 .import STROUT, OUTDO, CRDO, SYNCHR, ERROR, SNERR, USERR, BLTU, CONCH2
 .import CRDONZ, FCERR
 .import BUF, KBUF, MEMSIZ, DOT, FINI, SYSTME
-.if .defined(CPU816) .and (.not .defined(FLAT))
 .import TOCONS
-.endif
 .import ALPTAB, SPCTAB, LINRES, CRUNCX, TSTANM, BUFLN2
 .import ERRTAB, INTXT, BRKTXT, PRELOD
 
@@ -955,7 +953,6 @@ ERRFIN:         LDA     CPTR(PTR)
                 LDA     #ERRUE1
                 BRA     NTDER2
 ERRFN1:
-.if .defined(CPU816) .and (.not .defined(FLAT))
                 LDA     RBL            ; (GW7: start-up's line: said on the console)
                 CMP     #<65534
                 BNE     :+
@@ -964,7 +961,6 @@ ERRFN1:
                 BNE     :+
                 JSR     TOCONS
 :
-.endif
                 JSR     STROUTC
                 LDA     RBL
                 CMP     #<65534

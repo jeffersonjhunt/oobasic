@@ -426,13 +426,11 @@ SMODE:
 :               STA     LOCY
                 JMP     SWSET
 @x:
-.ifdef CPU816
                 LDA     GMOD           ; (GW4: refused, the old graphics mode's surfaces already freed, 816/gfx.s's
                 BEQ     :+             ; G8MODE: SCREEN 0 instead, and the error)
                 STZ     NMODE
                 JSR     SMODE
 :               SEC
-.endif
                 RTS
 
 ; --- SCREEN(, CSRLIN (GWSTS.ASM 258) ------------------------------------------------------
