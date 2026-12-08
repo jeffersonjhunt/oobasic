@@ -319,6 +319,11 @@ F_HND           = F_DSK + 0            ;   OODOS's handle, 0 none
 F_APP           = F_DSK + 1            ;   nonzero: opened for APPEND
 F_ID            = F_DSK + 2            ;   the file's identity (IDLEN bytes: OODOS.ASM FIDENT)
 F_OLEN          = F_DSK + 8            ;   its length when it was opened, 4 bytes
+F_BCNT          = F_DSK + 12           ;   the bytes in its big buffer (GIODSK.ASM FBUFS), 2 bytes:
+                                       ;     an input file's read ahead, an output file's not yet written
+F_BPL           = F_DSK + 14           ;   an input file's next one there, 2 bytes
+F_TWO           = F_DSK + 16           ;   nonzero: it has been open twice, so the big buffer isn't used
+F_VOL           = F_DSK + 17           ;   its volume's number, from 1 (OODOS.ASM FSROOM); 0 not known
 F_DSKL          = 36
 IDLEN           = 6
 F_CLOC          = 38                   ; sequential: records read or written; random: the last + 1

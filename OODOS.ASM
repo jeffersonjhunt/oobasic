@@ -7,8 +7,8 @@
 .smart
 
 .export DIR816, ERDVLN, ERDVNM, ERDVOL, FIB, FIDENT, FLS816, FREEB, FREESH, FSCLOS, FSDEL, FSINFO, FSOPEN, FSPOS
-.export FSREAD, FSSEEK, FSTRUN, FSWRIT, IDENT, IOADR, IOCNT, IODONE, IOPOS, KILONE, KILW, OSA, OSF, OSR, OSX, OSY
-.export PATHAB, PATHCP, PBAS, PEXT, PFOUND, PSYS, PWILD, RENAM, TOCONS, WSBUF, YIELD, YLDINI
+.export FSREAD, FSROOM, FSSEEK, FSTRUN, FSWRIT, IDENT, IOADR, IOCNT, IODONE, IOPOS, KILONE, KILW, OSA, OSF, OSR, OSX, OSY
+.export PATHAB, PATHCP, PBAS, PEXT, PFOUND, PSYS, PWILD, RENAM, TOCONS, VFREE, VIDX, WSBUF, YIELD, YLDINI
 .import CRDO, DERFAE, DERFNF, DERIFN, DERRAD, DSKERR, ERROR, LINLEN, OSVB, OUTDO, POLKEY, SCRMOD, TXLEN, YLD
 
 BP              = $FE                  ; function 10's pointer: the page's last 2 bytes, no one else's
@@ -518,6 +518,7 @@ YLEN:           REP     #$20           ; (16 bits already: said, for tools/nativ
 ;   FSTRUN  its length IOPOS
 ;   FSINFO  its description to FIB, as far as its length           FSSTAT  PATHA's, to its name
 ;   FSDEL   PATHA deleted
+;   FSROOM  C clear if the volume A (VFREE's VIDX) has 32 free blocks or more; else, or A 0, C set. FIB used
 ;   WSBUF   IOADR the workspace's address A (low) and X
 
 FSOPEN:         SEP     #$30           ; (8 bits already: said)
@@ -636,6 +637,33 @@ FSINF:          STA     f:FIB + FIB_LEN
                 STA     f:FIB + FIB_WHICH + 2
                 LDA     #.loword(FIB)
                 LDX     #FS_INFO
+                JMP     FSBLK
+
+FSROOM:         SEP     #$30           ; (8 bits already: said)
+                CMP     #0
+                BEQ     @no
+                DEC     A
+                JSR     VOLINF
+                BCS     @x
+                LDA     f:FIB + VIB_FREE
+                AND     #256 - 32
+                ORA     f:FIB + VIB_FREE + 1
+                ORA     f:FIB + VIB_FREE + 2
+                ORA     f:FIB + VIB_FREE + 3
+                BEQ     @no
+                CLC
+@x:             RTS
+@no:            SEC
+                RTS
+
+; VOLINF: FIB the mounted volume A's description, from 0 (VIB_); C set if there are not that many.
+VOLINF:         REP     #$30
+                AND     #$00FF
+                STA     f:FIB + VIB_INDEX
+                LDA     #VIB_SIZE
+                STA     f:FIB + VIB_LEN
+                LDA     #.loword(FIB)
+                LDX     #FS_VOLINFO
                 JMP     FSBLK
 
 WSBUF:          SEP     #$30           ; (8 bits already: said)
@@ -1359,7 +1387,7 @@ FLS816:         SEP     #$30
                 ; (on to VFREE)
 
 ; VFREE: the free space of PATHA's volume (FS_VOLINFO's, the one of its name: PATHA's "name:" or PROC_CWD's) to
-; FREEB and FREESH; C set if none. 8 bits back.
+; FREEB and FREESH, its number, from 1, to VIDX; C set if none. 8 bits back.
 VFREE:          SEP     #$30
                 LDX     #0             ; PATHA's ":" before any "/"
 @c:             LDA     f:PATHA,X
@@ -1387,17 +1415,8 @@ VFREE:          SEP     #$30
                 LDA     #0
                 STA     f:PATHC,X
 @v:             STZ     VIDX           ; each mounted volume's name
-@vn:            REP     #$30
-                LDA     #VIB_SIZE
-                STA     f:FIB + VIB_LEN
-                LDA     VIDX
-                AND     #$00FF
-                STA     f:FIB + VIB_INDEX
-                LDA     #.loword(FIB)
-                LDY     #^FIB
-                LDX     #FS_VOLINFO
-                JSL     OS_CALL
-                SEP     #$30
+@vn:            LDA     VIDX
+                JSR     VOLINF
                 BCC     :+
                 RTS                    ; (past the last: none)
 :               INC     VIDX
@@ -1521,7 +1540,7 @@ FWID:           .res    1              ; FLS816's column,
 FCOLS:          .res    1              ;   the columns,
 FCOL:           .res    1              ;   this one,
 FPAD:           .res    1              ;   the padding after the last name
-VIDX:           .res    1              ; VFREE's volume
+VIDX:           .res    1              ; VFREE's volume, from 1
 MN16:           .res    4              ;   the block's size
 FREEB:          .res    4              ; the free blocks (24 bits, then 0)
 FREESH:         .res    1              ;   their size's power of 2

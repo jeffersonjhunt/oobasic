@@ -11,7 +11,7 @@
 .export CHKINT, CHSNS, INCHRI, INKEY, ITSCTC, KEYEV, KEYIN, KEYINI, KTSET, KYBDSP, KYBINI, PKQUE, POLKEY
 .export TIMHK, TRPDEV, TXSYNC
 .import A_CHSNS, A_EVTRP, A_PKQUE, BCHRSI, B_DEVPOL, B_EDTBRK, B_EVP816, B_SNDRST, B_TXRUN, CHRGTR, CRDO
-.import CSRTYP, DERBFM, DEVBIN, DEVBOT, DSCTMP, DSEGZ, EVB, EVWAIT, FILMOD, FINPRT, FLUSH6, INCHSI, INIFDB
+.import CSRTYP, DERBFM, DEVBIN, DEVBOT, DSCTMP, DSEGZ, EVB, EVWAIT, FILMOD, FINPRT, FLHELD, FLUSH6, INCHSI, INIFDB
 .import INRDW, KLED816, KYBGET, KYBQ, KYBQIN, KYBQOUT, MAKINT, POLC8, POLCNT, PUTNEW, SCNGCW, SCNGPS, SCNGWD
 .import SCNPOS, SCNSCW, SCNSOT, SCNSWD, SCRMOD, SETCSR, SETSTR, STOPRG, STRIN1, STRINI, STRTAB, TIMCNT, TIMN
 .import TIMREQ, TXLEN, TXRUN, YIELD
@@ -162,7 +162,8 @@ KYBOPX:         LDX     #255
 
 ; INCHRI (GIOKYB.ASM's, the OEM's: the project's own): the next key typed,
 ; not echoed, waited for (CHSNS: the keys polled, ^C breaks).
-INCHRI:         JSR     CHSNS
+INCHRI:         JSR     FLHELD         ; the files' waiting bytes written
+                JSR     CHSNS
                 BNE     @x             ; (none queued, so the next poll's first read waits, in screen mode: the
                 LDA     #1             ; wait sleeps; the console's mode doesn't read it)
                 STA     f:EVWAIT

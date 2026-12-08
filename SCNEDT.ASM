@@ -6,7 +6,7 @@
 .include "OOBASIC.INC"
 
 .export DSKCHP, EDITP, EDTBRK, ERREDT, PINLIN, QINLIN, SCINLN, SCNSEM, SINLIN
-.import BUF, BUFLN2, BUFMIN, B_SCINLN, CHRGTR, CSRTYP, CSRX, CSRY, DOT, ERROR, FCERR, FNDLIN, F_EDIT, F_EDP6
+.import BUF, BUFLN2, BUFMIN, B_SCINLN, CHRGTR, CSRTYP, CSRX, CSRY, DOT, ERROR, FCERR, FNDLIN, F_EDIT, F_EDP6, FLHELD
 .import F_EDPG, F_INST, INCHR, ITSCTC, KEYIN, KYBGET, LDRUN, LINOUT, LINSPC, MKINP, OUTDO, P6IN, P6OUT, PRELOD
 .import PUTC, RBUF, SCNBRK, SCNMRK, SCNRDL, SCRMOD, SEMFLG, SETCSR, STCTYP, USERR, xBL, xCL, xDH, xDL
 
@@ -30,7 +30,10 @@ QINLIN:         LDA     #'?'
                 JSR     OUTDO
 INLIN:
 SINLIN:         CLC
-INLIN0:         BIT     SCRMOD         ; on the screen, the screen's editor (C kept)
+INLIN0:         PHP
+                JSR     FLHELD         ; the files' waiting bytes written
+                PLP
+                BIT     SCRMOD         ; on the screen, the screen's editor (C kept)
                 BPL     :+
                 JSL     B_SCINLN
                 RTS
