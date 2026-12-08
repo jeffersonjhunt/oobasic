@@ -13,6 +13,8 @@ Read [README.md](README.md) and [NOTICE.md](NOTICE.md) first.
   [FARCALL.ASM](FARCALL.ASM) how one code bank calls the other. `tools/native.py`, which `make` runs, catches the usual
   mistakes.
 - **What it should do:** Microsoft's source, and IBM's BASIC 3.0 manual where it speaks.
+- **OODOS takes OOBASIC at a pin,** `OOBASIC_PIN` in oodos's `test/oo2/CMakeLists.txt`: a change reaches its card when
+  the pin moves there.
 - **The OO-1's version is finished,** at the tag `oobasic-1.0`. Its tag never moves.
 - **Testing, in proportion to the change:** while building, only what the change touches; the whole test once, at a
-  branch's end; nothing for a change to words. No test that only records a size or a count.
+  branch's end (`make test816` and `make test-oo2`: [test/README.md](test/README.md)); nothing for a change to words. No test that only records a size or a count.

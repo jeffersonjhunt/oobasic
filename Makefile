@@ -2,6 +2,7 @@
 #
 #   make                                      # BUILD/OOBASIC.816, and the check that it is native-mode code
 #   make test816 EMU=<ooe-6502>/components    # the arithmetic and the test programs, on the emulator's 65816
+#   make test-oo2 OODOS=<oodos> OOE_6502_BUILD=<an ooe-6502 build>    # the whole program, under OODOS on the emulated OO-2
 BUILD      ?= build
 EMU        ?= ../ooe-6502/components
 PYTHON      = python3 -I
@@ -68,6 +69,23 @@ test816: $(BUILD)/test/oobasic.a $(BUILD)/run816
 	$(PYTHON) test/programs.py $(RUN)
 	$(PYTHON) test/test_ooap.py $(RUN)
 
+# The tests under OODOS (test/oo2), on oodos's test rig: oodos at OODOS_PIN, the commit they are tested with, by git
+# archive from OODOS, a checkout, whatever is checked out there. JOBS run at once; ONLY is ctest's -R, for some of them.
+OODOS      ?= ../oodos
+OODOS_PIN  ?= 8029a99b0b9814687c6a024a46f9597677a0aab5
+JOBS       ?= $(shell echo $$((($$(nproc) + 1) / 2)))
+ONLY       ?= ^ob_
+OODOS_SRC   = $(abspath $(BUILD))/oodos-$(OODOS_PIN)
+$(OODOS_SRC)/README.md:
+	mkdir -p $(@D)
+	git -c safe.directory='*' -C $(OODOS) archive --format=tar $(OODOS_PIN) | tar xf - -C $(@D)
+test-oo2: $(OODOS_SRC)/README.md
+	@test -n "$(OOE_6502_BUILD)" || { echo "test-oo2: OOE_6502_BUILD names no ooe-6502 build (test/README.md)" >&2; exit 1; }
+	cmake -S $(OODOS_SRC)/test/oo2 -B $(OODOS_SRC)-build -Dooe-6502_DIR=$(OOE_6502_BUILD) -DOOBASIC_SRC=$(CURDIR) \
+	    -DOODOS_OUTSIDE=$(CURDIR)/test/oo2/tests.cmake
+	cmake --build $(OODOS_SRC)-build -j $(JOBS) --target ob_tests
+	ctest --test-dir $(OODOS_SRC)-build -j $(JOBS) --no-tests=error --output-on-failure -R '$(ONLY)'
+
 # By hand: answers to the OO-AP's test vectors, for its repository (test/README.md). OOAP: a checkout of it; OUT: a folder.
 ooap-data: $(BUILD)/test/oobasic.a $(BUILD)/run816
 	$(PYTHON) test/ooap_data.py $(RUN) --ooap $(OOAP) --out $(OUT)
@@ -78,4 +96,4 @@ GW322_SHA256 ?= 4cf39e357c6e4e3aec22fc308071a9ad1236081c2b3b39fe558301ae59c84860
 oracle322:
 	GW322_SHA256=$(GW322_SHA256) sh test/oracle322/run322.sh $(BUILD)/oracle322 $(NAMES)
 
-.PHONY: all test816 ooap-data oracle322
+.PHONY: all test816 test-oo2 ooap-data oracle322
