@@ -3,11 +3,10 @@
 
 """GW-BASIC's Microsoft Binary Format arithmetic, modelled in Python.
 
-The reference the port's 6502 math is checked against (check.py), from the
-size spike's: single, integer and double arithmetic, number input ($FIN) and
+The reference the port's 65816 math is checked against (check.py): single, integer and double arithmetic, number input ($FIN) and
 output ($FOUT), and the functions (SQR, ^, EXP, LOG, SIN, COS, TAN, ATN,
 RND), each with the source's own polynomial, constants and order. It is
-written from the algorithms of MATH1.ASM and MATH2.ASM, not from the 6502
+written from the algorithms of MATH1.ASM and MATH2.ASM, not from the
 translation: each function says what GW-BASIC computes, in Python's own
 integers, including what it keeps and drops (the single multiply's
 truncated partial product, the rounding byte's sticky bit, which overflows
@@ -376,7 +375,7 @@ def idiv(d, b):
 
 
 def imod(d, b):
-    # OO-1 (the IBM spec's fix-up, C-1 item 13): a divisor of 0 first, so 0 MOD 0 is Division by zero (the IBM
+    # OO-2: a divisor of 0 first, so 0 MOD 0 is Division by zero (the IBM
     # manual's A-8); the source tests equal operands first and gives 0.
     if b == 0:
         raise Overflow(1, (d >> 8) & 0xFF, msg="Division by zero")
@@ -847,7 +846,7 @@ HIDBL = [0o375, 0o377, 0o3, 0o277, 0o311, 0o33, 0o16, 0o266]
 DHALF = [0, 0, 0, 0, 0, 0, 0, 0x80]  # $DHALF
 
 
-# --- Doubles: add, subtract, compare, INT (step M) ---------------------------------
+# --- Doubles: add, subtract, compare, INT ---------------------------------
 
 M64 = (1 << 64) - 1
 Z8 = [0] * 8
@@ -1195,7 +1194,7 @@ def fin(text, dbl=False):
     return Fin(text, dbl).run()
 
 
-# --- SQR, ^, EXP, LOG, SIN, COS, TAN, ATN, RND (step M) --------------------------------
+# --- SQR, ^, EXP, LOG, SIN, COS, TAN, ATN, RND --------------------------------
 
 def octs(s):
     """A single from MATH1.ASM's octal bytes."""

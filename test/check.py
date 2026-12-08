@@ -1,15 +1,12 @@
-"""Checks GW-BASIC's math (the port's, oodos/gwbasic) against mbf.py, on the emulator's W65C02S core.
+"""Checks OOBASIC's arithmetic against mbf.py, on the emulator's 65816. This project's own; `make test816` runs it.
 
-The project's own, from the size spike's (oodos/spike/gwbasic/check.py), for the flat test image
-(test/flat.cfg, harness.s): `make -C oodos/gwbasic test`, or ctest's test_gwbasic_math.
+    python3 -I check.py --runner RUN816 --image LINK [--seed N] [--count N] [-v]
 
-    python3 -I check.py --runner RUN6502 --image flat.bin [--seed N] [--count N] [-v]
-
-0. Tables: the powers of ten, $FOTB, $FODTB, HIDBL and the polynomials' coefficients in p1/ must equal
-   mbf.py's, which come from MATH1.ASM and from exact arithmetic, not from p1/. The vectors alone
+0. Tables: the powers of ten, $FOTB, $FODTB, HIDBL and the polynomials' coefficients in MATH1.ASM must equal
+   mbf.py's, which come from Microsoft's MATH1.ASM and from exact arithmetic, not from ours. The vectors alone
    wouldn't catch a wrong low byte there.
 1. Math vectors: thousands of operands, random and chosen at the edges, for each translated routine.
-   run6502 runs them all (harness.s) and the results must equal mbf.py's byte for byte: the FAC, the
+   run816 runs them all (harness.s) and the results must equal mbf.py's byte for byte: the FAC, the
    type, the error, $FOUT's text, where $FIN stopped, RND's seed, and what each printed (Overflow and
    Division by zero, once only where GW-BASIC says so).
 2. The model against exact arithmetic: how often each operation is the correctly rounded result, and
@@ -18,9 +15,8 @@ The project's own, from the size spike's (oodos/spike/gwbasic/check.py), for the
 
     python3 -I check.py ... --programs
 
-also runs the spike's programs (tokenised BASIC through NEWSTT, FRMEVL and PRINT) against basic.py;
---write-programs DIR writes them as BASIC text, which test_gwbasic_core types into GW-BASIC and checks
-against PC-BASIC.
+also runs seven programs (tokenised BASIC through NEWSTT, FRMEVL and PRINT) against basic.py;
+--write-programs DIR writes them as BASIC text.
 
     python3 -I check.py ... --timing
 
@@ -49,8 +45,7 @@ IMAGE = None  # --image
 LABELS = None  # beside the image
 VLEN = 80
 PER_RUN = 160
-# G11: the program at $C000 (the owner's, 2026-11-18, 7d2; $9400 from 7c, $9000 before). The control block
-# $BF0 past it (a program's workspace as it was), the vectors past that, PER_RUN a run, below the CPU's vectors.
+# The program at $C000, the control block $BF0 past it, the vectors past that, PER_RUN a run, below the CPU's vectors.
 CTRL, VECTORS, PROGRAM = 0xCBF0, 0xCC00, 0xC000
 assert PROGRAM + 0xBF0 == CTRL and CTRL + 16 == VECTORS and VECTORS + VLEN * PER_RUN <= 0xFFFA
 OUTCNT = "CBFE"
@@ -69,12 +64,10 @@ SOFT = ("sqr", "exp", "log", "sin", "cos", "tan", "atn", "pwr", "rnd")  # once-o
 
 
 def check_tables():
-    """p1/'s tables must be the model's, which come from MATH1.ASM and MATH2.ASM and from exact
-    arithmetic, not from p1/: $FOTB, the powers of ten, $FODTB, HIDBL, $DHALF and each polynomial's
+    """Our tables must be the model's, which come from Microsoft's MATH1.ASM and MATH2.ASM and from exact
+    arithmetic: $FOTB, the powers of ten, $FODTB, HIDBL, $DHALF and each polynomial's
     coefficients. Returns the mismatches."""
-    src = []
-    for f in ("fout.s", "dmath.s", "trans.s"):
-        src += open(os.path.join(SRC, "p1", f)).read().split("\n")
+    src = open(os.path.join(SRC, "MATH1.ASM")).read().split("\n")
 
     def rows(label, n):
         i = [k for k, l in enumerate(src) if l.startswith(label + ":")][0]
@@ -534,7 +527,7 @@ def run_vectors(vs, workdir):
                             "--outcount", OUTCNT, "--max", "2000000000",
                             "--dump", "%X:%X:%s" % (VECTORS, len(data), res)], capture_output=True, text=True)
         if p.returncode:
-            sys.exit("run6502 failed: " + p.stderr)
+            sys.exit("run816 failed: " + p.stderr)
         got = open(res, "rb").read()
         for k in range(len(chunk)):
             out.append(got[k * VLEN:(k + 1) * VLEN])
@@ -815,7 +808,7 @@ def run_cycles(recs, workdir):
                         "--max", "2000000000", "--outcount", OUTCNT,
                         "--dump", "%X:%X:%s" % (VECTORS, VLEN * len(recs), res)], capture_output=True, text=True)
     if p.returncode:
-        sys.exit("run6502 failed: " + p.stderr)
+        sys.exit("run816 failed: " + p.stderr)
     if any(open(res, "rb").read()[22::VLEN]):  # the error path would be timed instead
         sys.exit("timing: an operand set gave an error")
     return int(re.search(r"(\d+) cycles", p.stderr).group(1))
@@ -870,7 +863,7 @@ def loop_cycles(workdir):
 
 
 def run_program(src, workdir, counts=()):
-    basic.BASE = PROGRAM  # the links in the text are addresses: the flat image's place for it
+    basic.BASE = PROGRAM  # the links in the text are addresses: the test image's place for it
     prog = basic.tokenise(src)
     pfile = os.path.join(workdir, "prog.vec")
     cfile = os.path.join(workdir, "ctrl.vec")
@@ -882,9 +875,9 @@ def run_program(src, workdir, counts=()):
         args += ["--count", "%X" % c]
     p = subprocess.run(args, capture_output=True)
     if p.returncode:
-        sys.exit("run6502 failed: " + p.stderr.decode())
+        sys.exit("run816 failed: " + p.stderr.decode())
     out = p.stdout.decode("latin-1")
-    if out.endswith("Ok\r\n"):  # READY's, after the program (step I1's)
+    if out.endswith("Ok\r\n"):  # READY's, after the program
         out = out[:-4]
     return out, p.stderr.decode()
 
@@ -985,8 +978,7 @@ def oracle_lines():
 
 
 def write_programs(d):
-    """The spike's seven programs as BASIC text, for test_gwbasic_core to type into GW-BASIC and check against
-    PC-BASIC (emulator/test/host/gwbasic/spk_*.bas): loop, precedence, golden and four of random expressions,
+    """The seven programs as BASIC text (spk_*.bas): loop, precedence, golden and four of random expressions,
     seeded so the files stay as committed."""
     progs = [("spk_loop", PROGRAMS["loop"]), ("spk_prec", PROGRAMS["precedence"]), ("spk_gold", GOLDEN[0])]
     rng = random.Random(1983)
@@ -1177,7 +1169,7 @@ def check_oracle():
 
 
 def image_end():
-    """The flat image's last byte, from its map: it must end below the test data."""
+    """The test image's last byte, from its map: it must end below the test data."""
     end = 0
     for l in open(os.path.splitext(IMAGE)[0] + ".map"):
         m = re.match(r"(\w+)\s+([0-9A-F]{6})\s+([0-9A-F]{6})\s+([0-9A-F]{6})", l)
@@ -1191,15 +1183,15 @@ def main():
     import tempfile
     global RUNNER, IMAGE, LABELS
     ap = argparse.ArgumentParser()
-    ap.add_argument("--runner", help="run6502, built from run6502.cpp")
+    ap.add_argument("--runner", help="run816, built from run816.cpp")
     ap.add_argument("--image", help="flat.bin (make test), with flat.map and flat.lbl beside it")
     ap.add_argument("--seed", type=int, default=1983)
     ap.add_argument("--count", type=int, default=400)
     ap.add_argument("-v", action="store_true")
-    ap.add_argument("--programs", action="store_true", help="the spike's programs too, against basic.py")
+    ap.add_argument("--programs", action="store_true", help="the seven programs too, against basic.py")
     ap.add_argument("--timing", action="store_true", help="print the cycles and stop")
     ap.add_argument("--write-oracle", action="store_true", help="write oracle/math.bas and stop")
-    ap.add_argument("--write-programs", metavar="DIR", help="write the spike's programs as BASIC text and stop")
+    ap.add_argument("--write-programs", metavar="DIR", help="write the seven programs as BASIC text and stop")
     args = ap.parse_args()
     if args.write_oracle:
         write_oracle()
@@ -1211,7 +1203,7 @@ def main():
     LABELS = os.path.splitext(IMAGE)[0] + ".lbl"
     end = image_end()
     if end >= PROGRAM:
-        sys.exit("the flat image ends at $%04X, past $%04X where the test data begin (test/flat.cfg)" % (end, PROGRAM))
+        sys.exit("the test image ends at $%04X, past $%04X where the test data begin (OOBASIC.CFG)" % (end, PROGRAM))
     if args.timing:
         with tempfile.TemporaryDirectory() as work:
             print("A JSR to each, less loading its operands (300 a set, seed %d):" % args.seed)
@@ -1224,7 +1216,7 @@ def main():
     rng = random.Random(args.seed)
     failed = 0
     bad = check_tables()
-    print("Tables in p1/: %s" % ("ok" if not bad else "MISMATCH " + " ".join(bad)))
+    print("Tables: %s" % ("ok" if not bad else "MISMATCH " + " ".join(bad)))
     failed += len(bad)
     with tempfile.TemporaryDirectory() as work:
         vs = vectors(rng, args.count)

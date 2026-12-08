@@ -1,9 +1,8 @@
-# GW-BASIC 3.22's oracle (T4)
+# The comparison with GW-BASIC 3.22
 
-Stage GW1b of the 2.x port's plan (oodos's `hw/future/gwbasic2.md`, section 6): the test corpus run on real
-GW-BASIC 3.22 under DOSBox, each program's output compared with what the port is held to. The owner's answers 18
-and 19: the IBM 3.0 manual rules where it speaks, measured 3.22 where it is silent, each conflict brought to the
-owner; the run uses the owner's MS-DOS 3.30 / GW-BASIC 3.22 disk image, read-only, in a throwaway container with no
+The test corpus run on real
+GW-BASIC 3.22 under DOSBox, each program's output compared with what the port is held to. The IBM 3.0 manual rules where it speaks, measured 3.22 where it is silent, each conflict brought to the
+owner. The run uses the owner's MS-DOS 3.30 / GW-BASIC 3.22 disk image, read-only, in a throwaway container with no
 network, its sha256 checked, and nothing of the image goes into a repository. [FINDINGS.md](FINDINGS.md) is the
 list for the owner from the first run.
 
@@ -41,7 +40,7 @@ program goes in with CR LF line ends and its name in capitals, and runs as `GWBA
 
 ## The corpus
 
-- **`../programs/*.bas` (44) and `../oracle/math.bas`**, the port's tests (T1), each with PC-BASIC's `.out` and,
+- **`../programs/*.bas` (44) and `../oracle/math.bas`**, the port's tests, each with PC-BASIC's `.out` and,
   where the port follows the source or the manual instead, a `.differ`.
 - **`ooap/` (12 programs, 796 cases):** ooap's small set of vectors (contract (c)) for MBF mode with SINGLE and
   MBF32 operands, FADD, FSUB, FMUL, FDIV, FINT and FTRUNC, sets `edge` and `basic`, from ooap `0bdf48d`. ooap's
@@ -51,5 +50,4 @@ program goes in with CR LF line ends and its name in capitals, and runs as `GWBA
   or "Division by zero" before it where the record has OVF or DZ; UNF prints nothing. `ooapcases.py` writes them
   again when ooap's vectors change.
 
-The ooap programs don't run on the port's flat test image (T1): at about 10 KB they don't fit its workspace below
-the harness's string space. They are for 3.22, and for T2's rig when GW2 runs whole programs.
+The ooap programs are for 3.22 only: at about 10 KB they don't fit the test harness's workspace.

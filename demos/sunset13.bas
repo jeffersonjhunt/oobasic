@@ -1,4 +1,4 @@
-10 REM SUNSET13.BAS: a picture in SCREEN 13, the OO-1's 640 x 480 in 256 colours
+10 REM SUNSET13.BAS: a picture in SCREEN 13, the OO-2's 640 x 480 in 256 colours
 20 REM SCREEN 13 has SCREEN 10's palette: 0-15 the CGA colours, then colour
 30 REM 16 + 40*R + 5*G + B for red 0-5, green 0-7 and blue 0-4.
 40 REM A sky in twelve bands, a sun on the horizon, the sea and the sun's path on it.

@@ -1,4 +1,4 @@
-"""The 3.22 oracle's comparison (run322.sh; hw/future/gwbasic2.md, T4). The project's own.
+"""The 3.22 oracle's comparison (run322.sh). The project's own.
 
     python3 -I compare.py --scr DIR --runs RUNS --report FILE CORPUSDIR...
 

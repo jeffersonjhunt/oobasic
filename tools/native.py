@@ -1,35 +1,27 @@
-"""GW-BASIC's native-mode check for OODOS 2.x (hw/future/gwbasic2.md, section 1: "What native mode changes";
-stage GW1). The 65816 build's guard, as ../tools/rules.py is 1.x's.
+"""OOBASIC's native-mode check. This project's own.
 
-    python3 -I native.py --bank A=IMG,MAP,LBL,SHIFTED [--bank B=...] [--pending] [-v]
+    python3 -I native.py LINK SHIFTA SHIFTB
 
-Each bank is its link (tools/gw816.py, 816a.cfg and 816b.cfg): IMG its code bank's image, MAP and LBL ld65's -m
-and -Ln, SHIFTED the same link with its code bank a page higher. Each code segment (STARTUP, CODE, LOADER,
-THUNKS, HARNESS) is disassembled as 65816 code with A, X and Y 8 bits, REP and SEP followed, and it fails on:
+The interpreter was first a 6502's and runs in the 65816's native mode, its registers 8 bits, its data bank the
+workspace's and its code in two banks of their own. The assembler takes a 6502 habit that breaks there, or a JSR to the
+other code bank, without a word; this doesn't. LINK, SHIFTA and SHIFTB are three links of the program (the Makefile's),
+each a .a and a .b (the two code banks' images), a .map and a .lbl: the program's, one with code bank A a page higher
+and one with code bank B a page higher. The code is disassembled, REP and SEP followed, and it fails on:
 
-  - an absolute operand an instruction reads or writes data by (DBR's bank, the workspace's) that moves with the
-    code bank between the two links: a table in code read by its address (gwbasic.inc's CS, TABY, LDYX, LDXY);
-  - any other absolute data operand that isn't in the workspace's RAM, either bank's DATA, LOWRAM, RAM, BRAM,
-    BSS or X1RAM: zero page by an absolute address (D's page, in bank 0, isn't DBR's), the OO-1's I/O, a fixed
-    address of OODOS 1.x's;
-  - a long operand (f:, JSL, JML) outside both banks' images and bank A's far RAM (FARRAM, 816a.cfg: GW2's OEM
-    layer's, data only), but JSL to OS_CALL ($00F800);
-  - JSR or JMP to an address outside its own bank's code;
-  - JMP (abs) or JMP [abs]: native mode reads the vector from bank 0 (gwbasic.inc's JMPI);
-  - TXS but in gwbasic.inc's TXSS (REP #$10, TAX, TXS), TCS, or XCE: the stack's page and the mode are the
-    start-up's;
-  - an opcode the build never makes (BRK, COP, WDM, STP, WAI): data in code.
+  - an absolute operand that data is read or written by that moves with a code bank: a table in code read through the
+    data bank (OOBASIC.INC's CS, TABY, LDYX and LDXY read it long);
+  - any other absolute data operand that isn't in the workspace's RAM;
+  - a JSR or JMP whose target moves with the other code bank, or is outside its own bank's code; and any word of a
+    bank's tables that moves with the other bank: FARCALL.ASM's A_NAME or B_NAME is wanted;
+  - a long operand outside both code banks and the far RAM, but JSL to OS_CALL ($00F800);
+  - JMP (abs) or JMP [abs]: native mode reads the vector from bank 0 (OOBASIC.INC's JMPI);
+  - TXS but in OOBASIC.INC's TXSS, TCS, or XCE: the stack's page and the mode are the start's;
+  - an opcode the program never uses (BRK, COP, WDM, STP, WAI): data in code.
 
-JMP (abs,X) and JSR (abs,X) read the program bank, where their tables are: not reported. A JSR to SYNCHR is
-followed by its byte, as rules.py's --inline. BIT abs isn't held to the workspace's RAM ($2C is 1.x's skip over
-the next two bytes, whatever they are), but is to the code's not moving.
-
---pending: what GW1 leaves to GW2-GW5's OEM layer is counted and listed (-v), not failed: an absolute operand in
-X1RAM (816a.cfg: 1.x's OEM RAM that the 2.x layer drops) or bank B's BSS (OOLIB's state: the bank named B), and
-one in the OO-1's I/O page ($C000-$C7FF). Exit 0 if no
-problem, else 1, each problem a line.
+JMP (abs,X) and JSR (abs,X) read the program bank, where their tables are. A JSR to SYNCHR (SYNCHB in bank B) is
+followed by its byte. BIT abs isn't held to the RAM: $2C is also the skip over the next two bytes. Exits 1 if there is
+any problem, each a line.
 """
-import argparse
 import re
 import sys
 
@@ -63,11 +55,10 @@ DATA_ABS = ("abs", "abx", "aby")
 DATA_LONG = ("al", "alx")
 NOT_DATA = {0x20, 0x4C, 0xF4}  # JSR, JMP abs, PEA (abs's mode table entries that aren't data)
 NEVER = {0x00: "BRK", 0x02: "COP", 0x42: "WDM", 0xDB: "STP", 0xCB: "WAI"}
-CODE_SEGS = ("HARNESS", "STARTUP", "CODE", "LOADER", "THUNKS")
-TABLE_SEGS = ("HARNESS", "STARTUP", "CODE", "LOADER", "THUNKS", "RODATA", "HOMTAB", "LOADDAT")
-RAM_SEGS = ("DATA", "LOWRAM", "RAM", "BRAM", "BSS", "X1RAM")
+CODE_SEGS = {"A": ("HARNESS", "CODE"), "B": ("CODEB",)}
+TABLE_SEGS = {"A": ("RODATA",), "B": ("RODATAB",)}
+RAM_SEGS = ("DATA",)
 OS_CALL = 0x00F800
-IO = (0xC000, 0xC7FF)
 
 
 def segments(mapfile):
@@ -98,122 +89,96 @@ def near(lbl, addr):
 
 
 class Bank:
-    def __init__(self, name, spec):
-        img, mp, lbl, shifted = spec.split(",")
+    def __init__(self, name, link, own, other):
         self.name = name
-        self.data, self.shifted = open(img, "rb").read(), open(shifted, "rb").read()
-        self.segs, self.lbl = segments(mp), labels(lbl)
-        code = [s for n, s in self.segs.items() if n in TABLE_SEGS]
-        self.base = min(s for s, _ in code)
-        self.base &= 0xFFFF00
+        self.data, self.own, self.other = (open(f + "." + name.lower(), "rb").read() for f in (link, own, other))
 
 
-def inside(segs, names, addr, mask=0xFFFFFF):
-    return any(s & mask <= addr <= e & mask for n, (s, e) in segs.items() if n in names)
+def check(bank, banks, segs, lbl, out):
+    count = 0
+    synchr = lbl["SYNCHR" if bank.name == "A" else "SYNCHB"]
+    base = bank.base
 
+    def inside(names, addr):
+        return any(segs[n][0] <= addr <= segs[n][1] for n in names if n in segs)
 
-def check(bank, banks, pending, verbose, out):
-    problems, pend, count = [], [], 0
-    synchr = bank.lbl.get("SYNCHR")
-    ram = lambda a: any(inside(b.segs, RAM_SEGS, a) for b in banks)
-    x1 = lambda a: any(inside(b.segs, ("X1RAM",) + (("BSS",) if b.name == "B" else ()), a) for b in banks)
-    table = lambda a: any(b.base <= a < b.base + len(b.data) for b in banks)  # (DATA's copy too: the start-ups')
-    far = lambda a: any(inside(b.segs, ("FARRAM",), a) for b in banks)
-    for name in CODE_SEGS:
-        if name not in bank.segs:
+    for name in CODE_SEGS[bank.name]:
+        if name not in segs:
             continue
-        start, end = bank.segs[name]
-        pc, m16, x16 = start, False, False
-        last = []
+        pc, end = segs[name]
+        m16, x16, last = False, False, []
         while pc <= end:
-            off = pc - bank.base
+            off = pc - base
             op = bank.data[off]
             mode = MODES[op]
             n = FIXED.get(mode) or (3 if (mode == "imm" and m16) or (mode == "immx" and x16) else 2)
             raw = bank.data[off + 1:off + n]
-            opd = int.from_bytes(raw, "little") if n > 1 else None
-            sopd = int.from_bytes(bank.shifted[off + 1:off + n], "little") if n > 1 else None
-            where = "%s $%06X %s" % (name, pc, near(bank.lbl, pc))
+            opd = int.from_bytes(raw, "little")
+            own = bank.own[off + 1:off + n] != raw
+            other = bank.other[off + 1:off + n] != raw
             why = None
             if op in NEVER:
                 why = "%s: data in code?" % NEVER[op]
             elif op in (0x6C, 0xDC):
                 why = "JMP %s: native mode reads the vector from bank 0 (JMPI)" % ("(abs)" if op == 0x6C else "[abs]")
             elif op == 0x9A and last[-3:] != [0xC2, 0x10, 0xAA]:
-                why = "TXS outside TXSS: S's page is the start-up's"
+                why = "TXS outside TXSS"
             elif op in (0x1B, 0xFB):
-                why = "%s: the stack and the mode are the start-up's" % ("TCS" if op == 0x1B else "XCE")
+                why = "%s: the stack and the mode are the start's" % ("TCS" if op == 0x1B else "XCE")
             elif mode in DATA_ABS and op not in NOT_DATA:
-                if opd != sopd:
-                    why = "absolute operand $%04X into code (%s): a table read through DBR (CS)" % (
-                        opd, near(bank.lbl, (bank.base & 0xFF0000) | opd))
-                elif x1(opd):
-                    pend.append("%s: X1RAM $%04X (1.x's OEM RAM, which GW2-GW5 drop)" % (where, opd))
-                elif not ram(opd) and op != 0x2C:  # (BIT abs: 1.x's skip, $2C over the next 2 bytes, as well)
-                    if opd < 0x100:
-                        why = "absolute operand $%04X: zero page by an absolute address (D's page isn't DBR's)" % opd
-                    elif IO[0] <= opd <= IO[1]:
-                        pend.append("%s: the OO-1's I/O $%04X" % (where, opd))
-                    else:
-                        why = "absolute operand $%04X outside the workspace's RAM" % opd
+                if own or other:
+                    why = "absolute operand $%04X into code: a table read through DBR (CS)" % opd
+                elif not inside(RAM_SEGS, opd) and op != 0x2C:
+                    why = "absolute operand $%04X outside the workspace's RAM" % opd
             elif mode in DATA_LONG or mode in ("jsl", "jml"):
-                if mode == "jsl" and opd == OS_CALL:
-                    pass
-                elif mode in DATA_LONG and far(opd):
-                    pass
-                elif not table(opd):
-                    why = "long operand $%06X outside both banks' images" % opd
-                elif mode in ("jsl", "jml") and not any(inside(b.segs, CODE_SEGS, opd) for b in banks):
-                    why = "%s $%06X: not code" % (mode.upper(), opd)
+                if not (mode == "jsl" and opd == OS_CALL) and not (mode in DATA_LONG and inside(("FARRAM",), opd)):
+                    if not any(b.base <= opd < b.base + len(b.data) for b in banks):
+                        why = "long operand $%06X outside both code banks" % opd
+                    elif mode in ("jsl", "jml") and not inside(CODE_SEGS["A"] + CODE_SEGS["B"], opd):
+                        why = "%s $%06X: not code" % (mode.upper(), opd)
             elif mode in ("jsr", "jmp"):
-                tgt = (pc & 0xFF0000) | opd
-                if not inside(bank.segs, CODE_SEGS, tgt):
+                if other or not own or not inside(CODE_SEGS[bank.name], (pc & 0xFF0000) | opd):
                     why = "%s $%04X: outside this bank's code" % (mode.upper(), opd)
+            elif other and n == 3:
+                why = "operand $%04X moves with the other code bank" % opd
             if why:
-                problems.append("%s %s: %s" % (bank.name, where, why))
+                out.append("%s %s $%06X %s: %s" % (bank.name, name, pc, near(lbl, pc), why))
             count += 1
-            if op == 0xC2 and raw:
+            if op == 0xC2:
                 m16 |= bool(raw[0] & 0x20)
                 x16 |= bool(raw[0] & 0x10)
-            elif op == 0xE2 and raw:
+            elif op == 0xE2:
                 m16 &= not (raw[0] & 0x20)
                 x16 &= not (raw[0] & 0x10)
             elif op == 0x28:  # PLP: the macros' (JMPI) give back the 8-bit widths they found
                 m16 = x16 = False
             last = (last + [op] + list(raw))[-4:]
             pc += n
-            if op == 0x20 and synchr is not None and ((pc - n) & 0xFF0000) | opd == synchr:
+            if op == 0x20 and (base & 0xFF0000) | opd == synchr:
                 pc += 1
         if pc != end + 1:
-            problems.append("%s %s: the disassembly ran past the segment's end" % (bank.name, name))
-    for p in problems:
-        out.append(p)
-    if pending and verbose:
-        out.extend("pending: " + p for p in pend)
-    if not pending:
-        out.extend(pend)
-        problems += pend
-        pend = []
-    return count, len(problems), len(pend)
+            out.append("%s %s: the disassembly ran past the segment's end" % (bank.name, name))
+    for name in TABLE_SEGS[bank.name]:
+        for a in range(segs[name][0], segs[name][1] + 1):
+            if bank.data[a - base] != bank.other[a - base]:
+                out.append("%s %s $%06X %s: moves with the other code bank" % (bank.name, name, a, near(lbl, a)))
+    return count
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Check GW-BASIC's 65816 build for 6502-isms native mode breaks.")
-    ap.add_argument("--bank", action="append", required=True, help="NAME=IMG,MAP,LBL,SHIFTED")
-    ap.add_argument("--pending", action="store_true", help="count GW2-GW5's OEM sites, don't fail them")
-    ap.add_argument("-v", action="store_true")
-    a = ap.parse_args()
-    banks = [Bank(*s.split("=", 1)) for s in a.bank]
-    bad = 0
+    if len(sys.argv) != 4:
+        sys.exit("usage: native.py LINK SHIFTA SHIFTB")
+    link, sa, sb = sys.argv[1:]
+    segs, lbl = segments(link + ".map"), labels(link + ".lbl")
+    banks = [Bank("A", link, sa, sb), Bank("B", link, sb, sa)]
     for b in banks:
-        out = []
-        count, nbad, npend = check(b, banks, a.pending, a.v, out)
-        for l in out:
-            print(l)
-        print("native.py: bank %s, %d instructions, %d problems%s" % (
-            b.name, count, nbad, ", %d OEM sites pending (GW2-GW5)" % npend if a.pending else ""))
-        bad += nbad
-    return 1 if bad else 0
+        b.base = segs["CODE" if b.name == "A" else "CODEB"][0] & 0xFF0000
+    out = []
+    counts = [check(b, banks, segs, lbl, out) for b in banks]
+    for l in out:
+        print(l)
+    print("native.py: %d instructions in code bank A, %d in B, %d problems" % (counts[0], counts[1], len(out)))
+    return 1 if out else 0
 
 
 if __name__ == "__main__":

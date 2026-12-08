@@ -1,18 +1,18 @@
-"""GW-BASIC's answers to ooap's vectors: ooap's contract (d) data (APD1, ooap's docs/plan.md).
+"""GW-BASIC's answers to ooap's vectors: ooap's contract (d) data.
 
 The project's own. `make ooap-data OOAP=<an ooap checkout> OUT=<folder>` runs it:
 
-    python3 -I ooap_data.py --runner RUN6502 --image flat.bin --ooap OOAP --out OUT [--build NAME] [--allow-dirty]
+    python3 -I ooap_data.py --runner RUN816 --image LINK --ooap OOAP --out OUT [--build NAME] [--allow-dirty]
     python3 -I ooap_data.py --compare OUT --ooap OOAP
 
-The first form runs run6502's --ooap-operands mode on each vectors file contract (d) names (FILES, below) in
+The first form runs run816's --ooap-operands mode on each vectors file contract (d) names (FILES, below) in
 OOAP's vectors/, and writes OUT/gwbasic/<set>/<operation>-<format>.gwb, OUT/gwbasic/README.md and
-OUT/gwbasic/SHA256SUMS. The oodos commit written into each file is this checkout's HEAD, so oodos/gwbasic must be
+OUT/gwbasic/SHA256SUMS. The commit written into each file is this checkout's HEAD, so it must be
 clean (--allow-dirty, for a trial, writes it anyway and says so in the README). Nothing in OOAP is written.
 
 The second compares OUT's records with the vectors' expected results, which are ooap's reference model's (ref.gw
 for MBF mode's arithmetic, ref.exact for the rest): per file, how many values differ and how many ERRCODEs differ
-beyond what contract (d) allows (UNF set by the vectors where GW-BASIC is silent). A preview of ooap's AP4.
+beyond what contract (d) allows (UNF set by the vectors where GW-BASIC is silent).
 """
 
 import argparse
@@ -24,7 +24,7 @@ import sys
 import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OODOS = os.path.dirname(HERE)  # the repository's top
+REPO = os.path.dirname(HERE)  # the repository's top
 SETS = ("edge", "basic")
 # Contract (d)'s table, as ooap-0.1's vectors name the files: (the vectors file, the data's name).
 FILES = [("%s-mbf-single-mbf32.vec" % op, "%s-mbf32.gwb" % op)
@@ -47,14 +47,14 @@ def git(*args, cwd):
 
 
 def sign_on(image):
-    """The sign-on's name, as the image holds it: OEMHED (p2/gwinit.s, the OO-1's under 1.x), by flat.lbl."""
+    """The sign-on's name, as the image holds it: OEMHED (GWINIT.ASM), by LINK.lbl, to its comma."""
     lbl = os.path.splitext(image)[0] + ".lbl"
     for line in open(lbl):
         f = line.split()
         if len(f) == 3 and f[2] == ".OEMHED":
-            data = open(image, "rb").read()
-            at = int(f[1], 16) - 0x0300  # the flat image loads at $0300
-            return data[at:data.index(b"\0", at)].decode("ascii")
+            data = open(image + ".a", "rb").read()
+            at = int(f[1], 16) & 0xFFFF
+            return data[at:data.index(b"\0", at)].decode("ascii").split(",")[0]
     sys.exit("ooap_data: no OEMHED in %s" % lbl)
 
 
@@ -65,10 +65,10 @@ def records(path):
 
 
 def generate(args):
-    dirty = git("status", "--porcelain", cwd=OODOS)
+    dirty = git("status", "--porcelain", cwd=REPO)
     if dirty and not args.allow_dirty:
         sys.exit("ooap_data: the repository has changes; commit them (or --allow-dirty for a trial):\n" + dirty)
-    commit = git("rev-parse", "HEAD", cwd=OODOS)
+    commit = git("rev-parse", "HEAD", cwd=REPO)
     ooap_commit = git("rev-parse", "HEAD", cwd=args.ooap)
     ooap_tag = git("describe", "--tags", "--always", "--dirty", cwd=args.ooap)
     build = args.build or sign_on(args.image)
@@ -82,7 +82,7 @@ def generate(args):
             p = subprocess.run([args.runner, args.image, "--ooap-operands", src, "--out", dst, "--commit", commit,
                                 "--build", build], capture_output=True, text=True)
             if p.returncode:
-                sys.exit("ooap_data: run6502 failed on %s:\n%s" % (src, p.stderr))
+                sys.exit("ooap_data: run816 failed on %s:\n%s" % (src, p.stderr))
             data = open(dst, "rb").read()
             vdata = open(src, "rb").read()
             n = struct.unpack_from("<I", data, 20)[0]
@@ -96,13 +96,13 @@ def generate(args):
     readme = [
         "# GW-BASIC's answers to the vectors: contract (d)'s data",
         "",
-        "Made by oodos's GW-BASIC test runner (`oodos/gwbasic/test/run6502.cpp`, its `--ooap-operands` mode, version "
-        "1), driven by `oodos/gwbasic/test/ooap_data.py` (`make -C oodos/gwbasic ooap-data`): each vectors file "
-        "below answered by GW-BASIC 1.x's own routines on the emulated W65C02S. The format is "
+        "Made by OOBASIC's test runner (`test/run816.cpp`, its `--ooap-operands` mode, version "
+        "1), driven by `test/ooap_data.py` (`make ooap-data`): each vectors file "
+        "below answered by OOBASIC's own routines on the emulated W65C816S. The format is "
         "[contract (d)](../contracts/gwbasic.md), version 0.1.",
         "",
-        "- **oodos commit:** `%s`%s" % (commit, " (**with uncommitted changes: a trial, not data**)" if dirty else ""),
-        "- **GW-BASIC build:** %s" % build,
+        "- **OOBASIC commit:** `%s`%s" % (commit, " (**with uncommitted changes: a trial, not data**)" if dirty else ""),
+        "- **The build:** %s" % build,
         "- **The vectors:** ooap `%s` (`%s`)" % (ooap_tag, ooap_commit),
         "- **FLD:** only the records contract (d) covers are taken: from MBF32 the ones to MBF64 (CDBL), from MBF64 "
         "the ones to MBF32 (CSNG); so those files hold fewer records than their vectors.",
@@ -114,7 +114,7 @@ def generate(args):
         "|---|---:|---|---:|---|---|",
     ] + ["| `%s` | %d | `vectors/%s` | %d | `%s` | `%s` |" % (r[0], r[3], r[1], r[2], r[5], r[4]) for r in rows]
     open(os.path.join(args.out, "gwbasic", "README.md"), "w").write("\n".join(readme) + "\n")
-    print("ooap_data: %d files, %d records, in %s/gwbasic (oodos %s, ooap %s)" % (
+    print("ooap_data: %d files, %d records, in %s/gwbasic (oobasic %s, ooap %s)" % (
         len(rows), sum(r[3] for r in rows), args.out, commit[:12], ooap_tag))
 
 

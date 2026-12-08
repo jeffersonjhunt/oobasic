@@ -1,5 +1,5 @@
 #!/bin/sh
-# GW-BASIC's oracle (hw/oodos.md, "The plan, phase 7": testing; question 2): PC-BASIC, in a throwaway
+# The test programs' expected output, from PC-BASIC, in a throwaway
 # container from pinned images only, never installed on this machine. Run by hand, when a test program
 # changes; its outputs are committed as expected text, never PC-BASIC itself (GPLv3).
 #
@@ -11,7 +11,7 @@
 # is what PC-BASIC writes to its standard output, the lines typed shown as typed. If DIR/NAME.typ is there
 # (and no NAME.bas is needed), it is a typed session: the lines typed at the prompt, a program's and commands
 # alike, each ended by a CR, on the standard input of PC-BASIC run with no program, and DIR/NAME.out is its
-# whole transcript (what test_gwbasic_stmts types at GW-BASIC's prompt). The program goes in, and
+# whole transcript. The program goes in, and
 # only the output comes out, by docker cp (the typed lines and the output by docker exec's own streams); the
 # container is removed.
 set -eu
