@@ -1,4 +1,9 @@
-; GIOKYB.ASM @@HEADER@@ pieces: p4/gio86.s, p4/giokyb.s, p6/key.s(partly), res/oem.s(partly)
+; Partly derived from Microsoft GW-BASIC (1983).
+; Copyright (c) Microsoft Corporation. MIT licence, see LICENSE.
+;
+; GIOKYB.ASM: KYBD: as a file, and the keyboard. Microsoft's GIOKYB.ASM, translated from the 8086 to the 65816,
+; but for what is this project's own: EVPOLL, KEYEV, KEYINI, KLEDS, KNO, KONE, KPAUSE, KTRAP, KTSET, KTW, KXLAT,
+; TIMHK, TRPDEV, TXSYNC and the changes marked OO-2.
 
 .include "OOBASIC.INC"
 .include "os.inc"
@@ -19,44 +24,6 @@ POLN            = 16                   ; CHKINT: statements between looks at the
 
 .code
 
-;@@ res/oem.s
-; GW-BASIC's OEM layer for the console, 7a's (hw/oodos.md, "The plan, phase
-; 7": 7a, the console through the BDOS). The release has no OEM code
-; (hw/oodos.md, "GW-BASIC"), so most of this is the project's own. But
-; OUTDO, LPOUT1, CRDO, CRDONZ, CRFIN, FINLPT, FINPRT, ISFLIO, SCNSEM, ITSCTC and
-; CNTCCN are translated from GIO86.ASM, GIOLPT.ASM, BIMISC.ASM, SCNEDT.ASM and
-; GIOKYB.ASM (ledger.txt), and are Microsoft's, under its MIT licence. It
-; stands where GIO86.ASM's device dispatch, SCNEDT.ASM's screen editor and
-; GIOKYB.ASM's keyboard are on the PC, and keeps their entries' contracts:
-;
-;   OUTDO     A to the current output (PTRFIL): the console by function 2,
-;             or LPT1 by LST: (function 5); A, X, Y and the flags kept.
-;             TTYPOS and LPTPOS are the columns: at the width (LINLEN, 80)
-;             the console wraps itself (OODOS's CRT does, as the PC's screen
-;             does). LPT1 is GIOLPT.ASM's LPTSOT: a printable character at
-;             the width goes after a CR LF (CRIFEL); only printable
-;             characters move its column, a CR to 0, a BS back (UPDPOS: a
-;             TAB doesn't); a CR is followed by an LF, and an LF straight
-;             after a CR is dropped (LPOUT1). $FF, which GW-BASIC sends
-;             after a message to mark the line "not typed", counts a column
-;             and isn't sent (the PC shows it as a blank). A disk file's
-;             byte (7c) goes into RUNBUF for P4, its column in FILPOS; a
-;             device's file's (FILDVC) goes to P4 at once (DEVSOT)
-;   CRDO CRDONZ CRFIN  CR LF; CR LF unless at the margin; A = 0 (CRDONZ:
-;                      the console's or LPT1's; no file's comes here yet)
-;   FINLPT FINPRT      LPT1 to its margin; output back to the console, a
-;                      file's run sent and a half-opened FDB freed first
-;   ISFLIO             Z clear when output isn't the console
-;   PINLIN INLIN       a line into BUF by function 10, BUF-1 returned in
-;   QINLIN SINLIN      TXTPTR, as GW-BASIC's buffer: the characters, then a
-;                      zero; a typed line's trailing spaces dropped. Keys
-;                      queued by POLKEY, and a line ERREDT put in BUF
-;                      (PRELOD), are given to function 10 as typed first.
-;                      A ^C in the line is GW-BASIC's break: the line is
-;                      dropped, as POLKEY's ^C (function 10 takes a ^C as a
-;                      character, with bit 3 of the console mode, so it acts
-;                      when the line is ended)
-;   SCNSEM             INPUT's ";": no new line after its line
 ;   POLKEY CHKINT      the keys typed while BASIC runs: function 11 says one
 ;                      waits, function 6 reads it. ^C breaks (ITSCTC, as
 ;                      GIOKYB.ASM's); ^S waits for another key; the others
@@ -64,11 +31,6 @@ POLN            = 16                   ; CHKINT: statements between looks at the
 ;                      line. CHKINT, NEWSTT's, looks once in POLN
 ;                      statements, so a statement doesn't pay a BDOS call
 ;   CHSNS INKEY        INKEY$: a key from the queue, or the null string
-;   SYSTEM SYSTME      the console mode put back, the keys typed ahead
-;                      drained (X2), and the warm boot
-;   FARMISS            a far call made before the loader patched it: can't
-;                      happen once loaded, so it says so and ends
-;@@
 
 KYBINI:         STZ     KYBQIN         ; INITQ
                 STZ     KYBQOUT
@@ -76,21 +38,18 @@ KYBINI:         STZ     KYBQIN         ; INITQ
 
                                        ; break's new line goes to the screen)
 
-; TXSYNC (7d1): the screen's bytes waiting in TXBUF run, if any (TXRUN, one
-; far call: TTYPOS then P6's cursor). TXLEN is 0 in console mode. A, X, Y
-; and the flags used.
+; TXSYNC: the screen's bytes waiting in TXBUF run, if any (TXRUN, one call: TTYPOS then the screen's cursor).
+; TXLEN is 0 in console mode. A, X, Y and the flags used.
 TXSYNC:         LDA     TXLEN
                 BEQ     :+
                 JSL     B_TXRUN
 :               RTS
 
-; TIMHK (7f, the owner's answer 23): ON TIMER's tick hook, OOLIB's (function
-; 80's FT_TICKHOOK, every 1,000 ms, set and taken off by P7's TIMONP and
-; TIMOFP): resident, as a hook must be (no far call, no BDOS, interrupts off,
-; within its 300 cycles). TIMCNT, the seconds left, counted down; at 0 the
-; trap asked for, once until P3 takes it (TIMREQ 0 to 1 and ONGSBF one up, so NEWSTT's poll goes to P3's GOTRP,
-; which turns TIMREQ into TIMER's request: P3's EVTRP) and the count from
-; TIMN again.
+; TIMHK: ON TIMER's tick hook, OOLIB's (function 80's FT_TICKHOOK, every 1,000 ms, set and taken off by TIMONP
+; and TIMOFP): as a hook must be (no call, no BDOS, interrupts off, within its 300 cycles). TIMCNT,
+; the seconds left, counted down; at 0 the trap asked for, once until the statements take it (TIMREQ 0 to 1 and
+; ONGSBF one up, so NEWSTT's poll goes to GOTRP, which turns TIMREQ into TIMER's request: EVTRP) and the count
+; from TIMN again.
 TIMHK:          LDX     #0             ; TIMCNT less 1, 24 bits
 @d:             DEC     TIMCNT,X
                 LDA     TIMCNT,X
@@ -108,13 +67,13 @@ TIMHK:          LDX     #0             ; TIMCNT less 1, 24 bits
                 STA     TIMCNT,X
                 DEX
                 BPL     @r
-                LDA     TIMREQ         ; the trap asked for, once (review round 1, C1:
+                LDA     TIMREQ         ; the trap asked for, once (C1:
                 BNE     @x             ; ONGSBF counted only as TIMREQ goes 0 to 1)
                 INC     TIMREQ
                 INC     ONGSBF
 @x:             RTS
 
-; TRPDEV (GW5): NEWSTT's TRPOLL's, while a trap is on: every 8th time, 816/sio.s's DEVPOL (ON TIMER's seconds, COM2's
+; TRPDEV: NEWSTT's TRPOLL's, while a trap is on: every 8th time, OEMCOM.ASM DEVPOL (ON TIMER's seconds, COM2's
 ; count into RXCNT + 1). A, X and Y used.
 TRPDEV:         DEC     POLC8
                 BNE     :+
@@ -123,41 +82,29 @@ TRPDEV:         DEC     POLC8
                 JSL     B_DEVPOL
 :               RTS
 
-; EVPOLL (7d1, hw/oodos.md, "The OEM layer": V2): the event queue (layout 2,
-; EVAREA) taken from its tail, in order. A key pressed goes to P6's KEYEV,
-; one far call, which queues its code in KYBQ; a break it reports goes to
-; ITSCTC. 7f: every other event goes to P7's EVP7, one far call, Y its
-; slot's offset in the queue (EVAREA + EV_QUEUE + Y), which takes a note's
-; end (EK_SOUND: SNDEV) and a controller's change (EK_CTL: STREV) and drops
-; the rest; a key's release is dropped here. The repeat (the
-; owner's answer 8): the last key KEYEV says repeats, while it is held
-; (EV_KEYS), again 500 ms after its press and every 33 ms after that, by
-; EV_MS. A, X, Y and the flags used.
-; (CPU816, GW3: 816/scr.s's EVP816 reads the input group's queue, each key to KEYEV; the card repeats the keys, by
-; IN_CONFIG. A $80 back: the break.)
+; EVPOLL (V2): the event queue (layout 2, EVAREA) taken from its tail, in order. A key pressed goes to KEYEV,
+; one call, which queues its code in KYBQ; a break it reports goes to ITSCTC. every other event goes to EVP7,
+; one call, Y its slot's offset in the queue (EVAREA + EV_QUEUE + Y), which takes a note's end (EK_SOUND: SNDEV)
+; and a controller's change (EK_CTL: STREV) and drops the rest; a key's release is dropped here. The repeat: the
+; last key KEYEV says repeats, while it is held (EV_KEYS), again 500 ms after its press and every 33 ms after
+; that, by EV_MS. A, X, Y and the flags used. (OEMSCN.ASM EVP816 reads the input group's queue, each key to
+; KEYEV; the card repeats the keys, by IN_CONFIG. A $80 back: the break.)
 EVPOLL:         JSL     B_EVP816
                 ASL     A
                 BCC     :+
                 JMP     ITSCTC
 :               RTS
 
-;@@ p4/giokyb.s
-; GIOKYB.ASM's KYBD: device, translated, in block P4 (hw/oodos.md, "The plan,
-; phase 7": 7c, the devices as files): a file OPENed on "KYBD:" for input,
-; read from the keys typed.
-;
-;   KYBDSP          its functions, by GIO86U's G_* (TBLDSP's table): its
-;                   output, column and width are the screen's (p4/gioscn.s)
+;   KYBDSP          its functions, by GIO86U's G_* (TBLDSP's table): its output, column and width are the
+;                   screen's (GIOSCN.ASM)
 ;   KYBEOF          EOF: the next key read (waited for); ^Z the end
 ;   KYBLOC KYBLOF   LOC: the keys waiting; LOF: the room in the queue
 ;   KYBOPN          OPEN: input only (a random OPEN made input)
 ;   KYBSIN          the next key; ^Z is the end
 ;
-; OO-1: the keys are the OEM's queue (res/oem.s's KYBQ, CHSNS's: POLKEY
-; fills it, ^C breaks); KYBSIN reads them by INCHRI (the OEM's: CHSNS until a
-; key comes), where the 8086's KEYIN works the screen editor's cursor (7d).
-; The two-byte keys are 7d's. KYBINI is the OEM's (res/oem.s).
-;@@
+; OO-2: the keys are the OEM's queue (GWDATA.ASM KYBQ, CHSNS's: POLKEY fills it, ^C breaks); KYBSIN reads them
+; by INCHRI (the OEM's: CHSNS until a key comes), where the 8086's KEYIN works the screen editor's cursor. The
+; two-byte keys are. KYBINI is the OEM's (GIOKYB.ASM).
 
 ; KYBEOF (GIOKYB.ASM 138): BX -1 at the end, else 0: the next key read, ^Z
 ; the end, else backed up (SI is always a file's here).
@@ -200,9 +147,8 @@ NUMQ:           LDA     KYBQIN
                 AND     #KYBQLN - 1
                 RTS
 
-; KYBOPN (203): A the device id: input only, and a random OPEN made input.
-; OO-1: the width 255 and the column 0 (the 8086 passes on whatever DX the
-; OPEN left; a keyboard file is never written).
+; KYBOPN (203): A the device id: input only, and a random OPEN made input. OO-2: the width 255 and the column 0
+; (the 8086 passes on whatever DX the OPEN left; a keyboard file is never written).
 KYBOPN:         LDX     FILMOD
                 CPX     #MD_RND
                 BNE     KYBOPX
@@ -214,88 +160,10 @@ KYBOPX:         LDX     #255
                 LDX     #MD_SQI
                 JMP     INIFDB
 
-;@@ p4/gio86.s
-; GIO86.ASM's file statements, functions and file data blocks, translated, in
-; block P4, the file layer (hw/oodos.md, "The plan, phase 7": 7c):
-;
-;   OPEN           OPEN mode, [#]n, name[, len] and OPEN name [FOR mode] AS
-;                   [#]n [LEN = len] (PORLEN, PNRLEN, PRLENC: the length)
-;   CLOSE          CLOSE [[#]n[, [#]n ...]]: the files named, or all
-;   EOF LOC LOF     the functions, from FILFNP (the resident FILFUN's)
-;   POFNUM PRFNUM   [#]n, #n, n: a file number (GETNZB)
-;   FILINP FILGET   PRINT #, WRITE #, INPUT #'s file: PTRFIL at its FDB
-;   FILSET FILSCN   (FILSCN: the number, its FDB and its mode)
-;   GETPTR          VARPTR(#n)'s: file n's FDB (its F_MODE's address)
-;   OPNFIL          a file opened (its device's open: DSKOPN, p4/giodsk.s, ...)
-;   CLSALP CLSFIL   every file closed, or one
-;   INCHR INCHRE    the next byte from PTRFIL's file (INCHR: Input past end at
-;   INDSKC INCHSI   its end; the others C set), BAKCHR to back one up
-;   NAMSCN PARDEV   a file's name, drive and type to FILNAM
-;   INIFDB FDBPTR   an FDB made, or found by its number; FFREE frees one
-;   FALLOC XFRSTR   and a random file's FIELD buffer taken from the string
-;   UPDSTD SKPNAM   space, or given back, the strings moved (FIVEO.ASM's
-;                   SKPNAM)
-;   DPUTG           GET and PUT [#]n[, record] of a random file (GWSTS.ASM's
-;                   PUT and GET, p4/gwsts.s, come here)
-;   PTRDSP SIDSP    the device's function for an FDB (DVPTR's: the disk's
-;   TBLDSP CDEVID   DSKDSP, LPTDSP, ...); DEVBIN a device's block input
-;   DEVBIN          (LOAD's); CRIFEL UPDPOS, the devices' output's column
-;   CRIFEL UPDPOS   and width rules; GIOINP (GIOINI's DOALDV) their start
-;   GIOINP
-;   PRGFIL NAMBAS   file 0 opened for LOAD, SAVE and MERGE, ".BAS" the type
-;   NULOPN          if it has none (7c's LOAD step); NULOPM in a mode (LIST's
-;   NULOPM          file, p2/gwlist.s)
-;   SCDASC SCDBIN   PTRFIL's file made text, or binary
-;   FSTLOD INPBLK   a tokenised program read (the disk's DFSTLD)
-;   BSAVEP BLOADP   BSAVE and BLOAD (7c's tail), once the home block has
-;   OUT16 INP16     parsed them (BPARMS: p8/far4.s), their header's words
-;   BINSAV BINPSV   and one written (OUTBLK: the disk's DEVBOT, each byte
-;   OUTBLK DEVBOT   out)
-;
-; and the project's own (the OO-1's, beside them):
-;
-;   FILFNP          FILFUN's dispatch (res/far4.s): EOF, LOC, LOF, INPUT$
-;   FLUSHP FLUSHR   OUTDO's run (RUNBUF, res/oem.s) to PTRFIL's file, the 8086's
-;                   OUTDO and PTRDSP for each byte
-;   FINPRP          FINPRT's part (res/oem.s): the run sent, FREFDB's FDB freed
-;   SETPTR          PTRFIL set, the run for the old one sent first, and a
-;                   file's column (FILPOS, the device's), width (FILWID)
-;                   and kind (FILDVC) for the resident core
-;   DEVSOT          OUTDO's byte for a device's file (res/oem.s)
-;   INCHRI          the console's next key, unechoed (GIOKYB.ASM's: the OEM's)
-;   GETDAT          a random file's FIELD buffer's address (FDDAT)
-;   PRGFIN          DSKCOM.ASM's: output to the console, file 0 closed, TXTPTR
-;                   from TEMP (here for INCHR's NOTCHN, the first to need it)
-;
-; The FDBs are a table in this block's RAM (FDBTAB), one for each file number
-; 0 to NMFILE: OO-1 (V1, route (c)), where the 8086 allocates them in the
-; string space as a chain (FALLOC, FFREE, XFRSTR). So a file's FCB and
-; record buffer are reached only while P4 is in W3, and the BDOS reads and
-; writes a record straight into the buffer at its address here, through the
-; W3 block its entry saved. FDBP is the 8086's SI; the pseudo-registers its
-; other registers, as elsewhere. The 8086's file numbers may be any of
-; 1-255 (its FDBs only take memory); here a number past NMFILE is Bad file
-; number, as GW-BASIC's own /F: makes it later (OO-1). A file's device is a
-; disk, or one of GIOTBL.ASM's table (p4/giotbl.s: KYBD, SCRN, CONS, LPT1-3,
-; COM1-2, the 7c devices step's), each with its functions (SIDSP, TBLDSP); a
-; device's file's bytes go to P4 one at a time (DEVSOT), not as runs.
-;
-; A random file's FIELD buffer (the 8086's FD_DAT, the FDB's last field) is
-; in the TPA, as the plan has it (the string functions read a FIELDed string
-; there): FALLOC takes it from the top of the string space when the file is
-; opened, as the 8086's FALLOC takes the whole FDB, and FFREE gives it back,
-; moving the strings (XFRSTR). So it costs no byte until a random file is
-; open, and then its LEN. Its address is FDDAT's, by the file's number
-; (OO-1: the FDB's own size is kept).
-;
-; The far call rule: every routine here returns by RTS, or ends in an error
-; or a tail call to resident code that returns (FINPRT, MAKINT, PUTNEW).
-;@@
-
 ; INCHRI (GIOKYB.ASM's, the OEM's: the project's own): the next key typed,
 ; not echoed, waited for (CHSNS: the keys polled, ^C breaks).
 INCHRI:         JSR     CHSNS
-                BNE     @x             ; (GW3: none queued, so the next poll's first read waits, in screen mode: the
+                BNE     @x             ; (none queued, so the next poll's first read waits, in screen mode: the
                 LDA     #1             ; wait sleeps; the console's mode doesn't read it)
                 STA     f:EVWAIT
                 BRA     INCHRI
@@ -315,11 +183,9 @@ KB1X:           CLC
 
 ; --- POLKEY, CHKINT (GIOKYB.ASM 346; GWSTS.ASM 996) ---------------------------------------
 
-; CHKINT: NEWSTT's look at the keys, every POLN statements; in screen
-; mode (7d1) EVPOLL's at every statement (A, X, Y and the flags not kept:
-; NEWSTT needs none).
-; (CPU816, GW3: in screen mode EVPOLL's every 8th statement, the plan's section 5 and the owner's answer 7 (b): an
-; OS_CALL each, where 1.x's read memory.)
+; CHKINT: NEWSTT's look at the keys, every POLN statements; in screen mode EVPOLL's at every statement (A, X, Y
+; and the flags not kept: NEWSTT needs none). (in screen mode EVPOLL's every 8th statement, (b): an OS_CALL
+; each, where OODOS 1.x's read memory.)
 CHKINT:         BIT     SCRMOD
                 BPL     :+
                 DEC     POLCNT
@@ -343,7 +209,7 @@ POLKEY:         PHP
                 PHA
                 PHX
                 PHY
-                BIT     SCRMOD         ; 7d1: the event queue, what was printed
+                BIT     SCRMOD         ; the event queue, what was printed
                 BPL     GETKLP         ; on the screen first (a wait for a key
                 JSR     TXSYNC         ; may follow: INPUT$, INKEY$)
                 JSR     EVPOLL
@@ -378,11 +244,10 @@ POLKYX:         PLY
                 PLP
                 RTS
 
-; ITSCTC: the break. The keyboard queue emptied, both stacks and the text
-; pointer as the statement began (SAVSTK, SAVTXT); then CNTCCN, which goes
-; to STOP as GW-BASIC's does: "Break in 20", or in direct mode nothing.
-; (The music's reset, SNDRST, is 7f's.)
-ITSCTC:         JSL     B_SNDRST         ; 7f: the music stopped (POLKEY's SNDRST)
+; ITSCTC: the break. The keyboard queue emptied, both stacks and the text pointer as the statement began
+; (SAVSTK, SAVTXT); then CNTCCN, which goes to STOP as GW-BASIC's does: "Break in 20", or in direct mode
+; nothing. (The music's reset, SNDRST, is.)
+ITSCTC:         JSL     B_SNDRST         ; the music stopped (POLKEY's SNDRST)
                 JSR     KYBINI
                 LDX     SAVSTK
                 TXSS
@@ -397,7 +262,7 @@ ITSCTC:         JSL     B_SNDRST         ; 7f: the music stopped (POLKEY's SNDRS
                 JSR     CNTCCN         ; (its return, popped by STOP's CONPOP)
 CNTCCN:         BIT     SCRMOD         ; EDTBRK: to a new line, AUTO ended
                 BPL     @con
-                JSL     B_EDTBRK         ; (7d1: P6's, past the logical line)
+                JSL     B_EDTBRK         ; (the screen's, past the logical line)
                 BRA     :+
 @con:           JSR     CRDO
 :               STZ     AUTFLG
@@ -438,16 +303,15 @@ CHSNS:          JSR     POLKEY
 @none:          LDX     #0
                 RTS
 
-; INKEY$: a one-character string of the next key, or the null string (the
-; 8086's DSEGZ, a zero in the data). A console key is one byte: the PC's
-; two-byte keys and INKMAP are 7d's, with the screen's keyboard.
+; INKEY$: a one-character string of the next key, or the null string (the 8086's DSEGZ, a zero in the data). A
+; console key is one byte: the PC's two-byte keys and INKMAP are with the screen's keyboard.
 INKEY:          JSR     CHRGTR
                 JSR     CHSNS
                 BNE     :+
-                JSR     YIELD          ; (GW5, the owner's answer 17: nothing waits, the slice given away, where
-                BRA     NULRT          ;   group $04 has PROC_YIELD: 816/bdos.s)
+                JSR     YIELD          ; (nothing waits, the slice given away, where
+                BRA     NULRT          ;   group $04 has PROC_YIELD: OODOS.ASM)
 :
-                CMP     #0             ; 7d1: 0 and a scan code, the PC's two-byte
+                CMP     #0             ; 0 and a scan code, the PC's two-byte
                 BNE     INKEY1         ; key: only the screen's keyboard gives
                 BIT     SCRMOD         ; them (in console mode a 0 is one key),
                 BPL     INKEY1         ; and only if its scan code is queued
@@ -483,41 +347,24 @@ NULRT:          LDA     #<DSEGZ
 
 .segment "CODEB"
 
-;@@ p6/key.s
-; Block P6's keyboard, from the event queue alone (hw/oodos.md, "The OEM
-; layer": V2; 7d1). The project's own: the OEM's KEYINP, which on the PC
-; maps the BIOS's keys, and its maps; KEYIN's and KEYSIN's waits follow
-; GIOKYB.ASM's.
-;
-;   KEYEV     the resident EVPOLL's far call for each key pressed (A its HID
-;             usage, X the modifiers), or repeating (EVPOLL's own repeat,
-;             the owner's answer 8): its code queued (KYBQ) as the PC gives
-;             it to INKEY$: a character, or 0 and a scan code for a key with
-;             none; Ctrl-C the break (A = $80 back, EVPOLL's to take); Ctrl-S
-;             the pause, here, until another key (dropped; Ctrl-C breaks);
-;             Caps Lock GW-BASIC's own, on at start-up, its light by function
-;             81's IN_LEDS. An unshifted F1-F10 (59-68, GIOKYB.ASM's
-;             CHKFKY) whose soft key (STRTAB) has a text queues the text
-;             instead, whole or not at all if the queue hasn't room for it
-;             (7d2, the owner's answer 2; the source expands it as it is
-;             read, CHSNS's GETFKY). Then the key's cooked twin drained (W1:
-;             while function 11 says ready, function 6 reads and drops). A =
-;             $40 back if the key repeats, else 0
+;   KEYEV     EVPOLL's call for each key pressed (A its HID usage, X the modifiers), or repeating (EVPOLL's own
+;             repeat): its code queued (KYBQ) as the PC gives it to INKEY$: a character, or 0 and a scan code
+;             for a key with none; Ctrl-C the break (A = $80 back, EVPOLL's to take); Ctrl-S the pause, here,
+;             until another key (dropped; Ctrl-C breaks); Caps Lock GW-BASIC's own, on at start-up, its light by
+;             function 81's IN_LEDS. An unshifted F1-F10 (59-68, GIOKYB.ASM's CHKFKY) whose soft key (STRTAB)
+;             has a text queues the text instead, whole or not at all if the queue hasn't room for it (the
+;             source expands it as it is read, CHSNS's GETFKY). Then the key's cooked twin drained (while
+;             function 11 says ready, function 6 reads and drops). A = $40 back if the key repeats, else 0
 ;   KEYINI    Caps Lock on, its light
-;   KTSET     7f: C clear, A nonzero if a key's trap is on (P3's POLUPD); C
-;             set, KEY 15-20's definition n - 15 in A, X its shift state
-;             (KBflag in EV_MODS's order: bit 0 Ctrl, 1 a Shift, 2 Alt, 6
-;             Caps Lock; Num Lock's dropped: the owner's answer 15), Y the
-;             key's HID usage (0 never: the home block's parse, from the scan
-;             code)
+;   KTSET     C clear, A nonzero if a key's trap is on (POLUPD); C set, KEY 15-20's definition n - 15 in A, X
+;             its shift state (KBflag in EV_MODS's order: bit 0 Ctrl, 1 a Shift, 2 Alt, 6 Caps Lock; Num Lock's
+;             dropped), Y the key's HID usage (0 never: the statements' parse, from the scan code)
 ;
-; ON KEY(n) (7f, the manual's pp. 144-148): while a key's trap is on, a key
-; pressed is matched before it is queued: keys 1-14 by the PC's code that
-; KXLAT gives (0 and F1-F10's 59-68, the cursor keys' 72, 75, 77, 80), then
-; 15-20 by their definitions (the usage, and the shift state: either Shift,
-; Ctrl, Alt, Caps Lock as GW-BASIC latches it); a match is P3's EVTRP, and a
-; key it traps (the trap on, a program running) is dropped, not queued
-; (p. 145). Ctrl-C is the break before any trap (OO-1, recorded).
+; ON KEY(n) (the manual's pp. 144-148): while a key's trap is on, a key pressed is matched before it is queued:
+; keys 1-14 by the PC's code that KXLAT gives (0 and F1-F10's 59-68, the cursor keys' 72, 75, 77, 80), then
+; 15-20 by their definitions (the usage, and the shift state: either Shift, Ctrl, Alt, Caps Lock as GW-BASIC
+; latches it); a match is EVTRP, and a key it traps (the trap on, a program running) is dropped, not queued (p.
+; 145). Ctrl-C is the break before any trap (OO-2, recorded).
 ;   KEYSIN    the next byte of the keyboard queue, waited for with the
 ;             editor's cursor shown, the cooked keys drained each time round
 ;   KEYIN     the editor's next key: A AL; C set for a two-byte one, X its
@@ -525,9 +372,8 @@ NULRT:          LDA     #<DSEGZ
 ;             codes); a PC two-byte key with no function (a function key with
 ;             no text, a shifted one) is passed over
 ;
-; The US layout, as OOUI's UCHAR has it; the keypad as digits (Num Lock on).
-; (7f: KTSET's entry is p6/scpag.s's, P6's last file.)
-;@@
+; The US layout, as OOUI's UCHAR has it; the keypad as digits (Num Lock on). (KTSET's entry is OEMSCN.ASM's, the
+; screen's last file.)
 
 ; KEYIN (GIOKYB.ASM 271): the editor's key. ESC is the line's delete
 ; (CHRLDL), as the PC's; 0 and a scan code an editor function by EDSCN.
@@ -563,7 +409,7 @@ KEYSIN:         JSR     A_CHSNS
                 JSR     SCNPOS
                 JSR     SETCSR
                 JSR     FLUSH6
-@w:             LDA     #1             ; (GW3: the queue empty, so the poll's first read waits: the wait sleeps)
+@w:             LDA     #1             ; (the queue empty, so the poll's first read waits: the wait sleeps)
                 STA     f:EVWAIT
                 JSR     A_CHSNS
                 BEQ     @w
@@ -574,8 +420,8 @@ KEYSIN:         JSR     A_CHSNS
                 PLA
                 RTS
 
-; KTRAP (7f): the key (KUSE, KMOD; KXLAT's KTWO, KC2) against the traps: C set
-; back if P3's EVTRP took it (its trap on, a program running).
+; KTRAP: the key (KUSE, KMOD; KXLAT's KTWO, KC2) against the traps: C set back if EVTRP took it (its trap on, a
+; program running).
 KTRAP:          LDA     KTWO           ; keys 1-14: F1-F10 (59-68), 72 75 77 80
                 BEQ     @def
                 LDA     KC2
@@ -649,7 +495,7 @@ KEYEV:          STA     KUSE
                 BNE     @t
                 LDA     #$80
                 RTS
-@t:             LDA     KTON           ; 7f: a key's trap on?
+@t:             LDA     KTON           ; a key's trap on?
                 BEQ     @nt
                 JSR     KTRAP
                 JCS     @none          ; trapped: not queued
@@ -713,9 +559,8 @@ KEYEV:          STA     KUSE
 @none:          LDA     #0
                 RTS
 
-; KPAUSE: GIOKYB.ASM's CNTCCN pause: the queue read until a key that isn't
-; ^S, dropped; ^C: A = $80 (the break), else 0.
-; (GW3: the input group's queue, each event waited for: 816/scr.s's INRDW.)
+; KPAUSE: GIOKYB.ASM's CNTCCN pause: the queue read until a key that isn't ^S, dropped; ^C: A = $80 (the break),
+; else 0. (the input group's queue, each event waited for: OEMSCN.ASM INRDW.)
 KPAUSE:         JSR     INRDW
                 BCS     @go            ; (the call refused: the pause ends)
                 LDA     f:EVB + IE_KIND
@@ -805,7 +650,7 @@ KX_plain:         LDA     KMOD
                 LDA     KUSE           ; Alt and a digit: 0, 120-129
                 CMP     #$28
                 BCC     :+
-                CMP     #$2D           ; (7g's G6, F8; the manual's App. D)
+                CMP     #$2D           ; (the manual's App. D)
                 BCC     KNO            ; Alt and - or =: 0, 130, 131
                 CMP     #$2F
                 BCS     KNO
@@ -899,10 +744,10 @@ KX_pad:           CMP     #$54
 
 ; KLEDS: the keyboard's lights (function 81's IN_LEDS): Caps Lock as CAPS, Num Lock on.
 KLEDS:
-                LDA     CAPS           ; (GW3: by IN_CONFIG, 816/scr.s's KLED816)
+                LDA     CAPS           ; (by IN_CONFIG, OEMSCN.ASM KLED816)
                 JMP     KLED816
 
-; KTSET (7f): see above.
+; KTSET: see above.
 KTSET:          BCS     @def
                 STA     KTON
                 RTS
@@ -952,7 +797,7 @@ ALTLET:         .byte   30, 48, 46, 32, 18, 33, 34, 35, 23, 36, 37, 38, 50
 NAVP:           .byte   82, 71, 73, 83, 79, 81, 77, 75, 80, 72
 NAVC:           .byte   82, 119, 132, 83, 117, 118, 116, 115, 80, 72
 KPAD:           .byte   "/*-+", 13, "1234567890."
-; KCUR (7f): keys 11-14's codes, Cursor Up, Left, Right, Down (the manual's p. 148).
+; KCUR: keys 11-14's codes, Cursor Up, Left, Right, Down (the manual's p. 148).
 KCUR:           .byte   72, 75, 77, 80
 ; EDSCN, EDFUN: the editor's keys (the IBM editor's): Up, Down, Left,
 ; Right, Home, End, Ins, Del, Ctrl-Left, Ctrl-Right, Ctrl-End, Ctrl-Home.
@@ -971,7 +816,7 @@ KTWO:           .res    1
 KROOM:          .res    1              ; the queue's room
 KSX:            .res    1              ; the soft key's text, its place in STRTAB
 CAPS:           .res    1              ; bit 7: Caps Lock on
-KTON:           .res    1              ; 7f: nonzero while a key's trap is on (KTSET)
+KTON:           .res    1              ; nonzero while a key's trap is on (KTSET)
 KTNX:           .res    1              ;   KTSET's and KTRAP's
 KDUSE:          .res    NMKEYD         ; KEY 15-20: each one's usage (0: none, or never),
 KDFLG:          .res    NMKEYD         ;   and its shift state

@@ -1,4 +1,8 @@
-; MACLNG.ASM @@HEADER@@ pieces: p3/maclng.s
+; Derived from Microsoft GW-BASIC (1983).
+; Copyright (c) Microsoft Corporation. MIT licence, see LICENSE.
+;
+; MACLNG.ASM: the macro language that DRAW and PLAY share. Microsoft's MACLNG.ASM, translated from the 8086 to
+; the 65816.
 
 .include "OOBASIC.INC"
 
@@ -33,14 +37,9 @@
 .code
 .endif
 
-;@@ p3/maclng.s
-; MACLNG.ASM, the macro language's driver, translated, in block P3 (hw/oodos.md,
-; "The plan, phase 7": 7e2, U4; the owner's answer 1: DRAW's parsing in P3):
-;
-;   MACLNG    A/X a command table (p3/draw.s's DRWTAB): the string formula
-;             at TXTPTR evaluated, and its commands run, each its routine
-;             called with DX its number (1 if none) and C set if one was
-;             given; X's strings in turn
+;   MACLNG    A/X a command table (ADVGRP.ASM DRWTAB): the string formula at TXTPTR evaluated, and its commands
+;             run, each its routine called with DX its number (1 if none) and C set if one was given; X's
+;             strings in turn
 ;   MCLXEQ    X name; or X with VARPTR$: that string run, then the rest
 ;   FETCHR    the next character, spaces passed over, lower case made upper
 ;             (C clear at the end); FETCHZ the same, the end Illegal
@@ -49,15 +48,12 @@
 ;             character in A, VALSC2 the digits); VARGET =name;
 ;   SCNVAR    a name to ";" (or VARPTR$'s 3 bytes): its value in the FAC
 ;
-; What the 8086 pushes for each string (its address and length) goes on the
-; 6502's stack, 3 bytes a level, an address of 0 the end, as the source's
-; dummy entry; MCLXEQ checks for room as the source's GETSTK (the BASIC stack
-; and the 6502's). VALSCN counts its "-" signs (each the source's NEGD,
-; negating once more) and negates at the end. MCLOUT keeps the first string's
-; address, for DRAW's P (p3/draw.s: its queue kept below it, OO-1). PLAY (7f)
-; takes its own copy, this file assembled again into P7 (p7/maclng.s); MCLC2,
-; the command's character x 2, is exported for PLAY's notes (PLYNOT).
-;@@
+; What the 8086 pushes for each string (its address and length) goes on the 6502's stack, 3 bytes a level, an
+; address of 0 the end, as the source's dummy entry; MCLXEQ checks for room as the source's GETSTK (the BASIC
+; stack and the 6502's). VALSCN counts its "-" signs (each the source's NEGD, negating once more) and negates at
+; the end. MCLOUT keeps the first string's address, for DRAW's P (ADVGRP.ASM: its queue kept below it, OO-2).
+; PLAY takes its own copy, this file assembled again into the sound and clock code (MACLNG.ASM); MCLC2, the
+; command's character x 2, is exported for PLAY's notes (PLYNOT).
 
 ; --- MACLNG (MACLNG.ASM 32) -------------------------------------------------------------------
 
@@ -77,7 +73,7 @@ MCLNEW:         JSR     FRESTR
                 BEQ     MCLOOP         ; no address: nothing pushed
                 LDA     RDH
                 BEQ     MCLOOP         ;   nor a null string
-                LDA     MCLOUT         ; (OO-1) the first string's address
+                LDA     MCLOUT         ; (OO-2) the first string's address
                 ORA     MCLOUT + 1
                 BNE     :+
                 LDA     RCL
@@ -109,7 +105,7 @@ MCLSCN:         JSR     FETCHR         ; a command
                 LDA     MCLTAB + 1
                 STA     PTR + 1
 MSCNLP:
-                JSR     MCLR0          ; (GW4: the table's, in this block's code bank)
+                JSR     MCLR0          ; (the table's, in this block's code bank)
                 ASL     A
                 BNE     :+
                 JMP     FCERR          ; its end: no such command
@@ -151,9 +147,8 @@ MNOARG:         JSR     MCLGO          ; the command, back to the next
 
 MCLGO:          JMPI    MCLJMP
 
-; MCLR0, MCLRY (GW4): A the command table's byte at (PTR) or (PTR),Y, in the
-; code bank this copy runs in (DBR is the workspace's: P3's DRAW in bank A, P7's
-; PLAY in bank B); N and Z A's, C, X and Y kept.
+; MCLR0, MCLRY: A the command table's byte at (PTR) or (PTR),Y, in the code bank this copy runs in (DBR is the
+; workspace's: DRAW in bank A, PLAY in bank B); N and Z A's, C, X and Y kept.
 MCLR0:          PHY
                 LDY     #0
                 JSR     MCLRY
@@ -375,4 +370,4 @@ MCLLEN:         .res    1              ;   and those left
 MCLC2:          .res    1              ; the command's character x 2
 MCLJMP:         .res    2              ; its routine
 MCLNEG:         .res    1              ; VALSCN: the "-" signs' count, odd: negated
-MCLOUT:         .res    2              ; the first string's address (OO-1: DRAW's P)
+MCLOUT:         .res    2              ; the first string's address (OO-2: DRAW's P)

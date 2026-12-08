@@ -1,4 +1,7 @@
-; NEXT86.ASM @@HEADER@@ pieces: p8/next86.s, res/next86.s
+; Derived from Microsoft GW-BASIC (1983).
+; Copyright (c) Microsoft Corporation. MIT licence, see LICENSE.
+;
+; NEXT86.ASM: NEXT. Microsoft's NEXT86.ASM, translated from the 8086 to the 65816.
 
 .include "OOBASIC.INC"
 
@@ -7,19 +10,14 @@
 
 .code
 
-;@@ p8/next86.s
-; NEXT86.ASM, translated: NEXT, in the home block, P8 (hw/oodos.md, "The plan, phase 7").
-;
 ;   NEXT     the statement: NEXT [v[,v...]]
 ;   NEXTS    FOR's way in, with the start value (NXTFLG 0): the loop's first
 ;            test, so a loop that runs no times goes on past its NEXT
 ;
-; The FOR entry is on the BASIC stack (p8/gwmain.s has its layout). The
-; 8086 cuts its stack at the entry, re-pushes parts of it while it works and
-; pushes the token back to loop (NXTCON); here the entry stays where it is,
-; SSP at it, and the values are read from it by FORPTR. NEWSTT's return
-; stays on the 6502's stack: NEXT returns to it.
-;@@
+; The FOR entry is on the BASIC stack (GWMAIN.ASM has its layout). The 8086 cuts its stack at the entry,
+; re-pushes parts of it while it works and pushes the token back to loop (NXTCON); here the entry stays where it
+; is, SSP at it, and the values are read from it by FORPTR. NEWSTT's return stays on the 6502's stack: NEXT
+; returns to it.
 
 NF1:            JMP     NFERR
 
@@ -211,11 +209,6 @@ NXTPTR:         LDA     NXTVAR
                 RTS
 
 .data
-
-;@@ res/next86.s
-; NEXT86.ASM's variables for the home block's NEXT (p8/next86.s): resident, as
-; the home block reaches fixed RAM at any time (hw/oodos.md, "The plan, phase 7": 7c's home block).
-;@@
 
 ; GWDATA.ASM's
 NXTFLG:         .res    1              ; 0: FOR's first test; else NEXT's

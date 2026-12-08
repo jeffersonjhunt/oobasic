@@ -1,4 +1,8 @@
-; MATH2.ASM @@HEADER@@ pieces: p1/dmath.s, p1/fin.s, p1/fout.s, p1/trans.s, res/math2.s, res/mathfar.s
+; Derived from Microsoft GW-BASIC (1983).
+; Copyright (c) Microsoft Corporation. MIT licence, see LICENSE.
+;
+; MATH2.ASM: arithmetic: the rest of it, beside MATH1.ASM. Microsoft's MATH2.ASM, translated from the 8086 to
+; the 65816.
 
 .include "OOBASIC.INC"
 
@@ -11,25 +15,6 @@
 .import SETDB, SIGNS, TMERR, VADDH, VCMPM, VINT, VMOVAF, VMOVM, VMVFM, VMVMF, VNEG, VPOPF, VPSHF, ZERO
 
 .code
-
-;@@ p1/fin.s
-; Number input, in block P1 (hw/oodos.md, "The plan, phase 7"): the text at
-; TXTPTR to the FAC, for VAL, INPUT and READ, and for digits typed where
-; they weren't tokenised. From MATH1.ASM and MATH2.ASM:
-;
-;   $FIN $FINDB           the number, its own type or double (MATH1)
-;   $FIDIG                a digit more (MATH2)
-;   $FINEX                the exponent (MATH2)
-;   $FINE                 times 10^(exponent - digits past the point) (MATH1)
-;   $FIND $FINS           "#" and "!" (MATH2)
-;   $CHKEL                "E" of ELSE or EQV, not an exponent (MATH1)
-;   $CONI2                -32768 back to an integer (MATH1)
-;
-; and GWMAIN.ASM's $FLGOC (FINOVC), which $FIN returns through: OVCSTR says
-; whether an overflow was printed, for INPUT, and the overflow mode goes back
-; to normal. The 8086 keeps DI, CX, SI and DX through these; here they are
-; FINDI, FINCX, FINSI and FINDX in zero page (gwbasic.inc).
-;@@
 
 ; --- $FIDIG: a digit more (MATH2.ASM 21) ----------------------------------------
 
@@ -205,28 +190,12 @@ FC20:           STZ     FINSI          ; a forced number: no exponent
                 INCW    TXTPTR         ; past the "#" or "!"
                 RTS
 
-;@@ res/math2.s
-; MATH2.ASM, translated: the resident part (hw/oodos.md, "The plan, phase
-; 7": single and integer arithmetic with their conversions). In the 8086's
-; order:
-;
-;   $FS $CSD $FD $CDS $CSI $FI $CINC   forcing a value's type (FINFC)
-;   $FLT                               integer to single
-;   $FMULS                             single multiply
-;   $INT $QINT                         INT, and the integer part
-;   $NORMS                             single normalisation
 ;   $ROUNS $ROUNM PAKSP                single rounding and packing
-;
-; The rest is block P1's (p1/): $FIDIG $FINEX and the input forcing, $FMULD,
-; number output ($FOTAN $FOTED $FOTCV $FOTNV $FOUT $SIGD), $DINT, $LOG,
-; $NORMD, $POLY, $RND and $ROUND. Left out: the PRINT USING code ($PUF,
-; $PUFOT, $PUI), 7b's.
 ;
 ; The 8086 multiplies with MUL and divides with DIV; the 6502 shifts and
 ; adds. Each routine gives the 8086's result bit for bit: where the 8086
 ; keeps only part of a product, so does this, and the reference model
 ; (mbf.py) checks it.
-;@@
 
 ; --- FINFC: forcing types -----------------------------------------------------
 
@@ -392,44 +361,9 @@ FLT10:          LDA     RDH            ; BL:DH:DL = DX:00
                 STA     VALTYP
                 JMP     NORMS
 
-;@@ res/mathfar.s
-; The resident core's way into P1's math (hw/oodos.md, "The plan, phase 7":
-; far calls). A dispatch table entry, or a routine pushed as a return
-; address, must be resident, so each banked routine they name has a stub here
-; that far calls it. From MATH1.ASM's F4, the interpreter's entries:
-;
-;   DADD DSUB DMULT DDIV DCOMP   DBLDSP's double operators
-;   FPWRQ FPWRT                  the formula evaluator's ^
-;   RNDMON RNDMN2                RND without an argument, and RANDOMIZE's
-;                                seed (GWMAIN.ASM's RANDOMIZE is 7b's)
-;
-; and the project's own F_ stubs for FUNDSP (SQR to ATN) and for EVAL's
-; digits typed (FIN). RNDX, the generator's state, is GWDATA.ASM's; RUN
-; starting it again from RNDCOP is 7b's (BIMISC.ASM's RUN).
-;@@
-
 ; DMULT (MATH2.ASM 321, $FMULD), DDIV (MATH1.ASM 3441, DDIVFA).
 DMULT:          JSR     FMULD
                 RTS
-
-;@@ p1/dmath.s
-; MATH1.ASM and MATH2.ASM's double precision, in block P1 (hw/oodos.md, "The
-; plan, phase 7"):
-;
-;   MDPTEN MDP10 $MUL10 $DIV10   times a power of ten, 10 or .1
-;   $MOVAC $MOVFC $MOVFA $XCGAF  constants to the ARG or the FAC; ARG to FAC
-;   $FMULD $SETDB                double multiply (MATH2)
-;   DDIV                         double divide
-;   $FADDD $FSUBD $SHRA          double add and subtract
-;   $NORMD $ROUND $ROUNX         normalise, round and pack (MATH2)
-;   $DADDH $VADDH                add .5
-;   $DCMPM $DCMPA                double compare
-;   $DINT $FTDNT DINTA ADD1D     INT of a double (MATH2)
-;
-; The resident core reaches them through its far call stubs (res/mathfar.s:
-; DADD DSUB DMULT DDIV DCOMP, VINT's and VCMPM's). Where the 8086 points BX
-; at a double in memory, this names one in zero page by X.
-;@@
 
 ; --- $FMULD: FAC = FAC * ARG, double (MATH2.ASM 322) -------------------------
 
@@ -516,36 +450,6 @@ M6:             INC     FACEXP
 @ovf:           LDA     #1             ; the 8086's BX points at $DBUFF here:
                 STA     RBH            ; not zero, so a signed infinity
                 JMP     OVFLS
-
-;@@ p1/fout.s
-; Number output, from MATH1.ASM and MATH2.ASM, in block P1 (hw/oodos.md,
-; "The plan, phase 7"):
-;
-;   $FOTCI $FCI4          an integer's digits (MATH1)
-;   $FOUTO $FOUTH         OCT$ and HEX$'s digits (MATH1)
-;   $FOTZS                leading zero suppression (MATH1)
-;   $FOFMT                fixed or E format (MATH1)
-;   $FOTAN $FOTED         the decimal point and commas (MATH2)
-;   $FOTCV DSUBI DADDI    the digits of a single or a double (MATH2)
-;   $FOTNV                bracketing the number (MATH2)
-;   $FOUT $FOUT2 S        free-format output (MATH2)
-;   $SIGD                 trailing zeros (MATH2)
-;   LINPRT LINOUT         a line number (MATH1's F4)
-;
-; and PRINT USING's number (7b step d), for the field p3/biprtu.s's PRINUS
-; scans:
-;
-;   PUFOUT $PUFOT         the sign, then an integer or a float (MATH2)
-;   $PUI $PUIZ            an integer, and the zeros after the point (MATH2)
-;   $PUF DPCOM            a single or a double in fixed format (MATH2)
-;   $PUFE                 a single or a double in E format (MATH1)
-;   $FOTZ $FOTZC          zeros, and zeros with the point and commas (MATH1)
-;   $PUFXE                the fix-up: zeros suppressed, the number fitted
-;                         to its field, or a "%" before it (MATH1)
-;
-; With the tables they need: $FOTB, $FODTB, $FOSTB, $FOITB, $FINCH, HIDBL,
-; $NUMB, and dmath.s's powers of ten.
-;@@
 
 ; --- $FOTAN, $FOTED: the decimal point and commas (MATH2.ASM 510) --------------
 
@@ -778,8 +682,8 @@ FNV40:          PLA
 
 ; --- $FOUT: free-format output (MATH2.ASM 789) --------------------------------
 
-; S: the sign and a "0" in case the number is zero. Returns Z if it is.
-; (CPU816: FOUTS, since S is the 65816's stack register to ca65.)
+; S: the sign and a "0" in case the number is zero. Returns Z if it is. (FOUTS, since S is the 65816's stack
+; register to ca65.)
 FOUTS:
                 LDA     #<(FBUFF+1)
                 STA     FBPTR
@@ -995,26 +899,6 @@ QINT:           LDA     #$98
                 STA     RCL
                 STZ     T7             ; a QINT call
                 JMP     QINTX
-
-;@@ p1/trans.s
-; The functions, in block P1 (hw/oodos.md, "The plan, phase 7"), from
-; MATH1.ASM and MATH2.ASM:
-;
-;   $SQR                    square root, a bit at a time (MATH1)
-;   $FPWR XTON              x^y, and x^n by squaring (MATH1)
-;   $EXP                    e^x by Hart 1302 (MATH1)
-;   $LOG                    by Hart 2524 (MATH2)
-;   $SIN $COS $TAN RR       by Hart 3341, reduced in double precision (MATH1)
-;   $ATAN                   by Hart 4940 (MATH1)
-;   $POLY $POLYX            Horner's rule, and x*P(x^2) (MATH2)
-;   $RND                    the linear congruential generator (MATH2)
-;
-; The resident core's FUNDSP reaches them through its stubs (res/mathfar.s),
-; ^ through FPWRQ. The 8086 keeps x and partial results on its stack; here
-; numbers go on the BASIC stack (PUSHF, POPR) and flags and return addresses
-; on the 6502's, in the 8086's order. $POLY's x and coefficient pointer are
-; in zero page (PX, PCP, PCN): it is never re-entered.
-;@@
 
 ; --- $LOG (MATH2.ASM 1009) ---------------------------------------------------------
 
@@ -1250,15 +1134,13 @@ PCOEF:          LDY     #0             ; BXDX = the coefficient at PCP
 
 ; --- $PUF: a single or a double (MATH2.ASM 1262) ------------------------------------
 
-; FBPTR at FBUFF+2. E format is $PUFE's. Fixed: 10^16 and more is $FOUT's
-; free format with a "%" before it (OO-1: and the number's sign, which the
-; source loses: FOUT is given the magnitude). Else $FOTNV brackets the digits into the
-; integer part, A the exponent that undoes it: positive or zero, the digits
-; are all before the point (zeros first if the field wants them, the
-; exponent's zeros after them, by $FOTZC, with the commas); negative, the
-; number is divided by ten until the digits after the point are as many as
-; the field has, so that $FOTCV's rounding rounds at the field's last digit,
-; and the zeros before and after them are the field's. $PUFXE fits it.
+; FBPTR at FBUFF+2. E format is $PUFE's. Fixed: 10^16 and more is $FOUT's free format with a "%" before it
+; (OO-2: and the number's sign, which the source loses: FOUT is given the magnitude). Else $FOTNV brackets the
+; digits into the integer part, A the exponent that undoes it: positive or zero, the digits are all before the
+; point (zeros first if the field wants them, the exponent's zeros after them, by $FOTZC, with the commas);
+; negative, the number is divided by ten until the digits after the point are as many as the field has, so that
+; $FOTCV's rounding rounds at the field's last digit, and the zeros before and after them are the field's.
+; $PUFXE fits it.
 PUF:            LDA     FBPTR          ; PUSH BX
                 PHA
                 LDA     FBPTR+1
@@ -1279,7 +1161,7 @@ PUF10:          LDA     #<(DP00+16*8)  ; $DP16: 10^16
                 STA     FBPTR+1
                 PLA
                 STA     FBPTR
-                LDA     FBUFF+1        ; OO-1: the sign PUFOUT put there kept
+                LDA     FBUFF+1        ; OO-2: the sign PUFOUT put there kept
                 PHA                    ; (the IBM manual's p. 272; FOUT's is the
                 JSR     FOUT           ; magnitude's): free format, FBPTR at FBUFF+1
                 PLA

@@ -1,4 +1,8 @@
-; MATH1.ASM @@HEADER@@ pieces: p1/dmath.s, p1/fin.s, p1/fout.s, p1/trans.s, p2/gwmain.s, res/biptrg.s, res/bistrs.s, res/math1.s, res/math2.s, res/mathfar.s
+; Derived from Microsoft GW-BASIC (1983).
+; Copyright (c) Microsoft Corporation. MIT licence, see LICENSE.
+;
+; MATH1.ASM: arithmetic: integers, single and double precision, number input and output, and the functions.
+; Microsoft's MATH1.ASM, translated from the 8086 to the 65816.
 
 .include "OOBASIC.INC"
 
@@ -16,35 +20,12 @@
 
 .code
 
-;@@ p1/fout.s
-; Number output, from MATH1.ASM and MATH2.ASM, in block P1 (hw/oodos.md,
-; "The plan, phase 7"):
-;
-;   $FOTCI $FCI4          an integer's digits (MATH1)
-;   $FOUTO $FOUTH         OCT$ and HEX$'s digits (MATH1)
-;   $FOTZS                leading zero suppression (MATH1)
-;   $FOFMT                fixed or E format (MATH1)
-;   $FOTAN $FOTED         the decimal point and commas (MATH2)
-;   $FOTCV DSUBI DADDI    the digits of a single or a double (MATH2)
-;   $FOTNV                bracketing the number (MATH2)
-;   $FOUT $FOUT2 S        free-format output (MATH2)
-;   $SIGD                 trailing zeros (MATH2)
 ;   LINPRT LINOUT         a line number (MATH1's F4)
 ;
-; and PRINT USING's number (7b step d), for the field p3/biprtu.s's PRINUS
-; scans:
-;
-;   PUFOUT $PUFOT         the sign, then an integer or a float (MATH2)
-;   $PUI $PUIZ            an integer, and the zeros after the point (MATH2)
-;   $PUF DPCOM            a single or a double in fixed format (MATH2)
-;   $PUFE                 a single or a double in E format (MATH1)
-;   $FOTZ $FOTZC          zeros, and zeros with the point and commas (MATH1)
-;   $PUFXE                the fix-up: zeros suppressed, the number fitted
-;                         to its field, or a "%" before it (MATH1)
+; and PRINT USING's number, for the field BIPRTU.ASM PRINUS scans:
 ;
 ; With the tables they need: $FOTB, $FODTB, $FOSTB, $FOITB, $FINCH, HIDBL,
 ; $NUMB, and dmath.s's powers of ten.
-;@@
 
 ; --- $FOTCI: the 5 digits of the integer in FACLO (MATH1.ASM 74) ------------
 
@@ -334,7 +315,7 @@ PUFXE:          LDA     FBPTR          ; PUSH BX
                 LDA     FBPTR+1
                 PHA
                 JSR     FOTZS          ; A: a trailing sign, or 0
-                LDX     FBPTR          ; (OO-1: the text's start, for below)
+                LDX     FBPTR          ; (OO-2: the text's start, for below)
                 STX     T0
                 LDX     FBPTR+1
                 STX     T1
@@ -356,7 +337,7 @@ PFX10:          LDA     #0             ; the end
                 STA     TXTPTR
                 LDA     #>FBUFF
                 STA     TXTPTR+1
-                LDA     T0             ; OO-1: $FOTZS's text from FBUFF itself
+                LDA     T0             ; OO-2: $FOTZS's text from FBUFF itself
                 CMP     #<FBUFF        ; (a sign before a leading "0", E format's
                 BNE     PFX20          ; "-.3"): the fitting from there, so the
                 LDA     T1             ; "0" can go and the sign stays (the IBM
@@ -533,25 +514,8 @@ FTZC20:         LDA     #'0'
                 BNE     FTZC10
                 RTS
 
-;@@ p1/trans.s
-; The functions, in block P1 (hw/oodos.md, "The plan, phase 7"), from
-; MATH1.ASM and MATH2.ASM:
-;
-;   $SQR                    square root, a bit at a time (MATH1)
 ;   $FPWR XTON              x^y, and x^n by squaring (MATH1)
-;   $EXP                    e^x by Hart 1302 (MATH1)
-;   $LOG                    by Hart 2524 (MATH2)
 ;   $SIN $COS $TAN RR       by Hart 3341, reduced in double precision (MATH1)
-;   $ATAN                   by Hart 4940 (MATH1)
-;   $POLY $POLYX            Horner's rule, and x*P(x^2) (MATH2)
-;   $RND                    the linear congruential generator (MATH2)
-;
-; The resident core's FUNDSP reaches them through its stubs (res/mathfar.s),
-; ^ through FPWRQ. The 8086 keeps x and partial results on its stack; here
-; numbers go on the BASIC stack (PUSHF, POPR) and flags and return addresses
-; on the 6502's, in the 8086's order. $POLY's x and coefficient pointer are
-; in zero page (PX, PCP, PCN): it is never re-entered.
-;@@
 
 ; --- $SIN, $COS, $TAN (MATH1.ASM 951) ----------------------------------------------
 
@@ -711,24 +675,9 @@ ATN100:         LDBX    $DB, $0F, $49, $81 ; PI/2 - it
 ATN200:         LDBX    $92, $0A, $06, $80 ; PI/6 + it
                 JMP     FADDS
 
-;@@ p1/fin.s
-; Number input, in block P1 (hw/oodos.md, "The plan, phase 7"): the text at
-; TXTPTR to the FAC, for VAL, INPUT and READ, and for digits typed where
-; they weren't tokenised. From MATH1.ASM and MATH2.ASM:
-;
-;   $FIN $FINDB           the number, its own type or double (MATH1)
-;   $FIDIG                a digit more (MATH2)
-;   $FINEX                the exponent (MATH2)
-;   $FINE                 times 10^(exponent - digits past the point) (MATH1)
-;   $FIND $FINS           "#" and "!" (MATH2)
-;   $CHKEL                "E" of ELSE or EQV, not an exponent (MATH1)
-;   $CONI2                -32768 back to an integer (MATH1)
-;
-; and GWMAIN.ASM's $FLGOC (FINOVC), which $FIN returns through: OVCSTR says
-; whether an overflow was printed, for INPUT, and the overflow mode goes back
-; to normal. The 8086 keeps DI, CX, SI and DX through these; here they are
-; FINDI, FINCX, FINSI and FINDX in zero page (gwbasic.inc).
-;@@
+; and GWMAIN.ASM's $FLGOC (FINOVC), which $FIN returns through: OVCSTR says whether an overflow was printed, for
+; INPUT, and the overflow mode goes back to normal. The 8086 keeps DI, CX, SI and DX through these; here they
+; are FINDI, FINCX, FINSI and FINDX in zero page (OOBASIC.INC).
 
 ; --- $FINE: the exponent applied (MATH1.ASM 1165) --------------------------------
 
@@ -766,24 +715,8 @@ FIN05:          SEC                    ; less DI
                 RTS                    ; complete as it is
 :               JMP     MDPTEN
 
-;@@ p1/dmath.s
-; MATH1.ASM and MATH2.ASM's double precision, in block P1 (hw/oodos.md, "The
-; plan, phase 7"):
-;
 ;   MDPTEN MDP10 $MUL10 $DIV10   times a power of ten, 10 or .1
-;   $MOVAC $MOVFC $MOVFA $XCGAF  constants to the ARG or the FAC; ARG to FAC
-;   $FMULD $SETDB                double multiply (MATH2)
 ;   DDIV                         double divide
-;   $FADDD $FSUBD $SHRA          double add and subtract
-;   $NORMD $ROUND $ROUNX         normalise, round and pack (MATH2)
-;   $DADDH $VADDH                add .5
-;   $DCMPM $DCMPA                double compare
-;   $DINT $FTDNT DINTA ADD1D     INT of a double (MATH2)
-;
-; The resident core reaches them through its far call stubs (res/mathfar.s:
-; DADD DSUB DMULT DDIV DCOMP, VINT's and VCMPM's). Where the 8086 points BX
-; at a double in memory, this names one in zero page by X.
-;@@
 
 ; --- MDPTEN: the FAC times 10^DX, DX signed ----------------------------------------
 
@@ -871,26 +804,11 @@ POSEXP:         STZ     PTR+1          ; PTR = $DP00 + DX * 8
 
 DBLDIV:         JMP     DDIVFA
 
-;@@ res/math1.s
-; MATH1.ASM, translated: the resident part (hw/oodos.md, "The plan, phase
-; 7": single and integer arithmetic). In the 8086's order:
-;
 ;   $OVFLS $DIV0S DOINF TRAPER  Overflow and Division by zero
-;   UTILS                       zero, sign, type, compare, move, negate, .5
-;   F4                          the interpreter's entries: integer
-;                               arithmetic, compare and conversion
-;   $AEXPS $SEXPS               the exponents of a product
-;   $FADDS $FSUBS               single add and subtract
 ;   SDIV $FDIVS                 single divide
 ;
-; The rest is block P1's (p1/): number output, $FIN, double precision, the
-; powers of ten and the functions; the far call stubs to it are
-; res/mathfar.s. Left out: the PRINT USING routines (7b's) and the variable
-; search inner loop (LOPFND, BIPTRG's).
-;
-; Where the 8086 points BX or DI at a number, this passes a zero page
-; address in X, or a memory address in PTR (gwbasic.inc).
-;@@
+; Where the 8086 points BX or DI at a number, this passes a zero page address in X, or a memory address in PTR
+; (OOBASIC.INC).
 
 ; --- $OVFLS, $DIV0S ------------------------------------------------------------
 
@@ -1129,8 +1047,8 @@ STROUT:         LDA     (PTR)
                 BNE     STOULP
                 RTS
 
-; PTRC8: the 8 bytes at PTR, in code (bank A), to CODE8, and PTR there (gwbasic.inc's PTRCODE); every
-; register and flag kept.
+; PTRC8: the 8 bytes at PTR, in code (bank A), to CODE8, and PTR there (OOBASIC.INC's PTRCODE); every register
+; and flag kept.
 PTRC8:          PHP
                 PHA
                 PHY
@@ -1206,7 +1124,7 @@ DADDH:          LDA     #<DHALF
                 JSR     MOVAC
                 JMP     FADDD
 
-; $FADDH: add .5. ($VADDH and $DADDH are P1's.)
+; $FADDH: add .5. ($VADDH and $DADDH are the math's.)
 FADDH:          STZ     RDL            ; BXDX = .5
                 STZ     RDH
                 STZ     RBL
@@ -1686,7 +1604,7 @@ VMVFM:          STX     T0             ; X to the FAC
 
 VCMPM:          JSR     GETYP          ; the FAC against X
                 BCC     @s
-                JSR     DCMPM          ; a double: P1's
+                JSR     DCMPM          ; a double: the math's
                 RTS
 @s:             STX     T0
                 LDX     #0
@@ -1734,7 +1652,7 @@ VPOPF:          JSR     VLEN
 VINT:           JSR     GETYP
                 BMI     VIN00
                 BCC     VIN10
-                JSR     DINT           ; a double: P1's
+                JSR     DINT           ; a double: the math's
                 RTS
 
 VIN10:          JMP     INT
@@ -1743,11 +1661,9 @@ VIN00:          RTS
 
 ; --- F4: the interpreter's entries ------------------------------------------------
 
-; The 8086 swaps BX and CX before each: the interpreter's left operand comes
-; in CX:DX and the text pointer in BX. Here the operand is already in BXDX
-; and the text pointer is TXTPTR, so these are the routines themselves.
-; (The double ones, DADD DSUB DMULT DDIV DCOMP, are far call stubs:
-; res/mathfar.s.)
+; The 8086 swaps BX and CX before each: the interpreter's left operand comes in CX:DX and the text pointer in
+; BX. Here the operand is already in BXDX and the text pointer is TXTPTR, so these are the routines themselves.
+; (The double ones, DADD DSUB DMULT DDIV DCOMP, are call stubs: MATH1.ASM.)
 
 ; CONSIH: the integer in BX to a single in the FAC.
 CONSIH:         LDA     RBL
@@ -2095,21 +2011,9 @@ XTON20:         LDA     FINDI
 
 XTON30:         JMP     POPR           ; z off the stack
 
-;@@ res/mathfar.s
-; The resident core's way into P1's math (hw/oodos.md, "The plan, phase 7":
-; far calls). A dispatch table entry, or a routine pushed as a return
-; address, must be resident, so each banked routine they name has a stub here
-; that far calls it. From MATH1.ASM's F4, the interpreter's entries:
-;
 ;   DADD DSUB DMULT DDIV DCOMP   DBLDSP's double operators
 ;   FPWRQ FPWRT                  the formula evaluator's ^
-;   RNDMON RNDMN2                RND without an argument, and RANDOMIZE's
-;                                seed (GWMAIN.ASM's RANDOMIZE is 7b's)
-;
-; and the project's own F_ stubs for FUNDSP (SQR to ATN) and for EVAL's
-; digits typed (FIN). RNDX, the generator's state, is GWDATA.ASM's; RUN
-; starting it again from RNDCOP is 7b's (BIMISC.ASM's RUN).
-;@@
+;   RNDMON RNDMN2                RND without an argument, and RANDOMIZE's seed (GWMAIN.ASM's RANDOMIZE is)
 
 ; DSUB (MATH1.ASM 2408): FAC = FAC - ARG: both signs flipped, then $FSUBD.
 DSUB:           LDA     FACM1
@@ -2426,29 +2330,6 @@ SAVE:           LDA     RBH
                 STA     FACLO
                 RTS
 
-;@@ res/math2.s
-; MATH2.ASM, translated: the resident part (hw/oodos.md, "The plan, phase
-; 7": single and integer arithmetic with their conversions). In the 8086's
-; order:
-;
-;   $FS $CSD $FD $CDS $CSI $FI $CINC   forcing a value's type (FINFC)
-;   $FLT                               integer to single
-;   $FMULS                             single multiply
-;   $INT $QINT                         INT, and the integer part
-;   $NORMS                             single normalisation
-;   $ROUNS $ROUNM PAKSP                single rounding and packing
-;
-; The rest is block P1's (p1/): $FIDIG $FINEX and the input forcing, $FMULD,
-; number output ($FOTAN $FOTED $FOTCV $FOTNV $FOUT $SIGD), $DINT, $LOG,
-; $NORMD, $POLY, $RND and $ROUND. Left out: the PRINT USING code ($PUF,
-; $PUFOT, $PUI), 7b's.
-;
-; The 8086 multiplies with MUL and divides with DIV; the 6502 shifts and
-; adds. Each routine gives the 8086's result bit for bit: where the 8086
-; keeps only part of a product, so does this, and the reference model
-; (mbf.py) checks it.
-;@@
-
 ; --- $FMULS: FAC = BXDX * FAC, single -----------------------------------------
 
 ; The 8086 forms the product in 16-bit partial products and drops the low 16
@@ -2623,9 +2504,8 @@ IDIV15:         JSR     IDIV16
                 STA     RBH
                 JMP     MAKINT
 
-; IMOD: FACLO = DX MOD BX, with the dividend's sign. OO-1: BX 0 is Division
-; by zero first, so 0 MOD 0 is too (the IBM manual's A-8, error 11; the
-; source's equal operands, tested first, made it 0).
+; IMOD: FACLO = DX MOD BX, with the dividend's sign. OO-2: BX 0 is Division by zero first, so 0 MOD 0 is too
+; (the IBM manual's A-8, error 11; the source's equal operands, tested first, made it 0).
 IMOD:           LDA     RBL
                 ORA     RBH
                 BEQ     IDIV0
@@ -2735,8 +2615,7 @@ IMUL16:         LDA     RDH
 @no:            SEC
                 RTS
 
-; IDIV16 (the 8086's IDIV): T1:T0 = DX / BX truncated, T3:T2 the remainder
-; with DX's sign.
+; IDIV16 (the 8086's IDIV): T1:T0 = DX / BX truncated:T2 the remainder with DX's sign.
 IDIV16:         LDX     #RBL
                 JSR     ABS16
                 STA     T4
@@ -2873,46 +2752,7 @@ RNDMN2:         STZ     FACLO
                 STA     VALTYP
                 RTS
 
-; FUNDSP's functions in P1 (IBMRES.ASM's SQR RND SIN LOG EXP COS TAN ATN),
-; and $FIN for EVAL.
-
-;@@ res/biptrg.s
-; BIPTRG.ASM, translated: the variables, resident (hw/oodos.md, "The plan,
-; phase 7"). With MATH1.ASM's search loops and block moves, and BIMISC.ASM's
-; REASON, which only this and the string space use so far:
-;
-;   PTRGET PTRGT1 PTRGT2   a variable's name to its value's address
-;   DIM DIMCON             DIM: PTRGET with DIMFLG set, for each name
-;   LOPFND LOPFD1          the searches, simple and array (MATH1.ASM)
-;   SMKVAR FINZER VARNOT   a simple variable made, or not
-;   ISARY ARYEXT GETDEF    an array's subscripts and its element
-;   NOTFDD                 an array made, DIM's sizes or 11 each
-;   NPUTSB                 the name's extra characters into an entry
-;   UMULT BLTU BLTUC       MATH1.ASM's multiply and block move up
-;   REASON                 BIMISC.ASM's room check, collecting strings first
-;
-; A simple variable is its VALTYP, the name's first two characters, the count
-; of the characters past them (NAMCNT) and those characters, with bit 7 set,
-; then the value: VALTYP bytes (a string's is its descriptor, 3). An array is
-; the same name part, then its size past the size field, the number of
-; dimensions, the size of each (the last subscript's first) and the values,
-; the first subscript varying fastest. Names keep 40 characters.
-;
-; The 8086 keeps a subscript's state on its stack across the recursive
-; FRMEVL; here it goes on the BASIC stack (SPUSH), and so do the subscripts
-; until the element is found. SMKVAR asks who called PTRGET, as the 8086
-; does, by the return address on top of the 6502's stack: EVAL's RETVAR
-; doesn't make a variable it hasn't got (FINZER gives zero), and VARPTR's
-; PTRGTN gets 0.
-;
-; ERASE (P3, 7b step a2) calls PTRGET with SUBFLG 1: ERSFIN searches the
-; arrays for the name with no subscripts (NDIM 0, the 8086's dummy count
-; with Z set); ARYEXT returns at the array found, Z set, and NOTFDD, for one
-; not there, returns Z clear (PTRRNZ). While a user function is evaluated
-; (NOFUNS, 7b step b), its parameters, PARM1, are searched first (NOARYS,
-; NOTFNS). Left for later: CALL's SARYFL (7g). OPTION BASE is P3's, but OPTVAL
-; is read here.
-;@@
+; FUNDSP's functions in the math (IBMRES.ASM's SQR RND SIN LOG EXP COS TAN ATN), and $FIN for EVAL.
 
 ; --- MATH1.ASM's helpers --------------------------------------------------------
 
@@ -3047,48 +2887,6 @@ FPWRT:          JSR     POPR
                 JSR     FPWR
                 RTS
 
-;@@ res/bistrs.s
-; BISTRS.ASM, translated: the string core, resident (hw/oodos.md, "The plan,
-; phase 7"). With GWMAIN.ASM's LET of a string (LETSTR, the string half of
-; LETCN6) and MATH1.ASM's GETBCD:
-;
-;   STRCMP                     compare, for DOCMP
-;   STRCPY STRINI STRAD2       a copy; space and DSCTMP for a result
-;   STRLIT STRLTI STRLT2       a literal's descriptor (in the text: no copy)
-;   PUTNEW PUTTMP              DSCTMP to a temporary, the FAC at it
-;   STROUI DSOUT STRPRT        print a zero-ended text, or the FAC's string
-;   GETSPA GARBAG GARBA2 DVARS space in the string space, collecting it
-;   CAT MOVINS MOVSTR          concatenation
-;   FRESTR FREFAC FRETMP FRETMS temporaries freed (and their space, if lowest)
-;   LEN ASC CHR$ SPACE$        the functions, as LEFT$ RIGHT$ MID$ INSTR FRE
-;
-; A string is its descriptor: the length, then the address of the data. The
-; FAC holds the address of a descriptor (FACLO), VALTYP 3. A descriptor is in
-; a variable, an array, or one of the NUMTMP temporaries at TEMPST, which a
-; function's result goes into (PUTNEW) and its user frees (FRETMP), last
-; first. The data is in the program's text (a literal), in a buffer below
-; TXTTAB, or in the string space: down from MEMSIZ, FRETOP the highest free
-; byte. GETSPA takes from FRETOP; when it can't, the collector (GARBA2) moves
-; every string still named by a descriptor to the top, the highest first, and
-; GETSPA tries once more: then Out of string space.
-;
-; Registers as the 8086's: BX (RBL), DX (RDL) and CX (RCL) are pointers when
-; the 8086's are, used as (RBL),Y. Where the 8086 keeps a descriptor on its
-; stack across an evaluation, here it is the BASIC stack; across GETSPA,
-; whose collection moves data (never descriptors), it is S1 and S2, which the
-; collector doesn't touch.
-;
-; STR$ VAL HEX$ OCT$ are in P1 (p1/strfn.s), through the F_ stubs here.
-; MID$ as a statement (LHSMID) and STRING$ are P3's (7b step a2), with
-; their stubs in res/far3.s; MIDRST is LHSMID's too. PRINT USING's entry
-; (LEFTUS, p3/bistrs.s, 7b step d) jumps to LEFT2. The collector walks DEF FN's parameter blocks too
-; (7b step b): PARM1, the active function's, and those of the functions it
-; was called from, on the BASIC stack (p3/gweval.s FNDOER), chained from
-; PRMSTK; their state (PRMSTK, PRMLEN, PARM1, PRMLN2, FUNACT) is here, after
-; DSCTMP, as GWDATA.ASM has it: a descriptor at DSCTMP or above isn't a
-; temporary (LETSTR, FNDOER's NOCPRS).
-;@@
-
 ; GETBCD (MATH1.ASM 2701): DH = the length, CX = the data, of BX's string.
 GETBCD:         LDA     (RBL)
                 STA     RDH
@@ -3100,36 +2898,7 @@ GETBCD:         LDA     (RBL)
                 STA     RCH
                 RTS
 
-;@@ p2/gwmain.s
-; GWMAIN.ASM's program entry and errors, in block P2 (hw/oodos.md, "The
-; plan, phase 7"):
-;
-;   CRUNCH         a line typed (BUF) to tokens (KBUF): the reserved words
-;                  (p2/ibmres.s), numbers through P1's $FIN as embedded
-;                  constants, line numbers after GOTO and the rest, &H and
-;                  &O, "?" for PRINT, ' for :REM', DATA's and REM's text
-;                  and strings kept as typed
-;   EDENT2         a numbered line put in the program, replacing one with
-;                  its number, or deleting it if empty; then CHEAD and FINI
-;   LINKER CHEAD   the links put right, from the start or a line
-;   SCNLIN LINSPC  a line range (LIST, DELETE); a line number or "."
-;   SCCPTR DEPTR   the line pointers in the text back to line numbers (DEPTR,
-;                  and DEL, a line taken out: entries for P4's CHAIN)
-;   SCCLIN         and line numbers to pointers, for RENUM (p3/gwmain.s
-;                  RESEQP): "Undefined line number 100 in 20" for one not there
-;                  (the manual's p. 293; the source's "Undefined line": 7g)
-;   ERRPRT ERRFIN  an error's message and " in 20" (and BIMISC.ASM's
-;   BRKMSG INPRT   "Break"); MATH1.ASM's INPRT
-;   ERREDT         after a Syntax error, its line to edit (SCNEDT.ASM)
-;   EDITP          EDIT n, the same way (SCNEDT.ASM's EDIT, reached by
-;                  p8/gwmain.s's stub)
-;
-; CRUNCH's text pointer is TXTPTR (the 8086's BX), as CHRGTR, LINGET and
-; $FIN want it; its deposit pointer and count are KDP and KCNT (DX, CX), and
-; what the 8086 pushes while it tries a word is in KSRC, KRP and KCH.
-;@@
-
-; INPRT (MATH1.ASM 2711): " in " and BX, by P1's LINPRT.
+; INPRT (MATH1.ASM 2711): " in " and BX, by LINPRT.
 INPRT:          LDA     #<INTXT
                 STA     PTR
                 LDA     #>INTXT
@@ -3805,7 +3574,7 @@ ATNC2:          .byte   4                       ; Hart 4940
 ; $IN2PI: 1/(2*PI), a double.
 IN2PI:          .byte   $0B, $44, $4E, $6E, $83, $F9, $22, $7E
 
-; The messages (GWDATA's in the 8086). $FOUT's constants are P1's.
+; The messages (GWDATA's in the 8086). $FOUT's constants are the math's.
 OVMSG:          .byte   "Overflow", 0
 DIV0M:          .byte   "Division by zero", 0
 ; The infinities: a double, then a single, positive then negative.

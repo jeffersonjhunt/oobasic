@@ -1,4 +1,8 @@
-; BISTRS.ASM @@HEADER@@ pieces: p1/strfn.s, p3/bistrs.s, res/bistrs.s, res/math1.s
+; Derived from Microsoft GW-BASIC (1983).
+; Copyright (c) Microsoft Corporation. MIT licence, see LICENSE.
+;
+; BISTRS.ASM: strings: their space, its garbage collector, and the string functions. Microsoft's BISTRS.ASM,
+; translated from the 8086 to the 65816.
 
 .include "OOBASIC.INC"
 
@@ -15,28 +19,7 @@ ERRST           = 16                   ; String formula too complex
 
 .code
 
-;@@ res/math1.s
-; MATH1.ASM, translated: the resident part (hw/oodos.md, "The plan, phase
-; 7": single and integer arithmetic). In the 8086's order:
-;
-;   $OVFLS $DIV0S DOINF TRAPER  Overflow and Division by zero
-;   UTILS                       zero, sign, type, compare, move, negate, .5
-;   F4                          the interpreter's entries: integer
-;                               arithmetic, compare and conversion
-;   $AEXPS $SEXPS               the exponents of a product
-;   $FADDS $FSUBS               single add and subtract
-;   SDIV $FDIVS                 single divide
-;
-; The rest is block P1's (p1/): number output, $FIN, double precision, the
-; powers of ten and the functions; the far call stubs to it are
-; res/mathfar.s. Left out: the PRINT USING routines (7b's) and the variable
-; search inner loop (LOPFND, BIPTRG's).
-;
-; Where the 8086 points BX or DI at a number, this passes a zero page
-; address in X, or a memory address in PTR (gwbasic.inc).
-;@@
-
-; STROUTC: STROUT on a string in code (gwbasic.inc): PTR's bank byte is bank A's.
+; STROUTC: STROUT on a string in code (OOBASIC.INC): PTR's bank byte is bank A's.
 STOULC:         JSR     OUTDO
                 CMP     #13
                 BNE     STROUTC
@@ -47,11 +30,6 @@ STROUTC:        LDA     CPTR(PTR)
                 BNE     STOULC
                 RTS
 
-;@@ res/bistrs.s
-; BISTRS.ASM, translated: the string core, resident (hw/oodos.md, "The plan,
-; phase 7"). With GWMAIN.ASM's LET of a string (LETSTR, the string half of
-; LETCN6) and MATH1.ASM's GETBCD:
-;
 ;   STRCMP                     compare, for DOCMP
 ;   STRCPY STRINI STRAD2       a copy; space and DSCTMP for a result
 ;   STRLIT STRLTI STRLT2       a literal's descriptor (in the text: no copy)
@@ -77,17 +55,6 @@ STROUTC:        LDA     CPTR(PTR)
 ; stack across an evaluation, here it is the BASIC stack; across GETSPA,
 ; whose collection moves data (never descriptors), it is S1 and S2, which the
 ; collector doesn't touch.
-;
-; STR$ VAL HEX$ OCT$ are in P1 (p1/strfn.s), through the F_ stubs here.
-; MID$ as a statement (LHSMID) and STRING$ are P3's (7b step a2), with
-; their stubs in res/far3.s; MIDRST is LHSMID's too. PRINT USING's entry
-; (LEFTUS, p3/bistrs.s, 7b step d) jumps to LEFT2. The collector walks DEF FN's parameter blocks too
-; (7b step b): PARM1, the active function's, and those of the functions it
-; was called from, on the BASIC stack (p3/gweval.s FNDOER), chained from
-; PRMSTK; their state (PRMSTK, PRMLEN, PARM1, PRMLN2, FUNACT) is here, after
-; DSCTMP, as GWDATA.ASM has it: a descriptor at DSCTMP or above isn't a
-; temporary (LETSTR, FNDOER's NOCPRS).
-;@@
 
 ; --- STRCMP (BISTRS.ASM 61) ----------------------------------------------------
 
@@ -142,19 +109,7 @@ CSLOOP:         LDA     RDL            ; both ended: equal
 @eq:            CLC
                 RTS
 
-;@@ p1/strfn.s
-; BISTRS.ASM's string functions that need P1's number conversions, in block
-; P1 (hw/oodos.md, "The plan, phase 7"), with GWMAIN.ASM's FRQINT:
-;
-;   STR$ (STR) OCT$ (STRO) HEX$ (STRH)   a number to text, the text a string
 ;   VAL                                   a string's number, by $FINDB
-;   FRQINT                                OCT$ and HEX$'s -32768..65535, and
-;                                         an entry for P3's FRMQNT (CLEAR's)
-;
-; FUNDSP reaches them through the resident core's F_ stubs (res/bistrs.s),
-; back through LABBCK, which puts the text pointer back: so they may move
-; TXTPTR, as the 8086's do BX. They call the resident string core by JSR.
-;@@
 
 ; STRO$, STRH$, STR$ (BISTRS.ASM 104): the text $FOUT (or $FOUTO, $FOUTH)
 ; leaves in FBUFF as a literal, copied into the string space.
@@ -176,10 +131,9 @@ STR1:           LDA     FBPTR          ; the 8086's BX at it: TXTPTR here
                 JSR     STRCPY
                 JMP     PUTNEW         ; FINBCK
 
-; --- STR$ VAL OCT$ HEX$: P1's (BISTRS.ASM 117, 792) ----------------------------
+; --- STR$ VAL OCT$ HEX$: the math's (BISTRS.ASM 117, 792) --------------------------------------
 
-; PEEK (GWMAIN.ASM 3042): P1's, with STR$'s conversions (p1/peek.s; 7c's
-; tail).
+; PEEK (GWMAIN.ASM 3042): the math's, with STR$'s conversions (GWMAIN.ASM).
 
 ; --- STRCPY, STRINI, STRAD2 (BISTRS.ASM 138) -----------------------------------
 
@@ -856,25 +810,11 @@ SPACE2:         PHA                    ; A: the character
                 BNE     @f
                 BRA     FINBCK
 
-;@@ p3/bistrs.s
-; BISTRS.ASM's STRING$ and MID$ as a statement, in block P3 (hw/oodos.md,
-; "The plan, phase 7"), each reached by its resident stub (res/far3.s), and
-; PRINT USING's way into LEFT$ (7b step d):
-;
-;   STRNGS    STRING$(n, code) and STRING$(n, string$): n of one character,
-;             through the resident SPACE$'s code (SPACE2)
-;   LEFTUS    LEFT$ of BX's string to CH characters, for PRINUS's string
-;             fields (p3/biprtu.s)
+;   STRNGS    STRING$(n, code) and STRING$(n, string$): n of one character, through SPACE$'s code (SPACE2)
+;   LEFTUS    LEFT$ of BX's string to CH characters, for PRINUS's string fields (BIPRTU.ASM)
 ;   LHSMID   MID$(a$, n[, m]) = b$: b$'s characters into a$ from its n-th,
 ;             at most m of them and never past a$'s end; a$ copied into the
 ;             string space first if it is a literal in the program
-;
-; What the 8086 keeps on its stack across a formula (STRING$'s count, MID$'s
-; descriptor and numbers) goes on the BASIC stack: the formula may reach P3
-; itself. The far call rule: STRING$ ends in SPACE2, a tail call into
-; resident code that returns to EVAL's caller (the 8086's FINBCK pops the
-; return into STRING$ for the same end); MID$ returns by RTS.
-;@@
 
 ; --- STRING$ (BISTRS.ASM 659) ------------------------------------------------------------
 
@@ -963,10 +903,8 @@ RIGHT:          JSR     PREAM
 
 ; --- LEFTUS (BISTRS.ASM 718) -------------------------------------------------------------
 
-; BX the descriptor, CH the characters wanted, CL 0 (the offset). The
-; 8086's LEFTUS is a dummy push and LEFT$'s own code (LEFT2): here the
-; resident LEFT2, a tail call whose PUTNEW returns to PRINUS with the FAC at
-; the new temporary.
+; BX the descriptor, CH the characters wanted, CL 0 (the offset). The 8086's LEFTUS is a dummy push and LEFT$'s
+; own code (LEFT2): here LEFT2, a tail call whose PUTNEW returns to PRINUS with the FAC at the new temporary.
 LEFTUS:         JMP     LEFT2
 
 MID:            JSR     PREAM2         ; CH: the start
@@ -1183,13 +1121,11 @@ OHWELL:         LDA     ATEMP3         ; from the next character
 
 ; --- LHSMID (BISTRS.ASM 974) -------------------------------------------------------------
 
-; From ISMID, TXTPTR at the "(" after MID$. a$'s descriptor (PTRGET's PTR)
-; on the BASIC stack. If a$'s text is above STREND (the string space) or at
-; or below TXTTAB (a buffer: a FIELDed string's, 7c), it stays; else it is a
-; literal in the program, copied (STRCPY) and the copy's descriptor put in
-; a$'s (VMOVE, 3 bytes). Then n (GETBYT; 0 is Illegal function call), m
-; (MIDRST: 255 if there is none; and ")"), "=" and b$, whose temporary is
-; freed (FRESTR: its text stays until something is allocated).
+; From ISMID, TXTPTR at the "(" after MID$. a$'s descriptor (PTRGET's PTR) on the BASIC stack. If a$'s text is
+; above STREND (the string space) or at or below TXTTAB (a buffer: a FIELDed string's), it stays; else it is a
+; literal in the program, copied (STRCPY) and the copy's descriptor put in a$'s (VMOVE, 3 bytes). Then n
+; (GETBYT; 0 is Illegal function call), m (MIDRST: 255 if there is none; and ")"), "=" and b$, whose temporary
+; is freed (FRESTR: its text stays until something is allocated).
 LHSMID:        JSR     SYNCHR
                 .byte   '('
                 JSR     PTRGET         ; a string variable

@@ -1,4 +1,8 @@
-; GWINIT.ASM @@HEADER@@ pieces: p2/gwinit.s
+; Derived from Microsoft GW-BASIC (1983).
+; Copyright (c) Microsoft Corporation. MIT licence, see LICENSE.
+;
+; GWINIT.ASM: start-up: the command line, memory and the sign-on. Microsoft's GWINIT.ASM, translated from the
+; 8086 to the 65816.
 
 .include "OOBASIC.INC"
 
@@ -7,45 +11,29 @@
 .import KBUF, LINGET, LINPRT, MAKUPL, MAXREC, MEMSIZ, OCTCNS, SAVSEG, SCRMOD, SNERR, SYNCHR, SYSTME, TEMPST
 .import TOCONS, TOPMEM, TXLEN
 
-CMDT            = CMDTL                ; (CPU816: the command line, 816/main.s's copy; T1's harness has no start-up)
+CMDT            = CMDTL                ; (the command line, START.ASM's copy; T1's harness has no start-up)
 
 .code
 
-;@@ p2/gwinit.s
-; GWINIT.ASM's INIT and ITSA86.ASM's MAPINI, in block P2: start-up, from the
-; loader, before INITSA (res/bimisc.s) makes the program empty and goes to
-; READY. And CMDERR, for an error before start-up is done. The OO-1's own
-; parts (GWINI and GETHED, the OEM's) are marked.
-;
-; The memory map, as GW-BASIC's (GWINIT.ASM 330) but for the BASIC stack,
-; which is fixed RAM here (hw/oodos.md, "The plan, phase 7"):
-;
-;   TXTTAB        the loader's first byte, plus one (the zero before the
-;                 program): the loader runs once and becomes the workspace
-;   MEMSIZ        the TPA's top (the base page's $0204 less one, which RSXs
-;                 lower) less one: the top byte is a zero, for VAL
-;   FRETOP        MEMSIZ: no strings
 ;   TOPMEM STKLOW the BASIC stack, BSTOP down to BSTACK
 ;
 ; "Bytes free" is MEMSIZ - TXTTAB - 2, as ITSA86.ASM's: FRE(0) with no
 ; program.
-;@@
 
 GWINIT:
                 STZ     TTYPOS
                 STZ     LPTPOS
                 STZ     PTRFIL
                 STZ     PTRFIL+1
-; GIOINI's (GIO86.ASM 2052): no load under way (NLONLY 0); OO-1: no file 0
-; open (F0OPN), OODOS doesn't clear a program's zero page. Then its DOALDV,
-; each device's start (P4's GIOINP: LPT1:'s width, COM1:'s DCB, SCRN:'s
-; width, the keyboard's queue).
+; GIOINI's (GIO86.ASM 2052): no load under way (NLONLY 0); OO-2: no file 0 open (F0OPN), OODOS doesn't clear a
+; program's zero page. Then its DOALDV, each device's start (GIOINP: LPT1:'s width, COM1:'s DCB, SCRN:'s width,
+; the keyboard's queue).
                 STZ     NLONLY
                 STZ     F0OPN
                 JSR     GIOINP
-; 7c's tail: DEF SEG's segment 0, the port's DS (ITSA86.ASM's SAVSEG; RUN
-; leaves it, the CLEAR statement sets it back: 7g, P3's GCLERC), and P5's start-up (GXSTRT): OOLIB's GX_INIT with no
-; event area, then GX_BANK8 (B7's question 5).
+; DEF SEG's segment 0, the port's DS (ITSA86.ASM's SAVSEG; RUN leaves it, the CLEAR statement sets it back:
+; GCLERC), and the graphics' start-up (GXSTRT): OOLIB's GX_INIT with no event area, then GX_BANK8 (B7's
+; question 5).
                 STZ     SAVSEG
                 STZ     SAVSEG+1
                 JSL     B_SCRSTR         ; console's mode, SCRMOD 0. T1's harness has neither)
@@ -66,9 +54,8 @@ NOSCRN:
                 STA     BUFMIN
                 STZ     ERRFLG
                 STZ     MSWFLG         ; no /M: yet (GWINIT.ASM 107)
-; OO-1: AUTO's increment 0 until an AUTO sets one, as GW-BASIC's data
-; segment starts (so AUTO n, first is Illegal function call, as PC-BASIC
-; gives it too); OODOS doesn't clear a program's zero page. (AUTFLG starts
+; OO-2: AUTO's increment 0 until an AUTO sets one, as GW-BASIC's data segment starts (so AUTO n, first is
+; Illegal function call, as PC-BASIC gives it too); OODOS doesn't clear a program's zero page. (AUTFLG starts
 ; clear by INITSA's NODSKS.)
                 STZ     AUTINC
                 STZ     AUTINC+1
@@ -113,16 +100,13 @@ NOSCRN:
                 STA     STKLOW
                 LDA     #>BSTACK
                 STA     STKLOW+1
-; TBFLP to NXTBYT (GWINIT.ASM 196): the command line's file name, if there
-; is one, to BUF with a quote before it, for INITSA's LRUN to take as a
-; formula (the 8086's TEMP8 then BUF); else BUF a zero. The tail (OO-1:
-; BP_DMA's, its length first, as CP/M's TBUFF) is moved down over its
-; length and ended by a zero; leading spaces skipped (CHRGTR); the name runs
-; to the end or a "/", where the switches start (SCANSW). PTR2 is TEMP8.
-; CPU816 (GW7; the owner's answer 12 (a): "/" separates folders too, and the
-; shell's Tab types it): only a "/", a character and a ":" start the
-; switches (ISSWT); the name's trailing spaces are dropped (Tab ends a
-; file's name with one); and a name given in quotes has them already.
+; TBFLP to NXTBYT (GWINIT.ASM 196): the command line's file name, if there is one, to BUF with a quote before
+; it, for INITSA's LRUN to take as a formula (the 8086's TEMP8 then BUF); else BUF a zero. The tail (OO-2:
+; BP_DMA's, its length first, as CP/M's TBUFF) is moved down over its length and ended by a zero; leading spaces
+; skipped (CHRGTR); the name runs to the end or a "/", where the switches start (SCANSW). PTR2 is TEMP8. ((a):
+; "/" separates folders too, and the shell's Tab types it): only a "/", a character and a ":" start the switches
+; (ISSWT); the name's trailing spaces are dropped (Tab ends a file's name with one); and a name given in quotes
+; has them already.
                 LDX     CMDT           ; CH: the count
                 LDY     #0
                 CPX     #0
@@ -210,18 +194,14 @@ TRIMSP:         LDA     TXTPTR
 FNDSW:          JSR     TRIMSP
 FNDSLH:         LDA     #0             ; the name ends at the "/"
                 STA     (TXTPTR)
-; SCANSW (GWINIT.ASM 237): the switches, each "/" and a letter, a colon and
-; a number (GETVAL). /M: is the memory's top (MSWSIZ, MSWFLG set); /F: is
-; read and ignored, as the 8086's ("dynamic number of files": OO-1, the
-; files are 3, the owner's, 2026-11-14). /S: (OO-1, F3, the owner's answer
-; 2, 2026-11-21, which narrows that decision to /F:) is the most a random
-; file's LEN may be, MAXREC, 1 to 32,767, as the IBM manual's OPEN has it
-; (p. 221), 128 if it isn't given; 0 or past 32,767 is the command line's
-; error (the source's WASS reads it and ignores it: "GIO has dynamic record
-; size"). /C: is read and ignored (OO-1: COM1's buffer isn't
-; sized, so CSWFLG and CSWSIZ aren't kept). Any other letter, or a switch
-; not followed by "/" or the end, is Syntax error, which before start-up is
-; done is CMDERR's "Error detected in command line".
+; SCANSW (GWINIT.ASM 237): the switches, each "/" and a letter, a colon and a number (GETVAL). /M: is the
+; memory's top (MSWSIZ, MSWFLG set); /F: is read and ignored, as the 8086's ("dynamic number of files": OO-2,
+; the files are 3). /S: (OO-2-11-21, which narrows that decision to /F) is the most a random file's LEN may be,
+; MAXREC, 1 to 32,767, as the IBM manual's OPEN has it (p. 221), 128 if it isn't given; 0 or past 32,767 is the
+; command line's error (the source's WASS reads it and ignores it: "GIO has dynamic record size"). /C: is read
+; and ignored (OO-2: COM1's buffer isn't sized, so CSWFLG and CSWSIZ aren't kept). Any other letter, or a switch
+; not followed by "/" or the end, is Syntax error, which before start-up is done is CMDERR's "Error detected in
+; command line".
 SCANSW:         JSR     CHRGTR         ; the letter after the "/"
 SCANS1:         JSR     MAKUPL
                 CMP     #'S'
@@ -247,7 +227,7 @@ FOK:            DECW    TXTPTR         ; that character again
                 .byte   '/'
                 BRA     SCANS1
 
-WASS:           JSR     GETVAL         ; OO-1 (F3): MAXREC, 1 to 32,767
+WASS:           JSR     GETVAL         ; OO-2: MAXREC, 1 to 32,767
                 LDA     RDH
                 BMI     @e
                 ORA     RDL
@@ -259,22 +239,19 @@ WASS:           JSR     GETVAL         ; OO-1 (F3): MAXREC, 1 to 32,767
                 BRA     FOK
 @e:             JMP     SNERR          ; (CMDERR's, before start-up is done)
 
-WASC:                                  ; OO-1: /C: read, not kept
+WASC:                                  ; OO-2: /C: read, not kept
 WASF:           JSR     GETVAL
                 BRA     FOK
 
 GOMERR:         LDA     #7             ; ITSA86.ASM 207 (OMERR): Out of memory
                 JMP     ERROR
 
-; DONCMD (GWINIT.ASM 280): MAPCLC's check of /M:, then the name to BUF.
-; OO-1: /M:'s n is CLEAR's n (p3/bimisc.s CLEARP), the workspace's top: VAL's
-; zero at n - 1, MEMSIZ and FRETOP n - 2; above n is left alone. MAPCLC's
-; check: n no more than the TPA's top (the base page's BDOS address, the
-; 8086's maximum), else Out of memory. And MAPINI's (ITSA86.ASM 160): n less
-; 32 above TXTTAB (OO-1: the BASIC stack is fixed RAM, not taken from
-; below n), else Out of memory; the 8086 makes that check after the heading,
-; as a BASIC error that leaves the memory as it was: OO-1, here with
-; MAPCLC's, so a /M: too small is the command line's error too. Either is,
+; DONCMD (GWINIT.ASM 280): MAPCLC's check of /M:, then the name to BUF. OO-2: /M:'s n is CLEAR's n (BIMISC.ASM
+; CLEARP), the workspace's top: VAL's zero at n - 1, MEMSIZ and FRETOP n - 2; above n is left alone. MAPCLC's
+; check: n no more than the TPA's top (the base page's BDOS address, the 8086's maximum), else Out of memory.
+; And MAPINI's (ITSA86.ASM 160): n less 32 above TXTTAB (OO-2: the BASIC stack is fixed RAM, not taken from
+; below n), else Out of memory; the 8086 makes that check after the heading, as a BASIC error that leaves the
+; memory as it was: OO-2, here with MAPCLC's, so a /M: too small is the command line's error too. Either is,
 ; before start-up is done, CMDERR's.
 DONCMD:         LDA     MSWFLG
                 BEQ     NOMOPT
@@ -353,9 +330,8 @@ NXTBYT:         LDA     (PTR2),Y
                 STA     PTR+1
                 JSR     STROUTC
                 JSR     CRDO
-; PRNTND (GWINIT.ASM 416): the key line on (SKEYON) in screen mode, unless
-; a program is named (KEYSW off then, the source's: 7d2, the owner's answer
-; 1); console mode has none.
+; PRNTND (GWINIT.ASM 416): the key line on (SKEYON) in screen mode, unless a program is named (KEYSW off then,
+; the source's); console mode has none.
 PRNTND:         BIT     SCRMOD
                 BPL     KEYSOF
                 LDA     BUF
@@ -379,11 +355,10 @@ CNSGET:         CMP     #'&'
 
 ERRORJ:         JMP     ERROR
 
-; CMDERR (GWINIT.ASM 445): an error before start-up was done: the heading,
-; the command line blamed, and back to OODOS. 7d1: to the console even in
-; screen mode (the warm boot shows it again; TXBUF would never be run), so
-; SCRMOD is clear while it prints, and put back for SYSTME's drains. CPU816
-; (GW7): the display is given back first (816/bdos.s's TOCONS).
+; CMDERR (GWINIT.ASM 445): an error before start-up was done: the heading, the command line blamed, and back to
+; OODOS. to the console even in screen mode (the warm boot shows it again; TXBUF would never be run), so SCRMOD
+; is clear while it prints, and put back for SYSTME's drains. The display is given back first (OODOS.ASM
+; TOCONS).
 CMDERR:         LDA     SCRMOD
                 PHA
                 JSR     TOCONS

@@ -1,4 +1,8 @@
-; BIPTRG.ASM @@HEADER@@ pieces: res/biptrg.s
+; Derived from Microsoft GW-BASIC (1983).
+; Copyright (c) Microsoft Corporation. MIT licence, see LICENSE.
+;
+; BIPTRG.ASM: finding variables and arrays, and DIM. Microsoft's BIPTRG.ASM, translated from the 8086 to the
+; 65816.
 
 .include "OOBASIC.INC"
 
@@ -12,11 +16,6 @@ ERRDD           = 10                   ; Duplicate Definition
 
 .code
 
-;@@ res/biptrg.s
-; BIPTRG.ASM, translated: the variables, resident (hw/oodos.md, "The plan,
-; phase 7"). With MATH1.ASM's search loops and block moves, and BIMISC.ASM's
-; REASON, which only this and the string space use so far:
-;
 ;   PTRGET PTRGT1 PTRGT2   a variable's name to its value's address
 ;   DIM DIMCON             DIM: PTRGET with DIMFLG set, for each name
 ;   LOPFND LOPFD1          the searches, simple and array (MATH1.ASM)
@@ -24,8 +23,6 @@ ERRDD           = 10                   ; Duplicate Definition
 ;   ISARY ARYEXT GETDEF    an array's subscripts and its element
 ;   NOTFDD                 an array made, DIM's sizes or 11 each
 ;   NPUTSB                 the name's extra characters into an entry
-;   UMULT BLTU BLTUC       MATH1.ASM's multiply and block move up
-;   REASON                 BIMISC.ASM's room check, collecting strings first
 ;
 ; A simple variable is its VALTYP, the name's first two characters, the count
 ; of the characters past them (NAMCNT) and those characters, with bit 7 set,
@@ -41,14 +38,11 @@ ERRDD           = 10                   ; Duplicate Definition
 ; doesn't make a variable it hasn't got (FINZER gives zero), and VARPTR's
 ; PTRGTN gets 0.
 ;
-; ERASE (P3, 7b step a2) calls PTRGET with SUBFLG 1: ERSFIN searches the
-; arrays for the name with no subscripts (NDIM 0, the 8086's dummy count
-; with Z set); ARYEXT returns at the array found, Z set, and NOTFDD, for one
-; not there, returns Z clear (PTRRNZ). While a user function is evaluated
-; (NOFUNS, 7b step b), its parameters, PARM1, are searched first (NOARYS,
-; NOTFNS). Left for later: CALL's SARYFL (7g). OPTION BASE is P3's, but OPTVAL
-; is read here.
-;@@
+; ERASE calls PTRGET with SUBFLG 1: ERSFIN searches the arrays for the name with no subscripts
+; (NDIM 0, the 8086's dummy count with Z set); ARYEXT returns at the array found, Z set, and NOTFDD, for one not
+; there, returns Z clear (PTRRNZ). While a user function is evaluated (NOFUNS), its parameters, PARM1, are
+; searched first (NOARYS, NOTFNS). Left for later: CALL's SARYFL. OPTION BASE is the statements', but OPTVAL is
+; read here.
 
 ; --- DIM, PTRGET (BIPTRG.ASM 49) -----------------------------------------------
 
@@ -149,12 +143,10 @@ ERSFIN:         STZ     NDIM           ; the dummy count: none
                 BNE     NOARYS
                 JMP     ISARY
 
-; NOARYS: a simple variable. While a user function is evaluated (NOFUNS),
-; its parameters (PARM1, PRMLEN bytes) are searched first, and PRMFLG says
-; so to NOTFNS (BIPTRG.ASM 185). OO-1: the 8086 stores NOFUNS into PRMFLG on
-; every search; here only when NOFUNS is set, so that a program with no
-; function running pays a test and a branch. PRMFLG is kept 0 while NOFUNS
-; is: NOTFNS clears it, and STKERR and FN's end (NOCPRS) clear it with
+; NOARYS: a simple variable. While a user function is evaluated (NOFUNS), its parameters (PARM1, PRMLEN bytes)
+; are searched first, and PRMFLG says so to NOTFNS (BIPTRG.ASM 185). OO-2: the 8086 stores NOFUNS into PRMFLG on
+; every search; here only when NOFUNS is set, so that a program with no function running pays a test and a
+; branch. PRMFLG is kept 0 while NOFUNS is: NOTFNS clears it, and STKERR and FN's end (NOCPRS) clear it with
 ; NOFUNS (it lives only from here to NOTFNS: nothing in between evaluates).
 NOARYS:         STZ     SUBFLG
                 LDA     NOFUNS         ; a function active?
@@ -593,8 +585,7 @@ DONMUL:         CLC                    ; from the values' start
                 STA     PTR+1
 FINNOW:         RTS
 
-; PTRRNZ (BIPTRG.ASM 649): NOTFDD's way out for ERASE's search (and CHAIN's,
-; 7c): not there, A nonzero, Z clear.
+; PTRRNZ (BIPTRG.ASM 649): NOTFDD's way out for ERASE's search (and CHAIN's): not there, A nonzero, Z clear.
 PTRRNZ:         LDA     #$FF
                 RTS
 

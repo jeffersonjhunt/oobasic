@@ -1,4 +1,6 @@
-; OODOS.ASM @@HEADER@@ pieces: 816/bdos.s(own), 816/dos.s(own)
+; OODOS.ASM: the calls to OODOS. The interpreter was written to a CP/M-like BDOS (its numbers are in
+; OOBASIC.INC); BDOS and DOSFN answer those calls with OODOS's own. This project's own code; none of it is
+; Microsoft's.
 
 .include "OOBASIC.INC"
 .include "os.inc"
@@ -9,7 +11,7 @@
 .import CRDO, DERFAE, DERFNF, DERIFN, DERRAD, ERROR, LINLEN, OSVB, OUTDO, PHYERR, POLKEY, SCRMOD, TXLEN, YLD
 
 BP              = $FE                  ; function 10's pointer: the page's last 2 bytes, no one else's
-DAY2000         = 8036                 ; 2000-01-01, 1.x's day count (1978-01-01 day 1)
+DAY2000         = 8036                 ; 2000-01-01, OODOS 1.x's day count (1978-01-01 day 1)
 FCB_H           = 16                   ; an open FCB's handle (FCB-relative: d0),
 FCB_M           = 17                   ;   OPEN_M while it holds one
 OPEN_M          = $C3
@@ -29,27 +31,9 @@ ERRPNF          = 76                   ; Path not found
 
 .code
 
-;@@ 816/bdos.s
-; OODOS 1.x's calls on OODOS 2.x's OS_CALL (stages GW1 and GW2: hw/future/gwbasic2.md, sections 3 and 6). The
-; project's own.
-;
-; GW-BASIC's OEM layer is 1.x's, its JSR BDOS (gwbasic.inc's BDOS under CPU816) coming here, in bank A, with 1.x's
-; registers: the function in Y, a byte in A, a word in A and X. As 1.x's BDOS: Y isn't kept, and the flags come back
-; as they went in, D clear. A function not answered here returns A = X = $FF, as 1.x's OODOS does for one it hasn't.
-;
-;   the console (GW1): C_WRITE, C_RAWIO, C_STAT and C_READSTR on 2.x's console group (CON_OUT, CON_IN, CON_STATUS);
-;      C_READSTR is the console's mode's line editor (GW2): a key at a time, BS and DEL rubbing out the last, ^U and
-;      ^X the whole line (as the shell's editor), ^C kept in the line and ending it (INLIN's break, res/oem.s); no
-;      printer (L_WRITE dropped); C_MODE, F_ERRMODE and F_DMAOFF kept or 0;
-;   the time (GW2): T_GET and T_SET (P7's DATE$, TIME$ and TIMER) on OS_TIME_GET and OS_TIME_SET, 1.x's day count
-;      (CP/M's: day 1 1978-01-01) made from and into 2.x's date; no clock (E_NOTIME), T_GET's X $FF; O_FRAME's
-;      FT_COUNT (console mode's ms, P7's MSNOW) on TM_MS; P_TERMCPM is OS_EXIT (SYSTEM);
-;   (GW5) YLDINI and YIELD, below: INKEY$'s PROC_YIELD where group $04 has it.
-;
-; OSX: OS_CALL for the 8-bit code (816/main.s's start-up, and here): the function OSF, A OSA, Y OSY (a pointer's
-; bank, or 0); back with A, X and Y 8 bits, OSR and OSR+2 the call's A and X, A OSR's low byte, C the call's (set: OSR
-; the error). OSCWS sets OSY to the workspace's bank (DBR's) first: a block or a buffer in it.
-;@@
+; OSX: OS_CALL for the 8-bit code (START.ASM's start-up, and here): the function OSF, A OSA, Y OSY (a pointer's
+; bank, or 0); back with A, X and Y 8 bits, OSR and OSR+2 the call's A and X, A OSR's low byte, C the call's
+; (set: OSR the error). OSCWS sets OSY to the workspace's bank (DBR's) first: a block or a buffer in it.
 
 BDOS:        PHP
                 CLD
@@ -77,7 +61,7 @@ BDOS:        PHP
                 BEQ     @tset
                 CPY     #O_FRAME
                 BEQ     @frame
-                JSR     DOSFN          ; the file calls (816/dos.s)
+                JSR     DOSFN          ; the file calls (OODOS.ASM)
                 BCC     @dos
                 LDA     #$FF           ; a function neither has
                 TAX
@@ -124,7 +108,7 @@ BDOS:        PHP
                 LDA     DMA+1
                 STA     LNP+1
                 OSC     CON_IN         ; the first key before them, as run6502's function 10, which shows
-                PHA                    ;   them only when a line is typed (T1's: GW2's console has its own)
+                PHA                    ;   them only when a line is typed (T1's: console has its own)
 @pre:           LDA     LNP            ; the characters already there, as if typed
                 STA     BP
                 LDA     LNP+1
@@ -243,8 +227,8 @@ OSX:            REP     #$30
                 LDA     OSR            ; (C kept: the call's)
                 RTS
 
-; TOCONS (GW7): GW-BASIC is about to say why it ends before it has started (P2's CMDERR; ERRFIN, the program named on
-; the command line not loaded): the console is COM1 alone while a program has the display, so on its own screen the
+; TOCONS: GW-BASIC is about to say why it ends before it has started (CMDERR; ERRFIN, the program named on the
+; command line not loaded): the console is COM1 alone while a program has the display, so on its own screen the
 ; display is given back (VID_CLOSE) and the output is the console's from here. A, X and Y used.
 TOCONS:         BIT     SCRMOD
                 BPL     @x
@@ -261,9 +245,9 @@ TOCONS:         BIT     SCRMOD
                 JMP     OSX
 @x:             RTS
 
-; YLDINI (GW5, 816/main.s's start-up): YLD nonzero if group $04's interface is 2 or later (PROC_YIELD's): OS_VERSION
-; into OSVB, as far as group $04's word. YIELD: INKEY$ with nothing waiting (res/oem.s; the owner's answer 17): the
-; rest of the slice given away by PROC_YIELD, where there is one. A, X and Y used.
+; YLDINI (START.ASM's start-up): YLD nonzero if group $04's interface is 2 or later (PROC_YIELD's): OS_VERSION
+; into OSVB, as far as group $04's word. YIELD: INKEY$ with nothing waiting (GIOKYB.ASM): the rest of the slice
+; given away by PROC_YIELD, where there is one. A, X and Y used.
 YLDINI:         LDA     #0
                 STA     f:YLD
                 LDA     #OSV_GROUPS + 2 * 5
@@ -386,7 +370,7 @@ TGET:           STA     BP
                 RTS
 
 ; TSET: T_SET (104) from the 4 bytes at A/X, as T_GET's; the second 0. A day before 2000's, or past 2199's, is
-; refused by OS_TIME_SET and nothing set (P7's DATE$ takes 2000-2099 alone).
+; refused by OS_TIME_SET and nothing set (DATE$ takes 2000-2099 alone).
 TSET:           STA     BP
                 STX     BP+1
                 LDY     #3
@@ -534,44 +518,10 @@ YLEN:           REP     #$20           ; (16 bits already: said, for tools/nativ
                 RTS
                 .a8
 
-;@@ 816/dos.s
-; OODOS 1.x's file calls on OODOS 2.x's file group (stage GW2: hw/future/gwbasic2.md, section 3, "Files"; the
-; owner's answer 12 (a)). The project's own.
-;
-; P4's file layer is 1.x's, CP/M's FCBs and 128-byte records, and stays so: its FCB calls (BDOS816, 816/bdos.s, ends
-; here with them: DOSFN) are answered on 2.x's handles, as CP/M 3 answers them, so the statements' logic is 1.x's
-; unchanged. What 2.x has and CP/M hasn't, paths and folders and long names, comes in by the name: NAMSCN (P4's
-; gio86.s, under CPU816) puts a file's name, its volume and folders and all, in PATHA as 2.x writes a path ("\" made
-; "/"), and the open, make and delete take the name from there, not from the FCB, whose name bytes are no longer
-; read. An FCB holds the file's identity in its name bytes instead, for CHKFOP's File already open (IDPUT: the
-; entry's ID, FS_INFO's FIB_ID, and a hash of its volume's name), and an open one its handle in d0, $C3 in d1.
-;
-;   F_OPEN      FS_OPEN read and write (read alone on a read-only volume or a locked file); CR $FF on entry gets
-;               the last record's byte count, the length's last 7 bits, as CP/M 3's open gives it (OPNSET's LOF)
-;   F_MAKE      FS_OPEN made anew (FSO_CREATE, FSO_TRUNC)
-;   F_CLOSE     nothing: 1.x's DSKLOF closes to see the size and goes on with the file; DSKCLS's end releases the
-;               handle (FCBREL)
-;   F_DELETE    FS_DELETE
-;   F_ATTRIB    f6' set: the length cut to the last record's byte count (CR; 0 a whole record), as CP/M 3 keeps it
-;   F_READRAND  the record R0-R2 (x 128) by FS_SEEK and FS_READ to the DMA address; a short one ended by ^Zs (the
-;               file's end as a text file has it), none at all code 1 (the end)
 ;   F_WRITERAND the record written; the volume full, code 2 (WRITES's Disk full)
-;   F_SIZE      R0-R2 the records, the last part one counted whole
-;   F_SFIRST    none ($FF): 1.x's directory searches (SYSCHK, FILES, KILL, NAME) are CPU816's own
 ;   DRV_GET, DRV_SET, DRV_ALLRESET: drive A, nothing to set or reset
-;   O_PHYSADDR  a workspace address's "physical" one: its 24-bit address, the workspace's bank
-;   O_DMA       DM_LOAD by FS_READ straight to the place, the last record's tail ^Zs (GW4: but in the aperture);
-;               DM_COPY; GW4: both in any bank (BLOAD's and BSAVE's runs, 816/gfx.s's DSR816)
-;
-; A 2.x error comes back as 1.x's physical error, A $FF and X its code, for PBDOS (P4) to raise as GW-BASIC's error
-; (EMAP): its codes 1-9 as 1.x's, and CPU816's 10-13 (P4's PHYTAB): E_BUSY File already open, E_FULL Too many
-; files, E_NOTDIR Path not found, E_NOSPACE Disk full. E_NOTFOUND is A $FF, X 0: CP/M's "no such file".
-;
-; Beside them, for P4's CPU816 code: PATHCP (a name to PATHA), PBAS (".BAS" put on), PSYS (PATHA's identity, for
-; CHKFOP, and a system file there), PINFO (FS_INFO of PATHA), FCBREL (an FCB's handle closed), OSERR.
-;@@
 
-; DOSFN: Y a 1.x function, A/X its argument (8 bits): C clear and A (X) its answer if it is one of these; else C set,
+; DOSFN: Y an OODOS 1.x function, A/X its argument (8 bits): C clear and A (X) its answer if it is one of these; else C set,
 ; nothing done.
 DOSFN:          SEP     #$30
                 STA     BP
@@ -636,8 +586,8 @@ RET1:           SEP     #$30
                 CLC
                 RTS
 
-; OSERR: the 2.x error in A (an OS_CALL's, any width) as 1.x's physical error: A $FF, X EMAP's code; C clear (an
-; answer). The 2.x error kept (ER2) for ERD816, if it becomes GW-BASIC's (GW3). 8 bits back.
+; OSERR: the OODOS error in A (an OS_CALL's, any width) as OODOS 1.x's physical error: A $FF, X EMAP's code; C clear (an
+; answer). the OODOS error kept (ER2) for ERD816, if it becomes GW-BASIC's. 8 bits back.
 OSERR:          SEP     #$30
                 STA     f:ER2
                 CMP     #EMAPN
@@ -742,7 +692,7 @@ HINFO:          REP     #$30
                 RTS
 
 ; PSYS: PATHA's entry (FS_INFO) for FDBP's FCB (BP at it); PFOUND 0 none, 1 a file, 2 a folder: its identity to the FCB's name bytes (IDPUT; none there, "0"s),
-; and C set if it is a system file (FSF_SYSTEM), which OPEN, LOAD and the rest don't see (1.x's SYS attribute, W7).
+; and C set if it is a system file (FSF_SYSTEM), which OPEN, LOAD and the rest don't see (OODOS 1.x's SYS attribute).
 ; 8 bits back.
 PSYS:           JSR     FCBBP
                 STZ     PFOUND
@@ -1161,9 +1111,9 @@ DMBAD:          SEP     #$30
                 CLC
                 RTS
 
-; DM_COPY: +1-3 the source, +4-6 the destination, +7-8 the length; GW4: any banks (BLOAD's and BSAVE's runs: the
-; workspace's, the screen page's in the aperture, SCREEN 1 and 2's staging in the far RAM, 816/gfx.s's DSR816), by
-; two long pointers made on the stack, the direct page moved onto them for the copy.
+; DM_COPY: +1-3 the source, +4-6 the destination, +7-8 the length; any banks (BLOAD's and BSAVE's runs: the
+; workspace's, the screen page's in the aperture, SCREEN 1 and 2's staging in the far RAM, OEMGFX.ASM DSR816),
+; by two long pointers made on the stack, the direct page moved onto them for the copy.
 DMCOPY:         LDY     #6             ; (8 bits) +6 first: the source's low byte on top
 :               LDA     (BP),Y
                 PHA
@@ -1197,10 +1147,11 @@ DMCOPY:         LDY     #6             ; (8 bits) +6 first: the source's low byt
                 PLA
                 JMP     RET0
 
-; DM_LOAD: +1-2 the open FCB, +3-5 its first record, +6-7 the records (1-511), +8-10 the destination; +6-7 back the
-; records loaded, A 0 all, 1 fewer (the file ended). GW4: the destination in any bank, read in pieces that end at a
-; bank's end (FS_READ's buffer within one bank); a short last record's tail ^Zs, as 1.x's, but in the aperture (bank
-; $F0 on: BLOAD to the screen page), where the screen's own bytes are kept past the file's end, as a PC's BLOAD.
+; DM_LOAD: +1-2 the open FCB, +3-5 its first record, +6-7 the records (1-511), +8-10 the destination; +6-7 back
+; the records loaded, A 0 all, 1 fewer (the file ended). The destination in any bank, read in pieces that end at
+; a bank's end (FS_READ's buffer within one bank); a short last record's tail ^Zs, as OODOS 1.x's, but in the aperture
+; (bank $F0 on: BLOAD to the screen page), where the screen's own bytes are kept past the file's end, as a PC's
+; BLOAD.
 DMLOAD:         REP     #$30
                 .a16
                 .i16
@@ -1360,10 +1311,10 @@ DMLOAD:         REP     #$30
                 JMP     RET1           ; fewer: the file ended
 :               JMP     RET0
 
-; PATHCP: the name at PTR2, RCL bytes (8 bits), to PATHA, 0-ended, as 2.x writes a path: "\" made "/". A bit 0 set:
-; "*" and "?" taken (KILL's, FILES's), else Bad file name; so is a control character, or no name. PEXT 1 if the
-; last part (after the last "/" or ":") has a ".", PWILD 1 if a "*" or "?" is in it, PLAST its start, PLEN the
-; length. C set: refused. 8 bits back.
+; PATHCP: the name at PTR2, RCL bytes (8 bits), to PATHA, 0-ended, as OODOS writes a path: "\" made "/". A bit 0
+; set: "*" and "?" taken (KILL's, FILES's), else Bad file name; so is a control character, or no name. PEXT 1 if
+; the last part (after the last "/" or ":") has a ".", PWILD 1 if a "*" or "?" is in it, PLAST its start, PLEN
+; the length. C set: refused. 8 bits back.
 PATHCP:         SEP     #$30
                 STA     PCFL
                 STZ     PEXT
@@ -1464,11 +1415,11 @@ PBAS:           SEP     #$30
 
 ; --- The statements' own: FILES, KILL, NAME, CHDIR, MKDIR, RMDIR -------------------------------------------------
 
-; ERD816 (GW3: the IBM manual's ERDEV and ERDEV$, the plan's section 3, "Files"): P4's PHYERR's, as a 2.x error
-; becomes GW-BASIC's (RAISE's, or PBDOS's after a function OSERR answered): ERD2 the 2.x error's code (OSERR's ER2,
-; ERDEV's), and ERDVOL the volume's name and its ":" (ERDEV$'s), ERDVLN long: PATHA's, the name before its ":" (one
-; before any "/"), else the current volume's (PROC_CWD, to PATHA: GW-BASIC's error follows, nothing reads it again);
-; none, 0 long. (A file's read or write names no path: PATHA is the last name GW-BASIC made a path.) X kept.
+; ERD816 (the IBM manual's ERDEV and ERDEV$): PHYERR's, as a OODOS error becomes GW-BASIC's (RAISE's, or PBDOS's
+; after a function OSERR answered): ERD2 the OODOS error's code (OSERR's ER2, ERDEV's), and ERDVOL the volume's
+; name and its ":" (ERDEV$'s), ERDVLN long: PATHA's, the name before its ":" (one before any "/"), else the
+; current volume's (PROC_CWD, to PATHA: GW-BASIC's error follows, nothing reads it again); none, 0 long. (A
+; file's read or write names no path: PATHA is the last name GW-BASIC made a path.) X kept.
 ERD816:         PHX
                 SEP     #$30
                 LDA     f:ER2
@@ -1516,7 +1467,7 @@ ERDVS:          LDX     #0
                 CLC
                 RTS
 
-; RAISE: the 2.x error in A (any width) as GW-BASIC's error (OSERR's code, P4's PHYERR: PBDOS's table); its "no such
+; RAISE: the OODOS error in A (any width) as GW-BASIC's error (OSERR's code, PHYERR: PBDOS's table); its "no such
 ; file" File not found. Never returns.
 RAISE:          JSR     OSERR
                 CPX     #0
@@ -1524,7 +1475,7 @@ RAISE:          JSR     OSERR
                 JMP     DERFNF
 :               JMP     PHYERR
 
-; KILONE: KILL of one file, PATHA (P4's KILL has found it and checked it isn't open).
+; KILONE: KILL of one file, PATHA (KILL has found it and checked it isn't open).
 KILONE:         REP     #$30
                 LDA     #.loword(PATHA)
                 LDY     #^PATHA
@@ -1573,10 +1524,11 @@ RENAM:          REP     #$30
                 JMP     DERRAD
 @x:             RTS
 
-; DIR816: CHDIR (X 0), MKDIR (1), RMDIR (2) of the name at PTR2, RCL bytes, as the manual's (p3/oem.s's DIRHK):
-; FS_CHDIR, FS_MKDIR, FS_DELETE of a folder. CHDIR "" changes nothing (1.x's). A folder that isn't there, or a
-; file where one is needed, is Path not found (76); MKDIR of a name that is there, RMDIR of a folder with entries
-; or open, or a volume that has no folders (a CP/M volume's), is Path/File access error (75); the rest as PBDOS's.
+; DIR816: CHDIR (X 0), MKDIR (1), RMDIR (2) of the name at PTR2, RCL bytes, as the manual's (GWSTS.ASM DIRHK):
+; FS_CHDIR, FS_MKDIR, FS_DELETE of a folder. CHDIR "" changes nothing (OODOS 1.x's). A folder that isn't there, or a
+; file where one is needed, is Path not found (76); MKDIR of a name that is there, RMDIR of a folder with
+; entries or open, or a volume that has no folders (a CP/M volume's), is Path/File access error (75); the rest
+; as PBDOS's.
 DIR816:         SEP     #$30
                 STX     DIRX
                 CPX     #0
@@ -1851,12 +1803,12 @@ KILW:           JSR     SPLIT
                 JMP     DERFNF
 :               RTS
 
-; FLS816: FILES (p8/far4.s's, CPU816): A 0 every entry of the current folder, else the name at PTR2, RCL bytes: a
+; FLS816: FILES (GIODSK.ASM's): A 0 every entry of the current folder, else the name at PTR2, RCL bytes: a
 ; folder (all its entries), or a pattern in one ("*" and "?", MATCH). The folder's name on a line first (the
-; current one's as PROC_CWD gives it), then the entries that match in the shell's Tab list's columns (the owner's
-; answer 12 (a)): as wide as the longest name and two, as many as fit the width (LINLEN), each folder's name with a
-; "/" after it; none, File not found. Then the volume's free space for far4.s: FREEB its blocks (24 bits) and
-; FREESH their size's power of 2; C set, no free space line (the volume not found).
+; current one's as PROC_CWD gives it), then the entries that match in the shell's Tab list's columns ((a)): as
+; wide as the longest name and two, as many as fit the width (LINLEN), each folder's name with a "/" after it;
+; none, File not found. Then the volume's free space for far4.s: FREEB its blocks (24 bits) and FREESH their
+; size's power of 2; C set, no free space line (the volume not found).
 FLS816:         SEP     #$30
                 CMP     #0
                 BNE     @name
@@ -2112,9 +2064,9 @@ CWD:            REP     #$30
 
 MDAYS:          .byte   31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31
 
-; EMAP: each 2.x error's 1.x physical error code (PBDOS's, P4's PHYTAB: 1 Disk I/O, 2 Read Only, 3 File R/O, 4
-; Invalid Drive, 8 File Exists, 9 ? in Filename; CPU816's 10 File already open, 11 Too many files, 12 Path not
-; found, 13 Disk full), 0 none (CP/M's no such file).
+; EMAP: each OODOS error's OODOS 1.x physical error code (PBDOS's, PHYTAB: 1 Disk I/O, 2 Read Only, 3 File R/O, 4
+; Invalid Drive, 8 File Exists, 9 ? in Filename; 10 File already open, 11 Too many files, 12 Path not found, 13
+; Disk full), 0 none (CP/M's no such file).
 EMAP:           .byte   3, 3, 3, 3     ; -, E_NOFUNC, E_BADARG, E_NOMEM
                 .byte   0, 11, 10, 1   ; E_NOTFOUND, E_FULL, E_BUSY, E_BREAK
                 .byte   1, 1, 4, 2     ; E_FAULT, E_IO, E_NOMEDIA, E_WPROT
@@ -2178,14 +2130,14 @@ RWB:            .res    RWB_SIZE
 SKB:            .res    SKB_SIZE
 TRNB:            .res    TRB_SIZE
 CWB:            .res    CWB_SIZE
-ER2:            .res    1              ; OSERR's: the last 2.x error (its low byte)
+ER2:            .res    1              ; OSERR's: the last OODOS error (its low byte)
 ERD2:           .res    1              ; ERD816's: ERDEV's code,
 ERDVLN:         .res    1              ;   ERDEV$'s length,
 ERDVOL:         .res    FS_VOLNAME_MAX + 1 ;   and its name and ":"
 RNB:            .res    RNB_SIZE
 PATHC:          .res    256            ; KILL's and FILES's pattern
 IDENT:          .res    6              ; IDPUT's: an ID and a volume's hash
-DMDST:          .res    4              ; (GW4) DM_LOAD's: the destination,
+DMDST:          .res    4              ;  DM_LOAD's: the destination,
 DMLEFT:         .res    2              ;   the bytes left to read,
 DMDONE:         .res    2              ;   those read,
 DMPC:           .res    2              ;   this piece's

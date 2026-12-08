@@ -1,4 +1,7 @@
-; GIOTBL.ASM @@HEADER@@ pieces: p4/giotbl.s
+; Derived from Microsoft GW-BASIC (1983).
+; Copyright (c) Microsoft Corporation. MIT licence, see LICENSE.
+;
+; GIOTBL.ASM: the table of devices. Microsoft's GIOTBL.ASM, translated from the 8086 to the 65816.
 
 .include "OOBASIC.INC"
 
@@ -7,28 +10,18 @@
 
 .code
 
-;@@ p4/giotbl.s
-; GIOTBL.ASM's device tables, translated, in block P4 (hw/oodos.md, "The
-; plan, phase 7": 7c, the devices as files):
+;   DEVTBL    the devices' names, each followed by its number (bit 7 set: $FF KYBD, -2 SCRN... -8 COM2), a 0 at
+;             the end (PARDEV's DEVSRC, GIO86.ASM)
+;   DVPTR     each device's functions by its number (CDEVID's place): the disk's first. OO-2: an entry is the
+;             device's own jump, which indexes its table (DSKDSP, KYBDSP...) by GFCODE, as the 8086's TBLDSP
+;             indexes it; 0 is Device unavailable (TBLDSP)
+;   DVINI     each device's initialisation (GIOINI's DOALDV, GIO86.ASM)
 ;
-;   DEVTBL    the devices' names, each followed by its number (bit 7 set:
-;             $FF KYBD, -2 SCRN, ... -8 COM2), a 0 at the end (PARDEV's
-;             DEVSRC, p4/gio86.s)
-;   DVPTR     each device's functions by its number (CDEVID's place): the
-;             disk's first. OO-1: an entry is the device's own jump, which
-;             indexes its table (DSKDSP, KYBDSP, ...) by GFCODE, as the 8086's
-;             TBLDSP indexes it; 0 is Device unavailable (TBLDSP)
-;   DVINI     each device's initialisation (GIOINI's DOALDV, p4/gio86.s)
-;
-; The table is OEM.H's: KYBD, SCRN and CONS, then NMLPT (3) printers, no
-; cassette (GWCASS 0), NMCOMT (2) ports. OO-1: LPT1 is LST: (function 5) and
-; COM1 and COM2 the serial card's two ports (7g's G1, function 85); LPT2
-; and LPT3 have no driver, so their entries are 0: Device unavailable at
-; OPEN. Their names stay in the
-; table, so the name is known and the answer is the source's for a device
-; with no driver. GIOTRM's termination table (_DVTRM) isn't kept: every end
-; is a RET on the OO-1 (ledger.txt).
-;@@
+; The table is OEM.H's: KYBD, SCRN and CONS, then NMLPT (3) printers, no cassette (GWCASS 0), NMCOMT (2) ports.
+; OO-2: LPT1 is LST: (function 5) and COM1 and COM2 the serial card's two ports (function 85); LPT2 and LPT3
+; have no driver, so their entries are 0: Device unavailable at OPEN. Their names stay in the table, so the name
+; is known and the answer is the source's for a device with no driver. GIOTRM's termination table (_DVTRM) isn't
+; kept: every end is a RET on the OO-2.
 
 ; The jumps DVPTR names: the function GFCODE of the device's table (the
 ; 8086's TBLDSP, ADD DI,AX; JMP IOJUMP).
@@ -47,8 +40,8 @@ CONJ:           LDX     GFCODE
 LPTJ:           LDX     GFCODE
                 JMP     (.loword(LPTDSP),X)
 
-; OO-1 (7g's G1c): COM1's and COM2's, the unit's DCB made CM1DCB's first
-; (GCMDCB, p4/giocom.s: the 8086's GCMDCB at each function), A kept.
+; OO-2 (G1c): COM1's and COM2's, the unit's DCB made CM1DCB's first (GCMDCB, GIOCOM.ASM: the 8086's GCMDCB at
+; each function), A kept.
 COMJ:           PHA
                 LDA     #0
 COMJ1:          JSR     GCMDCB
@@ -83,12 +76,12 @@ DVPTR:          .addr   DSKJ           ; the disk
                 .addr   SCNJ           ; SCRN
                 .addr   CONJ           ; CONS
                 .addr   LPTJ           ; LPT1
-                .addr   0, 0           ; LPT2, LPT3 (OO-1: no driver)
+                .addr   0, 0           ; LPT2, LPT3 (OO-2: no driver)
                 .addr   COMJ           ; COM1
-                .addr   COM2J          ; COM2 (OO-1: since 7g's G1c)
+                .addr   COM2J          ; COM2 (OO-2: G1c)
 
-; _DVINI: each device's initialisation, KYBD first (DOALDV calls them from
-; the last). OO-1: LPT2's and LPT3's are RETs, as they have no DCB.
+; _DVINI: each device's initialisation, KYBD first (DOALDV calls them from the last). OO-2: LPT2's and LPT3's
+; are RETs, as they have no DCB.
 DVINI:          .addr   KYBINI, SCNINI, DVRET
                 .addr   LPTINI, DVRET, DVRET
                 .addr   COMINI, COMIN2

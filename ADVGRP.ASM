@@ -1,4 +1,8 @@
-; ADVGRP.ASM @@HEADER@@ pieces: p3/advgrp.s, p3/draw.s, p5/advgrp.s
+; Derived from Microsoft GW-BASIC (1983).
+; Copyright (c) Microsoft Corporation. MIT licence, see LICENSE.
+;
+; ADVGRP.ASM: the advanced graphics: CIRCLE, PAINT, DRAW, and GET and PUT of a picture. Microsoft's ADVGRP.ASM,
+; translated from the 8086 to the 65816.
 
 .include "OOBASIC.INC"
 
@@ -48,36 +52,11 @@ CPLN            = CZ + 23              ;   the points left of four
 
 .code
 
-;@@ p3/advgrp.s
-; ADVGRP.ASM's CIRCLE, its parsing, translated, in block P3 (hw/oodos.md,
-; "The plan, phase 7": 7e2, U2; the owner's answer 1 and option 1 of
-; 2026-11-19: a statement's parsing in P3, its drawing in P5):
-;
-;   CIRCA     from P5's CIRCP (p5/advgrp.s), by one far call a CIRCLE,
-;             TXTPTR past the centre (P5's SCAN1, the source's, has made it
-;             the graphics cursor): the rest of CIRCLE [STEP](x,y),r[,[c][,
-;             [start][,[end][,aspect]]]], the radius (GETIN2), the colour
-;             (ATRSCN's parse; 7e4: under a WINDOW scaled, P1's WINRAD), the
-;             start and end (CGTCNT, CMPONE) and the
-;             aspect, with CNPNTS (the radius x SQR(2)/2), all the floating
-;             point of the statement
-;
-; In: RAL the mode's foreground (the default colour), RAH PIXSIZ (0 in
-; SCREEN 0: Illegal function call after the colour, as ATRSCN's ATRFI2),
-; RBL/RBH and RSI GTASPC's pair (the aspect x 256 and its inverse). Out, for
-; P5 (P3 can't reach P5's RAM): RDL/RDH CSTCNT, RBL/RBH CENCNT, RAL CLINEF,
-; RAH CPLOTF, RCL/RCH CNPNTS, RSI ASPECT, RDI the radius, T1 CSCLXY.
-; Every error is raised here, before P5 draws anything. The attribute is
-; P5's: the colour goes to it by a far call to P5's CIRCC as soon as it is
-; parsed (ATRSCN's place: review round 1, F1). So an error anywhere after
-; the centre leaves the cursor at the centre (the owner's U2b ruling, and
-; its revision after F1) and one in the angles or the aspect the attribute
-; the colour, as the source's do.
-;
-; And GPUTA (7e3): from P5's GPUTG, by one far call, GET's and PUT's array
-; (GTARRY), GET's size check and header, PUT's action word (GFUNTB), header
-; and far corner (below).
-;@@
+;   CIRCA     from CIRCP (ADVGRP.ASM), by one call a CIRCLE, TXTPTR past the centre (SCAN1, the source's, has
+;             made it the graphics cursor): the rest of CIRCLE [STEP](x,y),r[,[c][, [start][,[end][,aspect]]]],
+;             the radius (GETIN2), the colour (ATRSCN's parse; under a WINDOW scaled, WINRAD), the start and end
+;             (CGTCNT, CMPONE) and the aspect, with CNPNTS (the radius x SQR(2)/2), all the floating point of
+;             the statement
 
 ; --- CIRCLE (ADVGRP.ASM 460) ------------------------------------------------------------------
 
@@ -87,14 +66,14 @@ CIRCA:          LDA     RAL
                 STA     CPIX
                 MOVW    CASP, RBL
                 MOVW    CINV, RSI
-                JSR     SYNCHR         ; (the centre P5's: its SCAN1)
+                JSR     SYNCHR         ; (the centre the graphics': its SCAN1)
                 .byte   ','
-                BIT     GFLG           ; 7e4: under a WINDOW the radius a single,
-                BPL     @g             ; scaled by its x scale (P1's WINRAD: the
+                BIT     GFLG           ; under a WINDOW the radius a single,
+                BPL     @g             ; scaled by its x scale (WINRAD: the
                 JSR     FRMEVL         ; IBM manual's p. 373)
                 JSR     FRCSNG
                 JSR     WINRAD
-                MOVW    RDL, RBL       ; (T5)
+                MOVW    RDL, RBL
                 BRA     @r
 @g:             JSR     GETIN2         ; the radius
 @r:             MOVW    CRAD, RDL
@@ -184,7 +163,7 @@ CIRC11:         CLC                    ; x 256: 8 on the exponent
                 STA     FACEXP
                 JSR     FRCINT
 CIRC2:          ; (BX the aspect, a fraction of 256)
-                MOVW    RSI, RBL       ; out, for P5
+                MOVW    RSI, RBL       ; out, for the graphics
                 MOVW    RDL, CSTCNT
                 MOVW    RBL, CENCNT
                 LDA     CLINEF
@@ -197,10 +176,9 @@ CIRC2:          ; (BX the aspect, a fraction of 256)
                 STA     T1
                 RTS
 
-; CATRS: ATRSCN's parse (GENGRP.ASM 226), the colour to CATR: the
-; foreground if the statement ends or it is null, else GETBYT's; then
-; PIXSIZ's test (ATRFI2). P5's SETATR takes it after (every attribute is
-; legal: SETATR is the OEM's, its carry always clear).
+; CATRS: ATRSCN's parse (GENGRP.ASM 226), the colour to CATR: the foreground if the statement ends or it is
+; null, else GETBYT's; then PIXSIZ's test (ATRFI2). SETATR takes it after (every attribute is legal: SETATR is
+; the OEM's, its carry always clear).
 CATRS:          LDA     CFG
                 STA     RDL
                 DECW    TXTPTR
@@ -213,9 +191,9 @@ CATRS:          LDA     CFG
                 JSR     GETBYT
 @fin:           LDA     RDL
                 STA     CATR
-                JSL     B_CIRCC          ; to P5's CIRCC: the colour the attribute
+                JSL     B_CIRCC          ; to CIRCC: the colour the attribute
                                        ; (SETATR, ATRBYT) as soon as it is parsed,
-                                       ; the source's ATRSCN (review round 1, F1)
+                                       ; the source's ATRSCN (F1)
                 LDA     CPIX
                 BNE     :+
                 JMP     FCERR          ; no graphics (SCREEN 0)
@@ -288,23 +266,18 @@ CONE:           LDA     #$81
                 STZ     RDL
                 RTS
 
-; --- GET and PUT's array (ADVGRP.ASM 845, 950, 1060; 7e3) -------------------------------
+; --- GET and PUT's array (ADVGRP.ASM 845, 950, 1060) -------------------------------------------
 
-; GPUTA (7e3): from P5's GPUTG (p5/advgrp.s) by one far call (the owner's
-; answer 1), TXTPTR past the corners (P5's SCAN1 and SCAND: the cursor is
-; P5's). In: RAL 0 GET, 1 PUT; RAH PIXSIZ; RCL/RCH, RDL/RDH the corner; for
-; GET RBL/RBH the pixels a row (MAXDEL) and RSI the rows (MINDEL). GTARRY's
-; array (numeric: the owner's answer 6), then for GET its size (MULBLP: the
-; bits, the pixels x PIXSIZ; their bytes, (bits + 7) / 8, x the rows by
-; UMULT, + 4) against the array's, Illegal function call with nothing
-; written, then the header (element 0 the bits, 1 the rows); for PUT (PUT1's
-; part) the action word (GFUNTB; none XOR; any other returns with carry set,
-; nothing drawn, for NEWSTT's Syntax error), the header read, and the far
-; corner (x + the bits over PIXSIZ - 1, y + the rows - 1: a carry Illegal
-; function call; P5's CHKRNG then checks it). Out, carry clear: RSI the
-; data's address past the header, RBL/RBH the bits a row, RDI the rows, RAL
-; the action (0-4, GFUNTB's order); PUT's far corner in RCL/RCH, RDL/RDH.
-; Nothing here moves W1, so the array is read and written wherever it is.
+; GPUTA: from GPUTG (ADVGRP.ASM) by one call, TXTPTR past the corners (SCAN1 and SCAND: the cursor is the
+; graphics's). In: RAL 0 GET, 1 PUT; RAH PIXSIZ; RCL/RCH, RDL/RDH the corner; for GET RBL/RBH the pixels a row
+; (MAXDEL) and RSI the rows (MINDEL). GTARRY's array (numeric), then for GET its size (MULBLP: the bits, the
+; pixels x PIXSIZ; their bytes, (bits + 7) / 8, x the rows by UMULT, + 4) against the array's, Illegal function
+; call with nothing written, then the header (element 0 the bits, 1 the rows); for PUT (PUT1's part) the action
+; word (GFUNTB; none XOR; any other returns with carry set, nothing drawn, for NEWSTT's Syntax error), the
+; header read, and the far corner (x + the bits over PIXSIZ - 1, y + the rows - 1: a carry Illegal function
+; call; CHKRNG then checks it). Out, carry clear: RSI the data's address past the header, RBL/RBH the bits a
+; row, RDI the rows, RAL the action (0-4, GFUNTB's order); PUT's far corner in RCL/RCH, RDL/RDH. Nothing here
+; moves the aperture, so the array is read and written wherever it is.
 GPUTA:          LDA     RAL
                 STA     GAPUT
                 LDA     RAH
@@ -319,7 +292,7 @@ GPUTA:          LDA     RAL
                 LDA     GAPUT
                 BEQ     :+
                 JMP     PUT1
-:               MOVW    RBL, GABX      ; MULBLP: the bits, MAXDEL x PIXSIZ (7e5: 1,
+:               MOVW    RBL, GABX      ; MULBLP: the bits, MAXDEL x PIXSIZ (1,
                 LDA     GAPIX          ; 2, 4 or 8, a shift each halving)
 @m:             LSR     A
                 BEQ     :+
@@ -391,7 +364,7 @@ PUT1:           DECW    TXTPTR
                 BRA     PUT2
 :               JSR     SYNCHR
                 .byte   ','
-                BNE     :+             ; OO-1: a comma and no word, Syntax error (the IBM
+                BNE     :+             ; OO-2: a comma and no word, Syntax error (the IBM
                 JMP     SNERR          ; manual's form, p. 281; the source's NEWSTT finds the end)
 :               LDX     #4
 PFUNLP:         CMP     CS GFUNTB,X
@@ -412,7 +385,7 @@ PUT2:           STX     GAACT
                 DEY
                 BPL     @r
                 MOVW    RCL, GABT      ; the pixels: the bits over PIXSIZ (DIVBLP;
-                LDA     GAPIX          ; 7e5: 1, 2, 4 or 8)
+                LDA     GAPIX          ; 1, 2, 4 or 8)
 @d:             LSR     A
                 BEQ     :+
                 LSR     RCH
@@ -441,13 +414,10 @@ PUT2:           STX     GAACT
 
 PFC:            JMP     FCERR
 
-; GTARRY (ADVGRP.ASM 1060): the comma, then the array named (PTRGET with
-; SUBFLG 1: arrays only, no subscripts, as ERASE's; not there, Illegal
-; function call: no array is made). OO-1 (the owner's answer 6, the IBM
-; manual's pp. 116, 281: the array must be numeric): a string array is Type
-; mismatch, before anything is written. GAD its data's first byte (past the
-; dimensions), GAE the byte past its end (the size before the dimensions'
-; count, from it).
+; GTARRY (ADVGRP.ASM 1060): the comma, then the array named (PTRGET with SUBFLG 1: arrays only, no subscripts,
+; as ERASE's; not there, Illegal function call: no array is made). OO-2 (the IBM manual's pp. 116, 281: the
+; array must be numeric): a string array is Type mismatch, before anything is written. GAD its data's first byte
+; (past the dimensions), GAE the byte past its end (the size before the dimensions' count, from it).
 GTARRY:         JSR     SYNCHR
                 .byte   ','
                 LDA     #1
@@ -484,38 +454,11 @@ GTARRY:         JSR     SYNCHR
                 STA     GAD + 1
                 RTS
 
-;@@ p3/draw.s
-; ADVGRP.ASM's DRAW, translated, in block P3 (hw/oodos.md, "The plan, phase
-; 7": 7e2, U4; the owner's answer 1: the parsing in P3, the drawing in P5):
+;   DRAWP     DRAW string: DRWOP 0 first (PIXSIZ: Illegal function call in SCREEN 0 before the string is read;
+;             the scale, the angle, TA's state and GTASPC's pair back), then MACLNG with DRWTAB
 ;
-;   DRAWP     DRAW string: P5's DRWOP 0 first (PIXSIZ: Illegal function call
-;             in SCREEN 0 before the string is read; the scale, the angle,
-;             TA's state and GTASPC's pair back), then MACLNG with DRWTAB
-;
-; Each command that draws, colours, paints or sets the state far calls P5's
-; DRWOP (p5/advgrp.s), Y its operation: 1 a relative move (BX, DX: GTABSC
-; and DRWABS there), 2 an absolute one (CX, DX), A DRWFLG (B and N) for
-; both; 3 C (A the colour); 4 P; 5 the scale, the angle and TA's state
-; stored (GRPRST, P5's, clears them, as the source's, and an error part way
-; through a string keeps what was set).
-;
-; The IBM manual (the owner's spec): S 1-255, so S0 is Illegal function call
-; (p. 74; the source takes it as no scaling). Not in the source (the manual's,
-; 2.0 and later, p. 74-75; the owner's answer 9), written from the manual's
-; meaning, the OO-1's:
-;   TA n      the turn, -360 to 360 (else Illegal function call), positive
-;             counter-clockwise. A n and TA n set the one angle: A n clears
-;             TA's, TA n A's (the last given turns the moves). Each relative
-;             move (U-H, M +-) is turned in single precision, in the
-;             screen's square space: x' = x cos + y (1/aspect) sin, y' = y
-;             cos - x aspect sin, each rounded (FRCINT), the aspect GTASPC's
-;   P p,b     PAINT at the cursor in p to the border b, both required (else
-;             Illegal function call), no tile; p becomes the drawing colour
-;             (the manual's "figure color", the owner's G10). Its queue is
-;             kept below the DRAW string when that lies in free memory (the
-;             string MACLNG reads, which FRESTR may have freed: OO-1), and
-;             it collects no garbage (that would move the string)
-;@@
+; The IBM manual (spec): S 1-255, so S0 is Illegal function call (p. 74; the source takes it as no scaling). Not
+; in the source (the manual's, 2.0 and later, p. 74-75), written from the manual's meaning, the OO-2's:
 
 ; --- DRAW (ADVGRP.ASM 1103) -------------------------------------------------------------------
 
@@ -586,9 +529,8 @@ DRWOPF:         LDA     DRWFLG
                 STZ     DRWFLG         ; DNSTOR: the flags cleared
                 RTS
 
-; DOMOVR: a relative move by (CX, DX), scaled (DSCLDE), turned (A's odd
-; angles by the aspect, GOSCAL; A2 and A3 negated; or TA's), then from the
-; cursor (P5's GTABSC) to DRWABS.
+; DOMOVR: a relative move by (CX, DX), scaled (DSCLDE), turned (A's odd angles by the aspect, GOSCAL; A2 and A3
+; negated; or TA's), then from the cursor (GTABSC) to DRWABS.
 DOMOVR:         JSR     DSCLDE         ; y
                 PSHW    RDL
                 MOVW    RDL, RCL
@@ -596,7 +538,7 @@ DOMOVR:         JSR     DSCLDE         ; y
                 MOVW    RBL, RDL
                 PULW    RDL
                 STZ     CSCLXY2
-                LDA     DTAON          ; (OO-1) TA's turn
+                LDA     DTAON          ; (OO-2) TA's turn
                 BEQ     :+
                 JSR     TATURN
                 JMP     ANGPOS
@@ -670,7 +612,7 @@ ANGEVN:         LSR     A              ; bit 1: both negated
                 BCC     ANGPOS
                 NEGW    RBL
                 NEGW    RDL
-ANGPOS:         LDY     #1             ; GTABSC, DRWABS (P5)
+ANGPOS:         LDY     #1             ; GTABSC, DRWABS
                 JMP     DRWOPF
 
 ; XCHBD: XCHG BX,DX.
@@ -693,7 +635,7 @@ DSTFLG:         ORA     DRWFLG
                 STA     DRWFLG
                 RTS
 
-; DANGLE: A n, n under 4 (DL alone, the source's), TA's turn cleared (OO-1).
+; DANGLE: A n, n under 4 (DL alone, the source's), TA's turn cleared (OO-2).
 DANGLE:         BCC     NCFCER
                 LDA     RDL
                 CMP     #4
@@ -709,9 +651,9 @@ DSCALE:         BCC     NCFCER
                 LDA     RDH
                 BNE     NCFCER
                 LDA     RDL
-                BEQ     NCFCER         ; (OO-1, the manual's)
+                BEQ     NCFCER         ; (OO-2, the manual's)
                 STA     DRWSCL2
-DSTORE:         LDA     DRWSCL2        ; DRWOP 5: the state to P5
+DSTORE:         LDA     DRWSCL2        ; DRWOP 5: the state to the graphics
                 STA     RAL
                 LDA     DRWANG2
                 STA     RAH
@@ -721,7 +663,7 @@ DSTORE:         LDA     DRWSCL2        ; DRWOP 5: the state to P5
                 JSL     B_DRWOP
                 RTS
 
-; DCOLR: C n, SETATR's (P5).
+; DCOLR: C n, SETATR's.
 DCOLR:          BCC     NCFCER
                 LDA     RDL
                 LDY     #3
@@ -807,10 +749,10 @@ GOSCAL:         LDA     RDH
                 JMP     NEGD
 :               RTS
 
-; --- TA and P (OO-1, the manual's pp. 74-75) --------------------------------------------------
+; --- TA and P (OO-2, the manual's pp. 74-75) ---------------------------------------------------
 
-; DTURN: T: TA n, -360 to 360; its cosine and sine (P1's COS and SIN) kept,
-; A's angle cleared, the state to P5 (0: no turn).
+; DTURN: T: TA n, -360 to 360; its cosine and sine (COS and SIN) kept, A's angle cleared, the state to the
+; graphics (0: no turn).
 DTURN:          JSR     FETCHZ
                 CMP     #'A'
                 JNE     NCFCER
@@ -995,46 +937,24 @@ DPFC:           JMP     FCERR
 
 .segment "CODEB"
 
-;@@ p5/advgrp.s
-; ADVGRP.ASM's drawing, translated, in block P5 (hw/oodos.md, "The plan,
-; phase 7": 7e2; the owner's answer 1 and option 1 of 2026-11-19: the
-; parsing in P3, the drawing here, where the aperture is mapped):
-;
-;   CIRCP     CIRCLE: the centre by SCAN1 (the cursor at once, the source's),
-;             the rest of its parse by one far call to P3's CIRCA (p3/advgrp.s),
-;             then the circle's loop (CIRCLP) and its plotting (CPLOT8,
-;             CPLOT4, CPLOT), with SCALE, GTABSC and CLINE2
-;   GPUTG     7e3: GET and PUT of graphics, the corners here, the array and
-;             the action by one far call to P3's GPUTA, the rows by the
-;             OEM's PGINIT, NREAD and NWRITE (p5/gfxoem.s); CHKRNG
-;
-; The 8086's registers are the pseudo-registers, as in p5/gengrp.s: BX
-; (HL in the source's comments) RBL/RBH, DX (DE) RDL/RDH, CX RCL/RCH. What
-; the source keeps on the 8086's stack across CPLOT (the offsets, the loop
-; count) and its data segment's CIRCLE words are zero page here: SI, DI, BP
-; and PTR, which the drawing (DOGRPH, MAPXYC, SETC) doesn't use, and the
-; floating point's scratch from DBUFF ($3A-$51), which nothing uses while a
-; statement draws (OO-1: for room and speed). The drawing calls nothing resident: the aperture is in
-; W1 from the first point, and block 1 is put back (GX_W1BACK) at the end.
-;@@
+;   CIRCP     CIRCLE: the centre by SCAN1 (the cursor at once, the source's), the rest of its parse by one call
+;             to CIRCA (ADVGRP.ASM), then the circle's loop (CIRCLP) and its plotting (CPLOT8, CPLOT4, CPLOT),
+;             with SCALE, GTABSC and CLINE2
+;   GPUTG     GET and PUT of graphics, the corners here, the array and the action by one call to GPUTA, the rows
+;             by the OEM's PGINIT, NREAD and NWRITE (OEMGFX.ASM); CHKRNG
 
 ; --- PAINT (ADVGRP.ASM 121) -------------------------------------------------------------------
 
-; PAINTP: PAINT [STEP](x,y)[,[paint][,[boundary][,background]]]. The queue
-; first (INTQUE, free memory, a garbage collection under 1,000 bytes), then
-; the start (SCAN1: the cursor moves there), the paint (ATRSCN's: the
-; foreground if none) and the boundary (the paint's if none: PNTINI). The
-; IBM manual's p. 236 (the owner's ruling under the IBM spec): a start off
-; the screen paints nothing, no error, the cursor moved there as SCAN1 has
-; it (the source's CHKRNG gives Illegal function call). 7e4 (pp. 236-245;
-; the owner's answers 5 and 7): a string paint is a tile, 1-64 bytes (else
-; Illegal function call), copied to TXBUF here, before the aperture is
-; mapped (PTILE); the boundary's default then the mode's foreground; the
-; background a string's first byte ("" none; a number Type mismatch; with a
-; numeric paint taken and not used); with none given CHR$(0) (the owner's
-; answer 13: a blank area isn't "already painted"); a tile with three bytes
-; in a row equal to the background, or wholly it, Illegal function call
-; (p. 243), the default's as any.
+; PAINTP: PAINT [STEP](x,y)[,[paint][,[boundary][,background]]]. The queue first (INTQUE, free memory, a garbage
+; collection under 1,000 bytes), then the start (SCAN1: the cursor moves there), the paint (ATRSCN's: the
+; foreground if none) and the boundary (the paint's if none: PNTINI). The IBM manual's p. 236 (ruling under the
+; IBM spec): a start off the screen paints nothing, no error, the cursor moved there as SCAN1 has it (the
+; source's CHKRNG gives Illegal function call). (pp. 236-245): a string paint is a tile, 1-64 bytes (else
+; Illegal function call), copied to TXBUF here, before the aperture is mapped (PTILE); the boundary's default
+; then the mode's foreground; the background a string's first byte ("" none; a number Type mismatch; with a
+; numeric paint taken and not used); with none given CHR$(0) (a blank area isn't "already painted"); a tile with
+; three bytes in a row equal to the background, or wholly it, Illegal function call (p. 243), the default's as
+; any.
 PAINTP:         LDA     FRETOP         ; the queue: free memory to FRETOP
                 LDX     FRETOP + 1
                 LDY     #0             ;   with a collection
@@ -1090,7 +1010,7 @@ PAINTP:         LDA     FRETOP         ; the queue: free memory to FRETOP
                 BIT     TILEF
                 BMI     @t
                 LDA     VALTYP         ; a numeric paint: not used, a string's
-                CMP     #VT_STR        ; temporary freed (review round 1, F1)
+                CMP     #VT_STR        ; temporary freed (F1)
                 BNE     @bx
                 JSR     A_FREFAC
                 BRA     @bx
@@ -1099,7 +1019,7 @@ PAINTP:         LDA     FRETOP         ; the queue: free memory to FRETOP
                 STA     RDL
 GOTBRD:         LDA     RDL
                 JSR     PNTINI
-                BIT     TILEF          ; 7e4: the tile refused, or set up
+                BIT     TILEF          ; the tile refused, or set up
                 BPL     :+
                 JSR     PREFU
                 JSR     TSET
@@ -1114,8 +1034,8 @@ GOTBRD:         LDA     RDL
 ; the queue set up (INTQUE). DRAW's P comes here too.
 PNTCOR:         JSR     MAPXYC
                 MOVW    PNX, RCL
-                MOVW    PNY, RDL       ; (7e5: y a word)
-                JSR     TROWS          ; 7e4: the tile's row
+                MOVW    PNY, RDL       ; (y a word)
+                JSR     TROWS          ; the tile's row
                 LDA     #1             ; the skip count: one (none of the border)
                 STA     RDL
                 STZ     RDH
@@ -1130,11 +1050,11 @@ PNTCOR:         JSR     MAPXYC
                 LDA     #$C0           ; and paint up now
                 BRA     STPAIN
 
-PNTX:           LDA     ATRBYT         ; 7e4: CPAT back (a tile's pixels set it)
+PNTX:           LDA     ATRBYT         ; CPAT back (a tile's pixels set it)
                 JSR     SETATR
-                JMP     GX_W1BACK      ; (OO-1)
+                JMP     GX_W1BACK      ; (OO-2)
 
-PNTLOP:         JSR     GX_W1BACK      ; CKCNTC, with block 1 in W1 (OO-1)
+PNTLOP:         JSR     GX_W1BACK      ; CKCNTC, with the workspace mapped (OO-2)
                 JSR     A_POLKEY
 PNTLP1:         JSR     GETQ           ; the next entry (A its direction, 0 none)
                 BEQ     PNTX
@@ -1236,7 +1156,7 @@ CIRCP:          JSR     SCAN1          ; the centre: the cursor (the source's)
                 STA     RAL
                 JSR     PIXSIZ
                 STA     RAH
-                JSR     A_CIRCA          ; the statement parsed (P3)
+                JSR     A_CIRCA          ; the statement parsed
                 LDX     #CZOUT - 1     ; ZSTCNT .. ASPECT, from DX .. SI
 @o:             LDA     RDL,X
                 STA     CZ,X
@@ -1281,7 +1201,7 @@ CIRCLP:         LDA     CRCY
                 LDA     CRCY + 1
                 SBC     CRCX + 1
                 BCC     CRCLP2
-                JMP     GX_W1BACK      ; (OO-1)
+                JMP     GX_W1BACK      ; (OO-2)
 
 CRCLP2:         SEC                    ; SUM + 2Y + 1
                 LDA     CRCY
@@ -1318,25 +1238,22 @@ CRCLP2:         SEC                    ; SUM + 2Y + 1
                 DECW    CRCX
 CNODEX:         INC     CRCY           ; Y + 1
                 BNE     :+
-                INC     CRCY + 1       ; OO-1 (the owner's ruling of 2026-11-19):
-                JSR     GX_W1BACK      ; every 256 steps Ctrl-C's poll, block 1
+                INC     CRCY + 1       ; OO-2 (ruling of 2026-11-19):
+                JSR     GX_W1BACK      ; every 256 steps Ctrl-C's poll
                 JSR     A_POLKEY       ; back (the next point's MAPXYC maps the
 :               JMP     CIRCLP         ; aperture again), for a radius's long loop
 
-; CIRCC: from P3's CIRCA, the colour (A) parsed: (with pixels: ATRFI2
-; refuses SCREEN 0 first) the attribute, SETATR's and ATRBYT, as ATRSCN
-; makes it (review round 1, F1).
+; CIRCC: from CIRCA, the colour (A) parsed: (with pixels: ATRFI2 refuses SCREEN 0 first) the attribute, SETATR's
+; and ATRBYT, as ATRSCN makes it (F1).
 CIRCC:          LDX     GMODEV         ; SCREEN 0: none
                 BEQ     @x
                 JSR     SETATR
                 STA     ATRBYT
 @x:             RTS
 
-; ENTSLR: an entry this way at the cursor, unless the line was painted
-; already (neither scan changed a pixel). ENTST1: A's way at the cursor.
-; DX the count. PUTQ: the entry (QX, PNY, A, DX). 7e5: y's ninth bit in
-; the direction's byte, bit 0 (the way is its bit 7, and bit 6 set: never
-; 0), so an entry is 6 bytes as before.
+; ENTSLR: an entry this way at the cursor, unless the line was painted already (neither scan changed a pixel).
+; ENTST1: A's way at the cursor. DX the count. PUTQ: the entry (QX, PNY, A, DX). y's ninth bit in the
+; direction's byte, bit 0 (the way is its bit 7, and bit 6 set: never 0), so an entry is 6 bytes as before.
 ENTSLR:         LDA     LFPROG
                 ORA     RTPROG
                 BEQ     QRET
@@ -1344,7 +1261,7 @@ ENTSLR:         LDA     LFPROG
 ENTST1:         PHA
                 MOVW    QX, PNX
                 PLA
-PUTQ:           AND     #$80           ; (7e5) the way, never 0, y's bit 8
+PUTQ:           AND     #$80           ;  the way, never 0, y's bit 8
                 ORA     #$40
                 ORA     PNY + 1
                 STA     QDIR
@@ -1360,10 +1277,10 @@ PUTQ:           AND     #$80           ; (7e5) the way, never 0, y's bit 8
                 LDA     PSNLEN + 1
                 SBC     QUELEN + 1
                 BCC     :+
-                JSR     GX_W1BACK      ; (OO-1)
+                JSR     GX_W1BACK      ; (OO-2)
                 JMP     A_OMERR
 :               LDX     #QUEINP - QPTRS
-                JSR     QAT            ; PTR the entry's place, block 1 if needed
+                JSR     QAT            ; PTR the entry's place
                 LDY     #0
                 LDA     QX
                 STA     (PTR),Y
@@ -1384,13 +1301,13 @@ PUTQ:           AND     #$80           ; (7e5) the way, never 0, y's bit 8
                 STA     (PTR),Y
                 BIT     QW1
                 BPL     QRET
-                LDA     CBANK          ; (OO-1) the aperture back
+                LDA     CBANK          ; (OO-2) the aperture back
                 JMP     NEWBNK
 
 QRET:           RTS
 
 ; GETQ: an entry taken: A its direction (0: none left), CX its x, PNY its
-; y, DX its count. Block 1 left in W1 if the entry was there.
+; y, DX its count. The workspace mapped if the entry was there.
 GETQ:           LDA     PSNLEN
                 ORA     PSNLEN + 1
                 BEQ     QRET           ; (A 0)
@@ -1411,7 +1328,7 @@ GETQ:           LDA     PSNLEN
                 DEY
                 LDA     (PTR),Y
                 PHA                    ; the direction
-                AND     #1             ; (7e5) y's bit 8
+                AND     #1             ;  y's bit 8
                 STA     PNY + 1
                 DEY
                 LDA     (PTR),Y
@@ -1485,10 +1402,9 @@ QFREE:          SEC
                 STA     RBH
                 RTS
 
-; QAT: X QUEINP's or QUEOUT's offset in QPTRS: PTR its entry, wrapped (WRAP:
-; to the queue's start when the entry wouldn't end before QTOP), the
-; pointer moved past it; QW1 bit 7 and block 1 put back in W1 if the entry
-; may lie in $4000-$7FFF (OO-1: the aperture is there while PAINT draws).
+; QAT: X QUEINP's or QUEOUT's offset in QPTRS: PTR its entry, wrapped (WRAP: to the queue's start when the entry
+; wouldn't end before QTOP), the pointer moved past it; QW1 bit 7 and the workspace mapped if the entry may
+; lie in $4000-$7FFF (OO-2: the aperture is there while PAINT draws).
 QAT:            CLC                    ; WRAP
                 LDA     QPTRS,X
                 ADC     #6
@@ -1512,7 +1428,7 @@ QAT:            CLC                    ; WRAP
                 ADC     #0
                 STA     QPTRS + 1,X
                 STZ     QW1
-                LDA     PTR + 1        ; $3F00-$7FFF: block 1 there
+                LDA     PTR + 1        ; $3F00-$7FFF
                 CMP     #$3F
                 BCC     @x
                 CMP     #$80
@@ -1726,22 +1642,17 @@ SCAL2:          STA     T0             ; T3:T2:T1 = A x DE
 
 ; --- GET and PUT (ADVGRP.ASM 845) ---------------------------------------------------------
 
-; GPUTG (7e3): GET (A 0) or PUT (A 1) of graphics, from the home block's
-; stubs (p8/far4.s: the character after the word "(" or "@", or GET's STEP,
-; the owner's answer 5; screen mode; TXBUF emptied), TXTPTR at it.
+; GPUTG: GET (A 0) or PUT (A 1) of graphics, from the statements' stubs (GIO86.ASM: the character after the
+; word "(" or "@", or GET's STEP; screen mode; TXBUF emptied), TXTPTR at it.
 ;   GET [STEP](x1,y1)-[STEP](x2,y2),array
 ;   PUT (x,y),array[,OR|AND|PRESET|PSET|XOR]
-; The mode's test (PIXSIZ), the first corner by SCAN1 (the cursor at once,
-; as CIRCLE's centre), CHKRNG; for GET the "-", the second by SCAND, CHKRNG,
-; and the deltas (MINDEL the rows, MAXDEL the pixels), the corner made the
-; lesser of each. Then one far call to P3's GPUTA (p3/advgrp.s: the owner's
-; answer 1) for the array (GTARRY, numeric: answer 6), GET's size check and
-; header, PUT's action word, header and far corner; the corner and the deltas
-; go in the pseudo-registers, the data's address, the bits a row, the rows
-; and the action come back (and PUT's far corner, which CHKRNG checks here).
-; An unknown action word comes back with carry set: nothing drawn, NEWSTT's
-; Syntax error. Then MAPXYC, PGINIT and PGLOOP (the OEM's, p5/gfxoem.s), CPAT
-; back, block 1 back. Every error comes before MAPXYC (7e1's rule).
+; The mode's test (PIXSIZ), the first corner by SCAN1 (the cursor at once, as CIRCLE's centre), CHKRNG; for GET
+; the "-", the second by SCAND, CHKRNG, and the deltas (MINDEL the rows, MAXDEL the pixels), the corner made the
+; lesser of each. Then one call to GPUTA (ADVGRP.ASM) for the array (GTARRY, numeric), GET's size check and
+; header, PUT's action word, header and far corner; the corner and the deltas go in the pseudo-registers, the
+; data's address, the bits a row, the rows and the action come back (and PUT's far corner, which CHKRNG checks
+; here). An unknown action word comes back with carry set: nothing drawn, NEWSTT's Syntax error. Then MAPXYC,
+; PGINIT and PGLOOP (the OEM's, OEMGFX.ASM), CPAT back. Every error comes before MAPXYC (rule).
 GPUTG:          STA     GPPUT
                 JSR     PIXSIZ
                 BNE     :+
@@ -1773,7 +1684,7 @@ PUT1X:          MOVW    GPCX, RCL      ; the corner
                 STA     RAL
                 JSR     PIXSIZ
                 STA     RAH
-                JSR     A_GPUTA          ; the array, the header, the action (P3)
+                JSR     A_GPUTA          ; the array, the header, the action
                 BCS     GPUTX          ; an unknown action: NEWSTT's Syntax error
                 LDA     GPPUT
                 BEQ     GOPGIN
@@ -1795,7 +1706,7 @@ PGLOOP:         LDA     GPPUT
                 LDA     GPROWS
                 ORA     GPROWS + 1
                 BNE     PGLOOP
-                LDA     GPCPAT         ; (OO-1) the attribute's pattern back
+                LDA     GPCPAT         ; (OO-2) the attribute's pattern back
                 STA     CPAT
                 JMP     GX_W1BACK
 
@@ -1803,18 +1714,15 @@ GPUTX:          RTS
 
 ; --- DRAW's drawing (ADVGRP.ASM 1254) ---------------------------------------------------------
 
-; DRWOP: from P3's DRAWP (p3/draw.s), Y the operation:
-;   0  the start: PIXSIZ (SCREEN 0: Illegal function call, before the
-;      string is read, the source's DRAW); out BX and DX GTASPC's pair, RAL
-;      DRWSCL, RAH DRWANG, RCL TA's state (OO-1)
+; DRWOP: from DRAWP (ADVGRP.ASM), Y the operation:
+;   0  the start: PIXSIZ (SCREEN 0: Illegal function call, before the string is read, the source's DRAW); out BX
+;      and DX GTASPC's pair, RAL DRWSCL, RAH DRWANG, RCL TA's state (OO-2)
 ;   1  a relative move, BX and DX: GTABSC, then 2
-;   2  DRWABS: CX, DX, A DRWFLG (bit 7 B: no line; bit 6 N: the cursor
-;      stays); the line drawn as LINE's is (DOGRPH's clipping: the owner's
-;      G11; DRWABS's SCALXY left out)
+;   2  DRWABS: CX, DX, A DRWFLG (bit 7 B: no line; bit 6 N: the cursor stays); the line drawn as LINE's is
+;      (DOGRPH's clipping; DRWABS's SCALXY left out)
 ;   3  C: A the colour, SETATR's (ATRBYT)
-;   4  P (OO-1): RCL the paint, RCH the border, BX the queue's end: the
-;      paint becomes the drawing colour (ATRBYT), then PAINT's fill at the
-;      cursor (none off the screen), the queue with no garbage collection
+;   4  P (OO-2): RCL the paint, RCH the border, BX the queue's end: the paint becomes the drawing colour
+;      (ATRBYT), then PAINT's fill at the cursor (none off the screen), the queue with no garbage collection
 ;   5  RAL DRWSCL, RAH DRWANG, RCL TA's state kept here (GRPRST clears them)
 DRWOP:          CPY     #1
                 BCC     DRW0
@@ -1835,7 +1743,7 @@ DRWOP:          CPY     #1
 DRW0:           JSR     PIXSIZ
                 BNE     :+
                 JMP     A_FCERR
-:               LDA     ATRBYT         ; 7e4: CPAT ATRBYT's (a tiled PAINT broken off)
+:               LDA     ATRBYT         ; CPAT ATRBYT's (a tiled PAINT broken off)
                 JSR     SETATR
                 JSR     GTASPC
                 LDA     DRWSCL
@@ -1850,7 +1758,7 @@ DRW1:           PHA
                 JSR     GTABSC
                 BRA     DRW2P
 
-DRW2:           PHA                    ; 7e4: an absolute M, VIEW SCREEN's offset off
+DRW2:           PHA                    ; an absolute M, VIEW SCREEN's offset off
                 JSR     VSOFF
 DRW2P:          PLA
 DRWABS:         STA     DRWFLG2
@@ -1859,7 +1767,7 @@ DRWABS:         STA     DRWFLG2
                 PSHW    RCL
                 PSHW    RDL
                 JSR     CLINE2
-                JSR     GX_W1BACK      ; (OO-1)
+                JSR     GX_W1BACK      ; (OO-2)
                 PULW    RDL
                 PULW    RCL
 DSTPOS:         BIT     DRWFLG2        ; N: the cursor stays
@@ -1872,7 +1780,7 @@ DRW3:           JSR     SETATR
                 STA     ATRBYT
                 RTS
 
-DRW4:           STZ     TILEF          ; 7e4: no tile
+DRW4:           STZ     TILEF          ; no tile
                 LDA     RCL            ; the paint: the colour from now
                 JSR     SETATR
                 STA     ATRBYT
@@ -1896,8 +1804,8 @@ CHKRNG:         JSR     SCALXY
                 JMP     A_FCERR
 :               RTS
 
-; PTILE (7e4): the FAC's string the tile: 1-64 bytes, else Illegal function
-; call; copied to TXBUF (TLEN its bytes), TILEF set.
+; PTILE: the FAC's string the tile: 1-64 bytes, else Illegal function call; copied to TXBUF (TLEN its bytes),
+; TILEF set.
 PTILE:          JSR     A_FREFAC       ; BX: the descriptor
                 LDA     (RBL)
                 BEQ     PTFC
@@ -1912,8 +1820,8 @@ PTILE:          JSR     A_FREFAC       ; BX: the descriptor
                 BNE     @c
                 LDA     #$80
                 STA     TILEF
-                STZ     TBG            ; the background CHR$(0) unless one is given (the
-                INC     TBGF           ; owner's answer 13)
+                STZ     TBG            ; the background CHR$(0) unless one is given
+                INC     TBGF
                 RTS
 
 PTFC:           JMP     A_FCERR
@@ -1928,8 +1836,8 @@ PSTR:           LDY     #1
                 LDY     #0
                 RTS
 
-; PBACK (7e4): the FAC the background, a string (else Type mismatch): its
-; first byte TBG ("" none: the default's CHR$(0)).
+; PBACK: the FAC the background, a string (else Type mismatch): its first byte TBG ("" none: the default's
+; CHR$(0)).
 PBACK:          JSR     A_FRESTR
                 LDA     (RBL)
                 BEQ     PRX
@@ -1938,9 +1846,8 @@ PBACK:          JSR     A_FRESTR
                 STA     TBG
 PRX:            RTS
 
-; PREFU (7e4): a tile refused (Illegal function call) if three of its bytes
-; in a row, or all of them, are the background's (the IBM manual's p. 243;
-; the default CHR$(0)'s too, the owner's answer 13).
+; PREFU: a tile refused (Illegal function call) if three of its bytes in a row, or all of them, are the
+; background's (the IBM manual's p. 243; the default CHR$(0)'s too).
 PREFU:          LDY     #0
                 LDX     #0             ; the run of tile bytes equal to it
 @r:             LDA     TXBUF,Y
@@ -1992,9 +1899,9 @@ DRWTAB:         .byte   'U' + $80
                 .addr   DCOLR
                 .byte   'S' + $80
                 .addr   DSCALE
-                .byte   'T'                    ; (OO-1, the manual's: TA)
+                .byte   'T'                    ; (OO-2, the manual's: TA)
                 .addr   DTURN
-                .byte   'P'                    ; (OO-1, the manual's: P)
+                .byte   'P'                    ; (OO-2, the manual's: P)
                 .addr   DPAINT
                 .byte   0
 
@@ -2013,7 +1920,7 @@ CLINEF:         .res    1              ; bit 0: a line from the start, bit 7 fro
 CPLOTF:         .res    1              ; 0: plot between start and end; $FF: outside
 CSCLXY:         .res    1              ; 1: scaling x (an aspect over 1)
 CGF:            .res    1              ; CGTCNT's flag for CLINEF
-GAPUT:          .res    1              ; 7e3: GET 0, PUT 1 (in)
+GAPUT:          .res    1              ; GET 0, PUT 1 (in)
 GAPIX:          .res    1              ;   PIXSIZ (in)
 GAX:            .res    2              ;   the corner (in)
 GAY:            .res    2
@@ -2026,14 +1933,14 @@ GAE:            .res    2              ;   the byte past its end
 GAACT:          .res    1              ;   PUT's action
 
 DRWFLG:         .res    1              ; bit 7: B, bit 6: N (the next move's)
-DRWSCL2:        .res    1              ; S (0: none), P5's at each DRAW
+DRWSCL2:        .res    1              ; S (0: none), the graphics' at each DRAW
 DRWANG2:        .res    1              ; A
-DTAON:          .res    1              ; 1: TA's turn (OO-1)
+DTAON:          .res    1              ; 1: TA's turn (OO-2)
 DASP:           .res    2              ; GTASPC's aspect x 256
 DINV:           .res    2              ;   and its inverse
 CSCLXY2:        .res    1              ; 1: the aspect past 1
 GSCL:           .res    1              ; GOSCAL's fraction (CL)
-TSIN:           .res    4              ; (OO-1) TA's sine, single
+TSIN:           .res    4              ; (OO-2) TA's sine, single
 TCOS:           .res    4              ;   its cosine
 TSAX:           .res    4              ;   the sine x the aspect
 TSI:            .res    4              ;   x 1/the aspect
@@ -2048,7 +1955,7 @@ RTPROG:         .res    1              ;   the right scan changed a pixel
 LFPROG:         .res    1              ;   the left scan
 QX:             .res    2              ;   an entry's x
 QDIR:           .res    1              ;   and its way
-QW1:            .res    1              ;   bit 7: block 1 put in W1 for it
+QW1:            .res    1              ;   bit 7: the workspace mapped for it
 QTOP:           .res    2              ; the queue: its end (FRETOP, or a cap)
 QUELEN:         .res    2              ;   its size
 PSNLEN:         .res    2              ;   its length now
@@ -2058,8 +1965,8 @@ QUEOUT:         .res    2              ;   where one is taken
 DRWFLG2:        .res    1              ; DRAW: DRWABS's B and N (DRWOP 2)
 DRWSCL:         .res    1              ;   S (0 none: GRPRST's)
 DRWANG:         .res    1              ;   A
-DRWTA:          .res    1              ;   1: TA's turn (OO-1)
-GPPUT:          .res    1              ; 7e3: GET 0, PUT 1 (the source's PUTFLG)
+DRWTA:          .res    1              ;   1: TA's turn (OO-2)
+GPPUT:          .res    1              ; GET 0, PUT 1 (the source's PUTFLG)
 GPCX:           .res    2              ;   the corner, MAPXYC's
 GPCY:           .res    2
 GPROWS:         .res    2              ;   the rows left

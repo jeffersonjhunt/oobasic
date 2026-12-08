@@ -3,11 +3,11 @@
 ; START is OOBASIC.816's entry. OODOS starts it in native mode, A, X and Y 16 bits, X and Y the command line (its
 ; address and bank, 0-ended), D the direct page, S the stack's top. In order:
 ;
-;   1. the direct page zeroed (OODOS doesn't), the command line's address kept on the stack;
+;   1. The direct page zeroed (OODOS doesn't), the command line's address kept on the stack;
 ;   2. a bank of memory from OODOS, the workspace: the data bank from then on. None: it says so and ends, its exit
 ;      code E_NOMEM;
 ;   3. RAMINI (below): the interpreter's RAM, at the workspace's foot;
-;   4. the command line to CMDTL, its count then at most CMDMAX characters, for GWINIT;
+;   4. The command line to CMDTL, its count then at most CMDMAX characters, for GWINIT;
 ;   5. YLDINI: whether INKEY$ may yield (OODOS.ASM); S at its page's top; then GWINIT and INITSA, which never return.
 
 .include "OOBASIC.INC"
@@ -31,13 +31,13 @@ START:          REP     #$30           ; (16 bits already: said, for tools/nativ
                 .i16
                 PHY                    ; the command line's bank
                 PHX                    ;   and address
-                LDX     #0             ; 1. the direct page zeroed
+                LDX     #0             ; 1. The direct page zeroed
 @dp:            STZ     $00,X
                 INX
                 INX
                 CPX     #$0100
                 BCC     @dp
-                LDA     #MAB_SIZE      ; 2. the workspace's bank
+                LDA     #MAB_SIZE      ; 2. The workspace's bank
                 STA     T0 + MAB_LEN
                 LDA     #MAF_BANK
                 STA     T0 + MAB_FLAGS
@@ -75,7 +75,7 @@ START:          REP     #$30           ; (16 bits already: said, for tools/nativ
                 PHA
                 PLB
                 JSR     RAMINI         ; 3.
-                REP     #$30           ; 4. the command line to CMDTL
+                REP     #$30           ; 4. The command line to CMDTL
                 .a16
                 .i16
                 PLA

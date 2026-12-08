@@ -1,4 +1,8 @@
-; BIMISC.ASM @@HEADER@@ pieces: 816/synchb.s, p3/bimisc.s, p8/far3.s(own), p8/gwmain.s, res/bimisc.s, res/biptrg.s, res/oem.s(partly)
+; Derived from Microsoft GW-BASIC (1983).
+; Copyright (c) Microsoft Corporation. MIT licence, see LICENSE.
+;
+; BIMISC.ASM: NEW, CLEAR, RUN's clearing, the event traps, SWAP, ERASE and the BASIC stack. Microsoft's
+; BIMISC.ASM, translated from the 8086 to the 65816.
 
 .include "OOBASIC.INC"
 
@@ -19,43 +23,20 @@ ERROM           = 7                    ; Out of memory
 
 .code
 
-;@@ p8/far3.s
-; P3's statements' stubs, in the home block (the project's own; 7c's home
-; block, hw/oodos.md, "The plan, phase 7"). Each statement of block P3 that
-; STMDSP names (p8/home.s) is reached through a stub here, a far call to
-; its banked routine and back to NEWSTT, as p8/gwmain.s's PRINT stub is.
-; FARCALL keeps A and the flags both ways, so the banked routine starts with
-; CHRGTR's character and flags, as the statement would.
-;
-;   ONGOTO    ON ... GOTO, ON ... GOSUB, ON ERROR GOTO (p3/gwmain.s ONGOTOP).
-;             The chosen GOTO or GOSUB is started here, from the home block:
-;             ONGOTOP leaves its token in ONTOK (res/home.s) and returns,
-;             and the stub goes into GONE2 with it, as the 8086's tail call
-;             does. (GONE2 reads STMDSP, which is in this block.)
-;   ERRORS    ERROR n (p3/gwmain.s ERRORS)
-;   RESUME    RESUME, RESUME NEXT, RESUME n (p3/gwmain.s RESUME)
-;   SWAP      SWAP a, b (p3/bimisc.s SWAP)
-;   ERASE     ERASE a[, b ...] (p3/bimisc.s ERASE)
-;   CLEAR     CLEAR [x][, n][, m] (p3/bimisc.s CLEARP). The banked part
-;             checks and sets the memory map and returns; the stub then
-;             jumps to CLEARC, as the 8086's CLEAR ends (GCLERC). CLEARC's
-;             STKINI resets the 6502's stack, which a jump from the block
-;             would leave its far call frame below; from here only NEWSTT's
-;             return is on it, which STKINI keeps.
-;   OPTION    OPTION BASE n (p3/gwmain.s OPTION)
-;   RANDOM    RANDOMIZE [n] (p3/gwmain.s RANDOMP): C set back is a ^C at
-;             the seed's prompt, STPEND's, as INPUT's (p8/gwmain.s INPRET)
-;   WRITE     WRITE (p3/fiveo.s WRITE)
-;   DEF       DEF FN, DEF USR, DEF SEG (p3/gweval.s DEF)
-;   POKE      POKE address, byte (p3/poke.s POKE; 7c's tail)
-;   AUTO      AUTO [n][, [i]] (p3/gwmain.s AUTOP), then MAIN
-;   RESEQ     RENUM [n][, [m][, i]] (p3/gwmain.s RESEQP), then READY
-;
-; AUTO and RENUM end in the main loop, as LIST does. The 8086's AUTO pops
-; NEWSTT's return and jumps to MAIN, RENUM's SCCALL returns to STPRDY: here
-; the banked routine returns, and the stub drops NEWSTT's return and goes
-; on, so no far call frame is left behind.
-;@@
+;   ONGOTO    ON ... GOTO, ON ... GOSUB, ON ERROR GOTO (GWMAIN.ASM ONGOTOP). The chosen GOTO or GOSUB is started
+;             here, from the statements: ONGOTOP leaves its token in ONTOK (GWDATA.ASM) and returns, and the
+;             stub goes into GONE2 with it, as the 8086's tail call does. (GONE2 reads STMDSP, which is in this
+;             block.)
+;   SWAP      SWAP a, b (BIMISC.ASM SWAP)
+;   ERASE     ERASE a[, b ...] (BIMISC.ASM ERASE)
+;   CLEAR     CLEAR [x][, n][, m] (BIMISC.ASM CLEARP). It checks and sets the memory map and
+;             returns; the stub then jumps to CLEARC, as the 8086's CLEAR ends (GCLERC). CLEARC's STKINI resets
+;             the 6502's stack, which a jump from the block would leave its call frame below; from here only
+;             NEWSTT's return is on it, which STKINI keeps.
+;   RANDOM    RANDOMIZE [n] (GWMAIN.ASM RANDOMP): C set back is a ^C at the seed's prompt, STPEND's, as INPUT's
+;             (GWLIST.ASM INPRET)
+;   AUTO      AUTO [n][, [i]] (GWMAIN.ASM AUTOP), then MAIN
+;   RESEQ     RENUM [n][, [m][, i]] (GWMAIN.ASM RESEQP), then READY
 
 ONGOTO:         JSR     ONGOTOP
                 LDA     ONTOK          ; GOTO or GOSUB chosen?
@@ -76,14 +57,9 @@ AUTO:           JSR     AUTOP
 RESEQ:          JSR     RESEQP
                 JMP     LSTRDY         ; STPRDY
 
-; 7c's devices: COM(n) ON/OFF/STOP and LCOPY, STMDSX's (P3's: p3/gwsts.s).
+; devices: COM(n) ON/OFF/STOP and LCOPY, STMDSX's (GWSTS.ASM).
 
-;@@ res/bimisc.s
-; BIMISC.ASM's SYNCHR, GETSTK and ISLET2, translated (segment BIMISC), and
-; the BASIC stack (segment RUNTIME), which has no 8086 counterpart: it is
-; what the 8086's PUSH and POP of BASIC's own data become (gwbasic.inc).
-;
-; And the program's life (step I1), from BIMISC.ASM:
+; And the program's life, from BIMISC.ASM:
 ;
 ;   SCRATH SCRTCH NODSKS   NEW: no program, then RUNC
 ;   RUNC CLEARC            the variables, arrays, strings and DATA reset
@@ -92,11 +68,6 @@ RESEQ:          JSR     RESEQP
 ;   STOP ENDST CONSTP      STOP, END, and ^C's break (STPEND, ENDCON):
 ;   STPEND ENDCON          "Break in 20" or nothing, then READY
 ;   OMERR                  Out of memory, the links fixed first
-;
-; CONT, TRON and TROFF are the home block's (p8/gwmain.s), and ITSA86.ASM's
-; INITSA, the end of start-up, the loader's (res/loader.s): 7e3's S1, room
-; for BASIC.
-;@@
 
 ; GETSTK: make sure the BASIC stack has room for A more words and NUMLEV
 ; spare, and the 6502's stack a little, or Out of memory.
@@ -137,49 +108,10 @@ OMERR:          JSR     LINKER
 OMERRR:         LDA     #ERROM
                 JMP     ERROR
 
-;@@ res/biptrg.s
-; BIPTRG.ASM, translated: the variables, resident (hw/oodos.md, "The plan,
-; phase 7"). With MATH1.ASM's search loops and block moves, and BIMISC.ASM's
-; REASON, which only this and the string space use so far:
-;
-;   PTRGET PTRGT1 PTRGT2   a variable's name to its value's address
-;   DIM DIMCON             DIM: PTRGET with DIMFLG set, for each name
-;   LOPFND LOPFD1          the searches, simple and array (MATH1.ASM)
-;   SMKVAR FINZER VARNOT   a simple variable made, or not
-;   ISARY ARYEXT GETDEF    an array's subscripts and its element
-;   NOTFDD                 an array made, DIM's sizes or 11 each
-;   NPUTSB                 the name's extra characters into an entry
-;   UMULT BLTU BLTUC       MATH1.ASM's multiply and block move up
-;   REASON                 BIMISC.ASM's room check, collecting strings first
-;
-; A simple variable is its VALTYP, the name's first two characters, the count
-; of the characters past them (NAMCNT) and those characters, with bit 7 set,
-; then the value: VALTYP bytes (a string's is its descriptor, 3). An array is
-; the same name part, then its size past the size field, the number of
-; dimensions, the size of each (the last subscript's first) and the values,
-; the first subscript varying fastest. Names keep 40 characters.
-;
-; The 8086 keeps a subscript's state on its stack across the recursive
-; FRMEVL; here it goes on the BASIC stack (SPUSH), and so do the subscripts
-; until the element is found. SMKVAR asks who called PTRGET, as the 8086
-; does, by the return address on top of the 6502's stack: EVAL's RETVAR
-; doesn't make a variable it hasn't got (FINZER gives zero), and VARPTR's
-; PTRGTN gets 0.
-;
-; ERASE (P3, 7b step a2) calls PTRGET with SUBFLG 1: ERSFIN searches the
-; arrays for the name with no subscripts (NDIM 0, the 8086's dummy count
-; with Z set); ARYEXT returns at the array found, Z set, and NOTFDD, for one
-; not there, returns Z clear (PTRRNZ). While a user function is evaluated
-; (NOFUNS, 7b step b), its parameters, PARM1, are searched first (NOARYS,
-; NOTFNS). Left for later: CALL's SARYFL (7g). OPTION BASE is P3's, but OPTVAL
-; is read here.
-;@@
-
-; REASON (BIMISC.ASM 143): BX must not pass FRETOP. If it does, the strings
-; are collected (BX, CX and DX kept: $00-$07, RDL to RCH, as the 8086 pushes
-; CX, DX and BX; GARBA2 writes DX, and MKVAR and NOTFDD use it after) and it
-; is asked again; then Out of memory. While a CHAIN is under way (CHNFLG,
-; 7c) there is no collection: the variables it keeps are just above FRETOP.
+; REASON (BIMISC.ASM 143): BX must not pass FRETOP. If it does, the strings are collected (BX, CX and DX kept:
+; $00-$07, RDL to RCH, as the 8086 pushes CX, DX and BX; GARBA2 writes DX, and MKVAR and NOTFDD use it after)
+; and it is asked again; then Out of memory. While a CHAIN is under way (CHNFLG) there is no collection: the
+; variables it keeps are just above FRETOP.
 REASON:         LDA     FRETOP
                 CMP     RBL
                 LDA     FRETOP+1
@@ -221,7 +153,7 @@ SCRTCH:         LDA     TXTTAB
                 LDA     TXTTAB+1
                 STA     PTR+1
                 LDA     #0             ; TROFF (the source's CALL TOFF: TOFF is the
-                STA     TRCFLG         ; home block's, 7e3's S1)
+                STA     TRCFLG         ; interpreter's S1)
                 STZ     PROFLG         ; no longer a protected program
                 STZ     AUTFLG
                 STZ     PTRFLG
@@ -241,24 +173,20 @@ RUNC:           LDA     TXTTAB
                 LDA     TXTTAB+1
                 STA     TXTPTR+1
                 DECW    TXTPTR
-; CLEARC: the variables and arrays gone, every letter single, no OPTION
-; BASE, RND's seed back, no ON ERROR, nothing to CONT, the strings gone, DATA
-; from the start; then STKINI. TXTPTR is kept. Every event trap off, with
-; no line (P3's INITRP); the source calls INITRP twice, round GRPRST (the
-; graphics' reset), and the second finds nothing more to do: once here, and
-; GRPRST after it (P5's, 7e1: in screen mode only, so console mode's far
-; calls are as they were). Every file is closed (CLSALL), but those NLONLY keeps
-; (file 0 while a load is under way, or all for LOAD ,R and CHAIN); NLONLY
-; then 0 unless a load is under way (CLRDS1). A CHAIN MERGE (MRGFLG) leaves
-; the DEF types, OPTION BASE and every file as they are (LEVDTB); a CHAIN
-; (CHNFLG) leaves FRETOP, below the variables it keeps (GODFRE). (The
-; screen and the sound it resets too are 7d's to 7f's.)
+; CLEARC: the variables and arrays gone, every letter single, no OPTION BASE, RND's seed back, no ON ERROR,
+; nothing to CONT, the strings gone, DATA from the start; then STKINI. TXTPTR is kept. Every event trap off,
+; with no line (INITRP); the source calls INITRP twice, round GRPRST (the graphics' reset), and the second finds
+; nothing more to do: once here, and GRPRST after it (the graphics': in screen mode only, so console mode's
+; calls are as they were). Every file is closed (CLSALL), but those NLONLY keeps (file 0 while a load is under
+; way, or all for LOAD,R and CHAIN); NLONLY then 0 unless a load is under way (CLRDS1). A CHAIN MERGE (MRGFLG)
+; leaves the DEF types, OPTION BASE and every file as they are (LEVDTB); a CHAIN (CHNFLG) leaves FRETOP, below
+; the variables it keeps (GODFRE). (The screen and the sound it resets too are.)
 CLEARC:         LDA     TXTPTR
                 STA     TEMP
                 LDA     TXTPTR+1
                 STA     TEMP+1
                 JSR     INITRP         ; init the trap table
-                BIT     SCRMOD         ; reset the graphics (7e1)
+                BIT     SCRMOD         ; reset the graphics
                 BPL     :+
                 JSL     B_GRPRST
 :               LDA     MRGFLG         ; a CHAIN MERGE: the types left alone
@@ -378,59 +306,38 @@ SYNCHR:         PLA
 
 SYNERR:         JMP     SNERR
 
-;@@ p3/bimisc.s
-; BIMISC.ASM's SWAP, ERASE and CLEAR, in block P3 (hw/oodos.md, "The plan,
-; phase 7"), each reached by its resident stub (res/far3.s):
-;
 ;   SWAP     SWAP a, b: two variables (or elements) of one type exchanged
 ;   ERASE    ERASE a[, b ...]: arrays removed, the ones above moved down
 ;   CLEARP    CLEAR [x][, n][, m]: the memory map's checks and settings; the
 ;             stub then jumps to CLEARC (the 8086's GCLERC)
 ;
-; and step e's, the event traps' routines (BIMISC.ASM 338-545), on a trap's
-; flag in TRPTBL (p3/gwsts.s):
+; and the event traps' routines (BIMISC.ASM 338-545), on a trap's flag in TRPTBL (GWSTS.ASM):
 ;
 ;   ONTRP OFFTRP STPTRP    a trap on, off or stopped (EVSET's)
 ;   RSTTRP REQTRP          the stop taken off (RETURN's); a request
 ;   SETTRP FRETRP          ONGSBF counted up; a request freed
 ;   INITRP                 every trap off with no line (CLEARC's, an entry)
-;   GOTRP                  NEWSTT's poll: the first trap on and requested,
-;                          for the resident GOSUB2 (an entry)
-;   TRPCNT                 OO-1: TRPON counted from the table
+;   GOTRP                  NEWSTT's poll: the first trap on and requested, for GOSUB2 (an entry)
+;   TRPCNT                 OO-2: TRPON counted from the table
 ;
-; Where the 8086 keeps a pointer or a value on its stack across PTRGET or a
-; formula (which may itself reach P3: STRING$, VARPTR$), it goes on the BASIC
-; stack here; the pointers are PTR and PTR2, the counts and addresses the
-; pseudo-registers, as the 8086's registers.
-;
-; The far call rule (translate-7b-common.md): each returns by RTS, or ends in
-; an error. CLEAR's JMP GCLERC is the stub's, not the block's: CLEARC's
-; STKINI resets the 6502's stack. GOTRP's JMP GOSUB2 is the poll's too: GOTRP
-; returns C set, and the resident poll jumps (a jump from here into the
-; statement loop would leave the far call's frame on the 6502's stack). OO-1
-; (7g): GOSUB2's work, the entry and the text pointer, is done here before
-; GOTRP returns, the resident poll jumping to GONE4 (the resident room for
-; ON COM's gate).
-;@@
+; Where the 8086 keeps a pointer or a value on its stack across PTRGET or a formula (which may itself reach the
+; statements: STRING$, VARPTR$), it goes on the BASIC stack here; the pointers are PTR and PTR2, the counts and
+; addresses the pseudo-registers, as the 8086's registers.
 
 ; --- The traps: ON, OFF, STOP, INIT, REQUEST, FREE, RESET (BIMISC.ASM 338) ---------------
 
-; Each takes a trap's flag at (RBL), the 8086's [BX] (TRPTBL, p3/gwsts.s; BX,
-; the 8086's text pointer, is TXTPTR here, which none of them touches). Its
-; bits are T_ON, T_STOP and T_REQ (gwbasic.inc). ONGSBF counts the traps
-; that are on and requested and not stopped (T_ON+T_REQ exactly), for
-; NEWSTT's poll; FRETP2 never takes it below 0. The 8086's CLI and STI have
-; no counterpart: the OO-1's sources are polled at NEWSTT, never raised in an
-; interrupt (OO-1:), so nothing can come between a flag's load and its store;
-; but for 7f's tick hook (res/oem.s TIMHK), which in an interrupt sets TIMREQ
-; and adds one to ONGSBF, each by a single instruction, once until GOTRP takes
-; it (review round 1, C1).
+; Each takes a trap's flag at (RBL), the 8086's [BX] (TRPTBL, GWSTS.ASM; BX, the 8086's text pointer, is TXTPTR
+; here, which none of them touches). Its bits are T_ON, T_STOP and T_REQ (OOBASIC.INC). ONGSBF counts the traps
+; that are on and requested and not stopped (T_ON+T_REQ exactly), for NEWSTT's poll; FRETP2 never takes it below
+; 0. The 8086's CLI and STI have no counterpart: the OO-2's sources are polled at NEWSTT, never raised in an
+; interrupt (OO-2), so nothing can come between a flag's load and its store; but tick hook (GIOKYB.ASM TIMHK),
+; which in an interrupt sets TIMREQ and adds one to ONGSBF, each by a single instruction, once until GOTRP takes
+; it (C1).
 ;
-; OO-1: TRPON, NEWSTT's gate (gwbasic.inc), is kept here, right after each
-; change to a trap's T_ON: ONTRP sets it, OFFTRP counts the table again
-; (TRPCNT), INITRP clears it. No other routine changes T_ON. 7f: with it,
-; POLUPD tells P6 whether any key's trap is on (KTSET, one far call, only
-; when that changes: P6's KEYEV matches a key against the traps only then).
+; OO-2: TRPON, NEWSTT's gate (OOBASIC.INC), is kept here, right after each change to a trap's T_ON: ONTRP sets
+; it, OFFTRP counts the table again (TRPCNT), INITRP clears it. No other routine changes T_ON. with it, POLUPD
+; tells the screen whether any key's trap is on (KTSET, one call, only when that changes: KEYEV matches a key
+; against the traps only then).
 
 ; ONTRP (BIMISC.ASM 352): the trap on, its request kept. A request kept while
 ; it was off or stopped now counts (SETTP2). The STAs keep CMP's Z.
@@ -439,8 +346,8 @@ ONTRP:          LDA     (RBL)
                 ORA     #T_ON          ; add the on bit
                 CMP     (RBL)
                 STA     (RBL)
-                STA     TRPON          ; OO-1: a trap is on (A has T_ON)
-                JSR     POLUPD         ; (7f; the flags and A kept)
+                STA     TRPON          ; OO-2: a trap is on (A has T_ON)
+                JSR     POLUPD         ; (the flags and A kept)
                 BEQ     ONTRP0         ; no change in status
                 AND     #T_REQ
                 BNE     SETTP2         ; a delayed trap request
@@ -480,7 +387,7 @@ OFFTRP:         LDA     (RBL)
                 PHA
                 LDA     #0
                 STA     (RBL)
-                JSR     TRPCNT         ; OO-1: TRPON counted again
+                JSR     TRPCNT         ; OO-2: TRPON counted again
                 PLA
                 BRA     FRECHK
 
@@ -510,14 +417,13 @@ FRETP2:         LDA     ONGSBF         ; SUB AL,1 / JB: not below 0
                 DEC     ONGSBF
                 RTS
 
-; INITRP (BIMISC.ASM 454): every trap off, with no GOSUB line; none waiting.
-; OO-1 (7f): then CLEARC's SNDINI (P7's: PLAY's state, the driver quit), by
-; one far call, as CLEARC reaches INITRP by one, only if the run used sound
-; (SNDUSE, gwbasic.inc: the owner's answer 20).
-INITRP:         LDA     TIMON          ; OO-1 (7f): ON TIMER's tick hook off first,
+; INITRP (BIMISC.ASM 454): every trap off, with no GOSUB line; none waiting. OO-2: then CLEARC's SNDINI (the
+; sound and clock code's: PLAY's state, the driver quit), by one call, as CLEARC reaches INITRP by one, only if
+; the run used sound (SNDUSE, OOBASIC.INC).
+INITRP:         LDA     TIMON          ; OO-2: ON TIMER's tick hook off first,
                 BEQ     :+             ; so it can't count ONGSBF up after it is 0
-                JSL     B_TIMOFP         ; (review round 1, C1)
-:               LDX     #NUMTRP - 1    ; OO-1 (7f): a third of the table a pass
+                JSL     B_TIMOFP         ; (C1)
+:               LDX     #NUMTRP - 1    ; OO-2: a third of the table a pass
                 LDA     #0
 INITP0:         STA     TRPTBL,X       ; the flag, and the line's pointer too
                 STA     TRPTBL + NUMTRP,X
@@ -525,28 +431,25 @@ INITP0:         STA     TRPTBL,X       ; the flag, and the line's pointer too
                 DEX
                 BPL     INITP0
                 STA     ONGSBF
-                STA     TRPON          ; OO-1: no trap on
-                LDA     KTARM          ; (7f: POLUPD's, every trap off: P6 told if
+                STA     TRPON          ; OO-2: no trap on
+                LDA     KTARM          ; (POLUPD's, every trap off: the screen told if
                                        ;   a key's trap was on)
                 BEQ     :+
                 STZ     KTARM
                 LDA     #0
                 CLC
                 JSL     B_KTSET
-:               LDA     SNDUSE         ; OO-1 (7f): CLEARC's sound reset, if
-                BEQ     :+             ; this run used sound (the owner's
-                JSL     B_SNDINI         ; answer 20)
+:               LDA     SNDUSE         ; OO-2: CLEARC's sound reset, if
+                BEQ     :+             ; this run used sound
+                JSL     B_SNDINI
 :               RTS
 
-; GOTRP (BIMISC.ASM 475): from NEWSTT's poll, with ONGSBF nonzero. Not in ON
-; ERROR's handler (ONEFLG), nor in a direct statement (CURLIN 65535): C
-; clear. Else the first trap in TRPTBL that is on and requested and not
-; stopped, and has a GOSUB line (one at line 0 is passed over), is freed and
-; stopped, the BASIC stack's room checked (GETSTK, as GOSUB's), and GOSUB2's
-; entry made (OO-1, 7g: below, from here), C set back: the resident poll
-; then jumps to GONE4 (the far call rule: the 8086 drops its return and
-; jumps to GOSUB2 from here). None: C clear.
-GOTRP:          LDA     TIMREQ         ; OO-1 (7f): the tick hook's ON TIMER: its
+; GOTRP (BIMISC.ASM 475): from NEWSTT's poll, with ONGSBF nonzero. Not in ON ERROR's handler (ONEFLG), nor in a
+; direct statement (CURLIN 65535): C clear. Else the first trap in TRPTBL that is on and requested and not
+; stopped, and has a GOSUB line (one at line 0 is passed over), is freed and stopped, the BASIC stack's room
+; checked (GETSTK, as GOSUB's), and GOSUB2's entry made (OO-2: below, from here), C set back: the poll then
+; jumps to GONE4 (the call rule: the 8086 drops its return and jumps to GOSUB2 from here). None: C clear.
+GOTRP:          LDA     TIMREQ         ; OO-2: the tick hook's ON TIMER: its
                 BEQ     :+             ; ONGSBF given back, and TIMER's request
                 STZ     TIMREQ         ; as a source's (EVTRP: it counts ONGSBF
                 LDA     ONGSBF         ; if the trap is on and not stopped)
@@ -603,11 +506,10 @@ GOTRP2:         LDY     #1             ; DX: the trap's GOSUB line
                 STA     RCL
                 LDA     RBH
                 STA     RCH
-; GOSUB2 (GWMAIN.ASM 2073; OO-1, 7g: P3's, the resident poll's room for ON
-; COM's gate): the entry for an event's GOSUB, DX the line's pointer (its
-; link), CX the trap's flag address (P3's, which RETURN hands back to P3:
-; RTNTRP), and TXTPTR the text where NEWSTT was; TXTPTR then the line,
-; SAVTXT just before it. C set: the resident poll's JMP GONE4 runs it.
+; GOSUB2 (GWMAIN.ASM 2073; OO-2: the statements', the poll's room for ON COM's gate): the entry for an event's
+; GOSUB, DX the line's pointer (its link), CX the trap's flag address (the statements', which RETURN hands back
+; to the statements: RTNTRP), and TXTPTR the text where NEWSTT was; TXTPTR then the line, SAVTXT just before it.
+; C set: the poll's JMP GONE4 runs it.
 GOSUB2:         JSR     GOSPSH         ; the entry: text, CURLIN, CX, GOSUB
                 LDA     RDL            ; HL: the subroutine's text
                 STA     TXTPTR
@@ -621,8 +523,7 @@ GOSUB2:         JSR     GOSPSH         ; the entry: text, CURLIN, CX, GOSUB
                 SEC
                 RTS
 
-; TRPCNT (OO-1: the project's own): TRPON nonzero if any trap in the table is
-; on, else 0. X is used.
+; TRPCNT (OO-2: the project's own): TRPON nonzero if any trap in the table is on, else 0. X is used.
 TRPCNT:         LDA     #0
                 LDX     #3 * NUMTRP - 3
 @t:             ORA     TRPTBL,X       ; the flags
@@ -632,8 +533,8 @@ TRPCNT:         LDA     #0
                 BPL     @t
                 AND     #T_ON
                 STA     TRPON
-; POLUPD (OO-1, 7f): P6 told by KTSET if whether a key's trap is on has
-; changed (KTARM, its last). A, X, the flags kept.
+; POLUPD (OO-2): the screen told by KTSET if whether a key's trap is on has changed (KTARM, its last). A, X, the
+; flags kept.
 POLUPD:         PHP
                 PHA
                 PHX
@@ -724,9 +625,8 @@ CONPOP:         PLX                    ; NEWSTT's return address (C kept)
                 PLX
                 BRA     ENDCN2
 
-; ENDCON: the end, from PRGEND: no message. CONT's line and text, unless
-; direct; LPT1 to its margin, the console to a new line; then "Break in
-; 20" (P2's BRKMSG) if C, and READY.
+; ENDCON: the end, from PRGEND: no message. CONT's line and text, unless direct; LPT1 to its margin, the console
+; to a new line; then "Break in 20" (BRKMSG) if C, and READY.
 ENDCON:         CLC
 ENDCN2:         PHP
                 LDA     CURLIN
@@ -746,40 +646,12 @@ DIRIS:          JSR     FINLPT
                 PLP
                 BCC     :+
                 JSR     BRKMSG
-:               JMP     GOREADY        ; READY, in the home block (res/home.s)
-
-;@@ p8/gwmain.s
-; GWMAIN.ASM, translated: the home block's part of the interpreter's frame
-; (hw/oodos.md, "The plan, phase 7": 7c's home block). The statement loop
-; (NEWSTT, CHRGTR, GONE) is resident; these are the statements and the
-; main loop it reaches only with the home block in W3, which no banked
-; block calls:
-;
-;   FNDFOR             a FOR entry on the BASIC stack
-;   FOR                FOR, its NEXT found (NXTSCN) and run once (NEXTS,
-;                      p8/next86.s)
-;   NXTSCN WNDSCN      the matching NEXT, or WEND (WHILE: p8/fiveo.s)
-;   RETURN             RETURN [line] (GOSUB is resident: GOSUB2 shares it)
-;   DEFSTR DEFINT      DEFSTR DEFINT DEFSNG DEFDBL: DEFTBL, for PTRGET
-;   DEFREA DEFDBL
-;   READY MAIN         "Ok" (READY's far call, FTSITE, resident), a line
-;                      read, then run at once or crunched into the program;
-;                      FINI clears and goes round again
-;   LIST LLIST ...     P2's statements' stubs: LIST, LLIST, DELETE, EDIT
-;   PRINT LPRINT ...   P1's statements' stubs: PRINT, LPRINT, INPUT, LINE
-;                      INPUT, READ
-;   CONT TON TOFF      CONT, TRON, TROFF (BIMISC.ASM's; 7e3's S1)
-;
-; Resident code reaches READY, GONE4 and FINI only through res/home.s, which
-; sets the 6502's stack back to its base and far calls the home block, so W3
-; holds the home block whenever this code runs.
-;@@
+:               JMP     GOREADY        ; READY (GWMAIN.ASM)
 
 ; --- CONT, TRON, TROFF (BIMISC.ASM 639) ----------------------------------------------
 
-; CONT: on from OLDTXT (0: Can't continue), at OLDLIN. OO-1 (7e3's S1): the
-; home block's, as HOMTAB alone dispatches them; the resident SCRTCH clears
-; TRCFLG itself.
+; CONT: on from OLDTXT (0: Can't continue), at OLDLIN. OO-2: HOMTAB alone dispatches
+; them; SCRTCH clears TRCFLG itself.
 CONT:           LDA     OLDTXT
                 ORA     OLDTXT+1
                 BNE     :+
@@ -999,8 +871,7 @@ SPOPA:          LDA     (SSP)
 ; data segment's size, the top of BASIC's memory (TOPMEM), and m the stack's
 ; size, which is taken from the top: the string space ends m + 2 below n.
 ;
-; OO-1: the BASIC stack is fixed RAM below the workspace (hw/oodos.md, "The
-; plan, phase 7": the memory layout), so the two part:
+; OO-2: the BASIC stack is fixed RAM below the workspace (the memory layout), so the two part:
 ;
 ;   n         the workspace's top: one past the byte that is VAL's zero, the
 ;             string space ending below it (MEMSIZ = n - 2), as start-up
@@ -1013,22 +884,18 @@ SPOPA:          LDA     (SSP)
 ;             TOPMEM - m, or BSTACK (all of it) for m over 512; its default
 ;             is the current size, TOPMEM - STKLOW.
 ;
-; The source's checks are kept, in its order: n or m 0 (GETMPM), Illegal
-; function call; m 240 or less, Out of memory; m more than n (SUBDE's
-; borrow), Out of memory; VARTAB + 20 not below the top, Out of memory, but
-; the top is n here, not n - m (OO-1: the stack isn't taken from the
-; workspace). A bad end is Syntax error. FILTAB, the file blocks' base, is
-; 7c's (OO-1: the files' blocks are P4's).
+; The source's checks are kept, in its order: n or m 0 (GETMPM), Illegal function call; m 240 or less, Out of
+; memory; m more than n (SUBDE's borrow), Out of memory; VARTAB + 20 not below the top, Out of memory, but the
+; top is n here, not n - m (OO-2: the stack isn't taken from the workspace). A bad end is Syntax error. FILTAB,
+; the file blocks' base, is (OO-2: the files' blocks are the file code's).
 ;
-; The files are closed first (CLSALL, res/far4.s), NLONLY cleared first as
-; the 8086 does, so file 0 goes too. CLEARC (the stub's) resets the rest, the event traps' table
-; too (INITRP, below).
+; The files are closed first (CLSALL, GIO86.ASM), NLONLY cleared first as the 8086 does, so file 0 goes too.
+; CLEARC (the stub's) resets the rest, the event traps' table too (INITRP, below).
 ;
-; OO-1 (7g's G6, F2; the manual's p. 33): what DEF SEG and DEF USR set is lost
-; too, when the statement is taken (GCLERC, every way to the stub's CLEARC):
-; DEF SEG back to start-up's 0, BASIC's segment, and USR0-USR9 never DEFined
-; ($FFFF). The source's CLEAR keeps both. CLEARC itself doesn't, so RUN keeps
-; DEF SEG (the manual's p. 62) and DEF USR, and CHAIN, NEW and LOAD both.
+; OO-2 (the manual's p. 33): what DEF SEG and DEF USR set is lost too, when the statement is taken (GCLERC,
+; every way to the stub's CLEARC): DEF SEG back to start-up's 0, BASIC's segment, and USR0-USR9 never DEFined
+; ($FFFF). The source's CLEAR keeps both. CLEARC itself doesn't, so RUN keeps DEF SEG (the manual's p. 62) and
+; DEF USR, and CHAIN, NEW and LOAD both.
 GCLERC:         STZ     SAVSEG         ; DEF SEG: BASIC's
                 STZ     SAVSEG+1
                 LDX     #2 * 10 - 1    ; DEF USR0-9: none
@@ -1054,7 +921,7 @@ CSKPCM:         JSR     SYNCHR
                 .byte   ','
                 BEQ     GCLERC
                 PHA                    ; DX: the current top, n's default
-                CLC                    ; (OO-1: MEMSIZ + 2; the 8086's TOPMEM)
+                CLC                    ; (OO-2: MEMSIZ + 2; the 8086's TOPMEM)
                 LDA     MEMSIZ
                 ADC     #2
                 STA     RDL
@@ -1065,7 +932,7 @@ CSKPCM:         JSR     SYNCHR
                 CMP     #','
                 BEQ     CLEARS         ; no n
                 JSR     GETMPM         ; n
-                TPALO           ; MAXMEM >= n? (OO-1: the TPA's top)
+                TPALO           ; MAXMEM >= n? (OO-2: the TPA's top)
                 CMP     RDL
                 TPAHI
                 SBC     RDH
@@ -1113,7 +980,7 @@ CLEART:         LDX     #RBL
                 SBC     RDH
                 BCC     GOMERR
                 CLC                    ; room: VARTAB + 20 below the top
-                LDA     VARTAB         ; (OO-1: n, not n - m)
+                LDA     VARTAB         ; (OO-2: n, not n - m)
                 ADC     #20
                 TAX
                 LDA     VARTAB+1
@@ -1121,7 +988,7 @@ CLEART:         LDX     #RBL
                 CPX     RBL
                 SBC     RBH
                 BCS     GOMERR
-                SEC                    ; OO-1: STKLOW = TOPMEM - m, at most all
+                SEC                    ; OO-2: STKLOW = TOPMEM - m, at most all
                 LDA     TOPMEM         ; of BSTACK
                 SBC     RDL
                 TAX
@@ -1158,57 +1025,6 @@ GETMPM:         JSR     FRMQNT
                 JMP     FCERR
 :               RTS
 
-;@@ res/oem.s
-; GW-BASIC's OEM layer for the console, 7a's (hw/oodos.md, "The plan, phase
-; 7": 7a, the console through the BDOS). The release has no OEM code
-; (hw/oodos.md, "GW-BASIC"), so most of this is the project's own. But
-; OUTDO, LPOUT1, CRDO, CRDONZ, CRFIN, FINLPT, FINPRT, ISFLIO, SCNSEM, ITSCTC and
-; CNTCCN are translated from GIO86.ASM, GIOLPT.ASM, BIMISC.ASM, SCNEDT.ASM and
-; GIOKYB.ASM (ledger.txt), and are Microsoft's, under its MIT licence. It
-; stands where GIO86.ASM's device dispatch, SCNEDT.ASM's screen editor and
-; GIOKYB.ASM's keyboard are on the PC, and keeps their entries' contracts:
-;
-;   OUTDO     A to the current output (PTRFIL): the console by function 2,
-;             or LPT1 by LST: (function 5); A, X, Y and the flags kept.
-;             TTYPOS and LPTPOS are the columns: at the width (LINLEN, 80)
-;             the console wraps itself (OODOS's CRT does, as the PC's screen
-;             does). LPT1 is GIOLPT.ASM's LPTSOT: a printable character at
-;             the width goes after a CR LF (CRIFEL); only printable
-;             characters move its column, a CR to 0, a BS back (UPDPOS: a
-;             TAB doesn't); a CR is followed by an LF, and an LF straight
-;             after a CR is dropped (LPOUT1). $FF, which GW-BASIC sends
-;             after a message to mark the line "not typed", counts a column
-;             and isn't sent (the PC shows it as a blank). A disk file's
-;             byte (7c) goes into RUNBUF for P4, its column in FILPOS; a
-;             device's file's (FILDVC) goes to P4 at once (DEVSOT)
-;   CRDO CRDONZ CRFIN  CR LF; CR LF unless at the margin; A = 0 (CRDONZ:
-;                      the console's or LPT1's; no file's comes here yet)
-;   FINLPT FINPRT      LPT1 to its margin; output back to the console, a
-;                      file's run sent and a half-opened FDB freed first
-;   ISFLIO             Z clear when output isn't the console
-;   PINLIN INLIN       a line into BUF by function 10, BUF-1 returned in
-;   QINLIN SINLIN      TXTPTR, as GW-BASIC's buffer: the characters, then a
-;                      zero; a typed line's trailing spaces dropped. Keys
-;                      queued by POLKEY, and a line ERREDT put in BUF
-;                      (PRELOD), are given to function 10 as typed first.
-;                      A ^C in the line is GW-BASIC's break: the line is
-;                      dropped, as POLKEY's ^C (function 10 takes a ^C as a
-;                      character, with bit 3 of the console mode, so it acts
-;                      when the line is ended)
-;   SCNSEM             INPUT's ";": no new line after its line
-;   POLKEY CHKINT      the keys typed while BASIC runs: function 11 says one
-;                      waits, function 6 reads it. ^C breaks (ITSCTC, as
-;                      GIOKYB.ASM's); ^S waits for another key; the others
-;                      go in the keyboard queue for INKEY$ and the next
-;                      line. CHKINT, NEWSTT's, looks once in POLN
-;                      statements, so a statement doesn't pay a BDOS call
-;   CHSNS INKEY        INKEY$: a key from the queue, or the null string
-;   SYSTEM SYSTME      the console mode put back, the keys typed ahead
-;                      drained (X2), and the warm boot
-;   FARMISS            a far call made before the loader patched it: can't
-;                      happen once loaded, so it says so and ends
-;@@
-
 ; ISFLIO (BIMISC.ASM 922): Z clear when PTRFIL is a file (or LPT1). A is
 ; used (the 8086 keeps BX, its text pointer, and uses AL's flags alone: a
 ; PLA here would set Z by A).
@@ -1217,12 +1033,6 @@ ISFLIO:         LDA     PTRFIL
                 RTS
 
 .segment "CODEB"
-
-;@@ 816/synchb.s
-; SYNCHR for bank B (stage GW1: hw/future/gwbasic2.md, section 1): res/bimisc.s's, assembled in bank B, since
-; SYNCHR reads the byte after its caller's JSR, which a bank B stub to bank A's (tools/gw816.py) would hide.
-; CHRGTR and SNERR are bank A's, by their stubs.
-;@@
 
 SYNCHB:         PLA
                 STA     SYNPTR
@@ -1246,4 +1056,4 @@ SYNERR2:        JMP     A_SNERR
 .data
 
 SWPTMP:         .res    8              ; SWAP's first value (GWDATA.ASM's SWPTMP)
-KTARM:          .res    1              ; 7f: T_ON if a key's trap was on at the last KTSET
+KTARM:          .res    1              ; T_ON if a key's trap was on at the last KTSET

@@ -1,4 +1,7 @@
-; GWEVAL.ASM @@HEADER@@ pieces: p3/gweval.s, res/gweval.s
+; Derived from Microsoft GW-BASIC (1983).
+; Copyright (c) Microsoft Corporation. MIT licence, see LICENSE.
+;
+; GWEVAL.ASM: the formula evaluator. Microsoft's GWEVAL.ASM, translated from the 8086 to the 65816.
 
 .include "OOBASIC.INC"
 
@@ -17,9 +20,6 @@ GETYPR          = GETYP                ; the 8086 has a copy of $GETYP here
 
 .code
 
-;@@ res/gweval.s
-; GWEVAL.ASM, translated: the formula evaluator (README.md):
-;
 ;   FRMEVL LPOPER RETAOP   operator precedence, the operands stacked
 ;   APPLOP                 the types matched, then the operator dispatched
 ;   EVAL                   a constant, a variable, a function, "(", -, NOT
@@ -28,23 +28,15 @@ GETYPR          = GETYP                ; the 8086 has a copy of $GETYP here
 ;   DOCNVF                 force a value to a type
 ;   GETBYT CONINT GETIN2   a byte or an integer from a formula
 ;   VARPTR GIVDBL          a variable's address; BX - DX as a number
-;   MAKUPL MAKUPS          a character in capitals (step I1)
-;   OCTCNS                 &O and &H: CRUNCH's, VAL's and INPUT's (step I1)
-;   ISMID                  MID$ = as a statement (step I1), to P3's LHSMID
-;
-; Strings take BISTRS.ASM's routines (res/bistrs.s): a literal (STRLTI), "+"
-; (CAT), the relations (STRCMP), INSTR. INKEY$ is the OEM's (res/oem.s).
-; STRING$ and VARPTR$ are P3's (7b step a2), through res/far3.s's stubs;
-; INPUT$ P4's (7c), through res/far4.s's.
-; Left out (stubs): USR, FN; the extended functions (res/ibmres.s's EVALX)
-; give Advanced Feature.
+;   MAKUPL MAKUPS          a character in capitals
+;   OCTCNS                 &O and &H: CRUNCH's, VAL's and INPUT's
+;   ISMID                  MID$ = as a statement, to LHSMID
 ;
 ; The 8086 keeps each pending operator's entry on its stack: the address to
 ; go on at (RETAOP), the left operand, the operator and its type, and the
 ; addresses of APPLOP or DOCMP to apply it, interleaved. Here the addresses
 ; go on the 6502's stack and the data on the BASIC stack, in the same order,
 ; so each comes off where the 8086's does.
-;@@
 
 ; --- FRMEVL ----------------------------------------------------------------------
 
@@ -352,7 +344,7 @@ NTERL:          CMP     #VARPTR_TK
 :               CMP     #INSTR_TK
                 BNE     :+
                 JMP     INSTR
-:               CMP     #SCREEN_TK     ; 7d1: SCREEN( and CSRLIN, P6's in screen mode
+:               CMP     #SCREEN_TK     ; SCREEN(and CSRLIN, the screen's in screen mode
                 BNE     :+             ; (in console mode as before: a formula in
                 BIT     SCRMOD         ; parentheses, a variable)
                 BPL     :+
@@ -364,7 +356,7 @@ NTERL:          CMP     #VARPTR_TK
                 BPL     :+
                 JSL     B_CSRLNP
                 RTS
-:               CMP     #POINT_TK      ; 7e1: POINT, P5's in screen mode (in console
+:               CMP     #POINT_TK      ; POINT, the graphics' in screen mode (in console
                 BNE     :+             ; mode a formula in parentheses, as before)
                 BIT     SCRMOD
                 BPL     :+
@@ -373,10 +365,10 @@ NTERL:          CMP     #VARPTR_TK
 :               CMP     #INKEYS_TK
                 BNE     :+
                 JMP     INKEY
-:               CMP     #STRINGS_TK    ; STRING$ (P3's: res/far3.s)
+:               CMP     #STRINGS_TK    ; STRING$ (GWMAIN.ASM)
                 BNE     :+
                 JMP     STRNGS
-:               CMP     #INPUT_TK      ; INPUT$ (P4's: res/far4.s)
+:               CMP     #INPUT_TK      ; INPUT$ (GIO86.ASM)
                 BNE     :+
                 JMP     FIXINP
 :               CMP     #FN_TK
@@ -391,14 +383,13 @@ PARCHK:         JSR     FRMPRN
 
 ; --- VARPTR (GWEVAL.ASM 678) ----------------------------------------------------------
 
-; From EVAL, TXTPTR at VARPTR: VARPTR(variable), the address of its value as
-; an integer; Illegal function call if it has none. VARPTR$ is P3's (a
-; stub, res/far3.s). VARPTR(#n): file n's FDB, its F_MODE's address, from
-; P4's GETPTR (OO-1: in P4's FDB table, $C800-$F7FF, so negative).
+; From EVAL, TXTPTR at VARPTR: VARPTR(variable), the address of its value as an integer; Illegal function call
+; if it has none. VARPTR$ is the statements' (a stub, GWMAIN.ASM). VARPTR(#n): file n's FDB, its F_MODE's
+; address, from GETPTR (OO-2: in FDB table, $C800-$F7FF, so negative).
 VARPTR:         JSR     CHRGTR
                 CMP     #'$'
                 BNE     :+
-                JMP     VARPT2         ; VARPTR$ (P3's: res/far3.s)
+                JMP     VARPT2         ; VARPTR$ (GWMAIN.ASM)
 :               JSR     SYNCHR
                 .byte   '('
                 CMP     #'#'
@@ -455,11 +446,10 @@ MAKUPS:         CMP     #'a'
 
 ; --- OCTCNS (GWEVAL.ASM 811) -----------------------------------------------------------
 
-; &O or &H (or & alone: octal) at TXTPTR's "&": the number as an integer in
-; the FAC and DX, TXTPTR at the character after it. Hex: up to 4 digits, a
-; fifth is Overflow; octal: Overflow past 16 bits. A non-octal digit is
-; Syntax error. In INPUT (FLGSCN set, 7a's I2) these print "Overflow" and
-; count in FLGOVC instead, for INPUT to ask again.
+; &O or &H (or & alone: octal) at TXTPTR's "&": the number as an integer in the FAC and DX, TXTPTR at the
+; character after it. Hex: up to 4 digits, a fifth is Overflow; octal: Overflow past 16 bits. A non-octal digit
+; is Syntax error. In INPUT (FLGSCN set I2) these print "Overflow" and count in FLGOVC instead, for INPUT to ask
+; again.
 OCTCNS:         STZ     RDL            ; DX: the value
                 STZ     RDH
                 JSR     CHRGTR
@@ -726,51 +716,34 @@ SNGFLT:         STA     RBL
                 STZ     RBH
                 JMP     MAKINT
 
-;@@ p3/gweval.s
-; GWEVAL.ASM's user functions, in block P3 (hw/oodos.md, "The plan, phase
-; 7"), each reached by its resident stub (res/far3.s), with GIODSK.ASM's
-; PRODIR (a protected program's direct line refused):
-;
 ;   DEF      DEF FN (DEFNC3, SCNLIS), DEF USR (DEFUSR), DEF SEG (DEFNC2,
-;             7c's tail: SAVSEG)
+;             SAVSEG)
 ;   FNDOER   FNname[(arguments)]: the arguments bound to the parameters
 ;             (ASGMOR, POPASG, FINASG), the body evaluated (FINVLS), the
 ;             parameters put back (NOCPRS) and the result made the
 ;             function's type (DOCNVF)
 ;   USRFN    USR[n](argument): a 6502 routine in the TPA (SCNUSR), under
-;             segment 0 only (7c's tail)
+;             segment 0 only
 ;   ERRDIR    Illegal direct in direct mode; GETFNM: FN's name to PTRGET
 ;
-; A function is a simple variable whose name's first character has bit 7 set
-; (GETFNM), of the function's type; its value is the text pointer just past
-; its name in the DEF (0: never defined). Its parameters, while its body is
-; evaluated, are PARM1: simple variables of their own, which the resident
-; PTRGET searches first (NOFUNS) and the collector walks (PRMSTK's chain).
-; The PARM1 of the function that called it, if any, is kept meanwhile in a
-; block on the BASIC stack: the 8086 keeps these on its own stack, and so
-; does it the arguments' values while they are evaluated (the BASIC stack
-; here too: an argument may call a function itself). PARM2 is where the
-; next PARM1 is built, the arguments bound into it last first.
-;
-; The far call rule (translate-7b-common.md): FN ends with DOCNVF's JMP, a
-; tail call to a resident routine that returns by RTS (FRCTBL's); DEF FN's
-; JMP DATA is one too; the errors reset both stacks. DEF SEG returns. USR
-; calls its routine and returns. None goes into the statement loop.
-;@@
+; A function is a simple variable whose name's first character has bit 7 set (GETFNM), of the function's type;
+; its value is the text pointer just past its name in the DEF (0: never defined). Its parameters, while its body
+; is evaluated, are PARM1: simple variables of their own, which PTRGET searches first (NOFUNS) and the collector
+; walks (PRMSTK's chain). The PARM1 of the function that called it, if any, is kept meanwhile in a block on the
+; BASIC stack: the 8086 keeps these on its own stack, and so does it the arguments' values while they are
+; evaluated (the BASIC stack here too: an argument may call a function itself). PARM2 is where the next PARM1 is
+; built, the arguments bound into it last first.
 
 ; USRFN: USR[n](argument), from EVAL, TXTPTR at USR's token. PRODIR (a
 ; protected program in direct mode: Illegal function call). Then the argument, and
 ; the routine USR n was DEFined at: $FFFF, never DEFined, is Illegal function
 ; call. A string argument is freed first (FREFAC), as the 8086 does.
 ;
-; The routine's address is CALL's (p8/call.s; 7g's G3c, question 5): DEF
-; SEG's segment x 16 + DEF USR's offset, the 20-bit address PEEK takes,
-; wrapping at 1 MB; it runs only where that is the CPU's own, below $0C000,
-; by a JSR to its low 16 bits; anything else is Illegal function call and
-; nothing is called (code in a block is GW-BASIC's own; 7c's tail took
-; segment 0 alone; the 8086 far calls SAVSEG:address). The port's
-; convention (the 8086's, in the 6502's terms): the routine is called by
-; JSR, with
+; The routine's address is CALL's (CALL86.ASM; G3c, question 5): DEF SEG's segment x 16 + DEF USR's offset, the
+; 20-bit address PEEK takes, wrapping at 1 MB; it runs only where that is the CPU's own, below $0C000, by a JSR
+; to its low 16 bits; anything else is Illegal function call and nothing is called (code in a block is
+; GW-BASIC's own; took segment 0 alone; the 8086 calls SAVSEG:address). The port's convention (the 8086's, in
+; the 6502's terms): the routine is called by JSR, with
 ;
 ;   A         VALTYP: 2 integer, 3 string, 4 single, 8 double (the 8086's AL)
 ;   X         #FACLO: the FAC's zero page address (the 8086's BX = FACLO; a
@@ -778,15 +751,12 @@ SNGFLT:         STA     RBL
 ;   RDL/RDH   for a string, its descriptor's address (the 8086's DX): the
 ;             length, then the data's address
 ;
-; and returns by RTS with its result in the FAC (FACLO on, or DFACL for a
-; double) and VALTYP. The text pointer is kept on the 6502's stack meanwhile,
-; as the 8086 keeps BX on its own (POPHRT). As CALL's routine (7g, the plan's
-; review R16), it may change A, X, Y and the flags, the pseudo-registers
-; ($00-$0F) and the FAC ($28-$30) and VALTYP it returns in; it keeps the rest
-; of $00-$EF, never touches $F0-$FF (the RSXs'), the windows or the vectors,
-; and returns with D clear and I as it found it. CPU816 (GW5, the owner's
-; answer 15): CALL's rule (p8/call.s): DEF SEG 0's workspace bank, by JSL
-; (USRCAL), back by RTL, the same registers.
+; and returns by RTS with its result in the FAC (FACLO on, or DFACL for a double) and VALTYP. The text pointer
+; is kept on the 6502's stack meanwhile, as the 8086 keeps BX on its own (POPHRT). As CALL's routine,
+; it may change A, X, Y and the flags, the pseudo-registers ($00-$0F) and the FAC ($28-$30) and
+; VALTYP it returns in; it keeps the rest of $00-$EF, never touches $F0-$FF (the RSXs'), the windows or the
+; vectors, and returns with D clear and I as it found it. CALL's rule (CALL86.ASM): DEF SEG 0's workspace bank,
+; by JSL (USRCAL), back by RTL, the same registers.
 USRFN:         JSR     PRODIR         ; not direct, if protected
                 JSR     SCNUSR         ; DX: USRTAB's entry
                 LDX     #RDL
@@ -804,7 +774,7 @@ USRFN:         JSR     PRODIR         ; not direct, if protected
                 AND     RDL            ; $FFFF: never DEFined
                 CMP     #$FF
                 BEQ     @fc
-                LDA     SAVSEG         ; (GW5, the owner's answer 15: DEF SEG's segment 0, the workspace's bank, any
+                LDA     SAVSEG         ; (DEF SEG's segment 0, the workspace's bank, any
                 ORA     SAVSEG+1       ;   offset; any other segment Illegal function call)
                 BEQ     :+
 @fc:            JMP     FCERR
@@ -821,7 +791,7 @@ USRFN:         JSR     PRODIR         ; not direct, if protected
 
 ; USRCAL: the routine's address (less one) pushed for RTS to go to, then
 ; the registers as the convention says.
-USRCAL:         PHK                    ; (GW5) by JSL: RTL's return first, to USRRT; the routine's bank (the
+USRCAL:         PHK                    ;  by JSL: RTL's return first, to USRRT; the routine's bank (the
                 PER     USRRT - 1      ;   workspace's) under its address
                 PHB
                 LDA     RDL            ; DX - 1
@@ -842,7 +812,7 @@ USRCAL:         PHK                    ; (GW5) by JSL: RTL's return first, to US
                 STA     RDH
 :               LDA     VALTYP         ; AL: VALTYP
                 LDX     #FACLO         ; BX: the FAC
-                RTL                    ; to the routine (GW5: JSL's, 8-bit registers, D and DBR GW-BASIC's)
+                RTL                    ; to the routine (JSL's, 8-bit registers, D and DBR GW-BASIC's)
 
 USRRT:          SEP     #$30           ; (back by RTL: the widths 8 bits whatever it left)
                 RTS
@@ -874,13 +844,10 @@ NOARGU:         CLC
 
 ; --- DEF (GWEVAL.ASM 1209) ---------------------------------------------------------------
 
-; DEF: A the character after DEF, as CHRGTR left it. DEF USR, DEF FN, or
-; else it must be DEF SEG (the letters S, E, G: not a reserved word). DEF
-; SEG = n (FRMQNT: -32768 to 65535, taken unsigned) makes n the segment; DEF
-; SEG alone the 8086's DS (MOV DX,DS), which is segment 0 here, the
-; program's own memory from physical $00000 (hw/oodos.md, the DEF SEG
-; section). DEFNC2 keeps it in SAVSEG, for PEEK, POKE, USR, BLOAD and BSAVE
-; (7c's tail).
+; DEF: A the character after DEF, as CHRGTR left it. DEF USR, DEF FN, or else it must be DEF SEG (the letters S,
+; E, G: not a reserved word). DEF SEG = n (FRMQNT: -32768 to 65535, taken unsigned) makes n the segment; DEF SEG
+; alone the 8086's DS (MOV DX,DS), which is segment 0 here, the program's own memory from physical $00000 (the
+; DEF SEG section). DEFNC2 keeps it in SAVSEG, for PEEK, POKE, USR, BLOAD and BSAVE.
 DEF:           CMP     #USR_TK        ; DEF USR?
                 BEQ     DEFUSR
                 CMP     #FN_TK         ; DEF FN?
@@ -1180,7 +1147,7 @@ FINVL1:         LDA     TXTPTR         ; TEMP3: the definition's text
                 CLC
                 ADC     #4
                 STA     RCL
-                LSR     A              ; OO-1: as words, rounded down (the 8086's
+                LSR     A              ; OO-2: as words, rounded down (the 8086's
                 JSR     GETSTK         ; ROR asks for 128 more for an odd count)
                 SEC                    ; the block's room
                 LDA     SSP
@@ -1273,12 +1240,12 @@ NOCPRS:         LDA     PRMSTK         ; DX: the block
                 LDA     FUNACT+1
                 ORA     FUNACT
                 STA     NOFUNS
-                STZ     PRMFLG         ; OO-1: kept 0 with NOFUNS (res/biptrg.s NOARYS)
+                STZ     PRMFLG         ; OO-2: kept 0 with NOFUNS (BIPTRG.ASM NOARYS)
                 LDX     #TXTPTR        ; the caller's text pointer
                 LDA     #2
                 JSR     SPOP
                 JSR     SPOPA          ; the function's type
-                JMP     DOCNVF         ; GWEVAL.ASM 1469 DOCNVF: resident
+                JMP     DOCNVF         ; GWEVAL.ASM 1469 DOCNVF: shared
 
 ; DOCNVF: force the FAC to the type in A, through FRCTBL.
 DOCNVF:         AND     #7
@@ -1310,8 +1277,8 @@ GETFNM:         JSR     SYNCHR
 
 ; --- ISMID$ (GWEVAL.ASM 1524) -----------------------------------------------------------
 
-; A statement token NEWSTX didn't take: $FF and MID$ is MID$ = (LHSMID,
-; P3's, through res/far3.s's stub); anything else is Syntax error.
+; A statement token NEWSTX didn't take: $FF and MID$ is MID$ = (LHSMID, through GWMAIN.ASM's
+; stub); anything else is Syntax error.
 ISMID:          CMP     #$FF - $81
                 BEQ     :+
                 JMP     SNERR
@@ -1355,11 +1322,10 @@ OVRMSG:         .byte   "Overflow", 0  ; GWDATA.ASM's $OVMSG, as INPUT prints it
 
 .data
 
-; USRTAB (GWDATA.ASM 867): USR0 to USR9's addresses, $FFFF until DEFined
-; (start-up's; RUN and NEW leave them; OO-1, 7g's G6, F2: the CLEAR
-; statement sets them back, p3/bimisc.s GCLERC, as the manual's p. 33 says).
+; USRTAB (GWDATA.ASM 867): USR0 to USR9's addresses, $FFFF until DEFined (start-up's; RUN and NEW leave them;
+; OO-2: the CLEAR statement sets them back, BIMISC.ASM GCLERC, as the manual's p. 33 says).
 USRTAB:         .addr   $FFFF, $FFFF, $FFFF, $FFFF, $FFFF, $FFFF, $FFFF, $FFFF, $FFFF, $FFFF
 
-; PARM2 (GWDATA.ASM 1329): the next PARM1, as FN binds it. Only FN uses it,
-; so it is P3's; PRMLN2, its count, is resident, as STKERR resets it.
+; PARM2 (GWDATA.ASM 1329): the next PARM1, as FN binds it. Only FN uses it, so it is the statements'; PRMLN2,
+; its count, as STKERR resets it.
 PARM2:          .res    PRMSIZ

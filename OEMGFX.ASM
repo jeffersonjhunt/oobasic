@@ -1,4 +1,5 @@
-; OEMGFX.ASM @@HEADER@@ pieces: 816/gfx.s(own), p1/window.s(own), p3/vpal.s(own), p5/gfx.s(own), p5/gfxoem.s(own), p5/seed.s(own), p8/far5.s(own), p8/home.s
+; OEMGFX.ASM: the graphics modes on the OO-2's video card: pixels, palettes, pages, WINDOW and VIEW, and DEF
+; SEG's screen memory. This project's own code; none of it is Microsoft's.
 
 .include "OOBASIC.INC"
 .include "os.inc"
@@ -17,26 +18,25 @@
 .import GSTG, GXPOS, GYPOS, MAKINT, MOVFR, MOVRF, OSA, OSF, OSR, OSY, OVERR, PALB, POPR, PUSHF, PUTNEW, READY
 .import SCPAGP, SCRMOD, SNERR, STRINI, SYNCHR, TOPS, TXBUF, TXSYNC, VBLK
 
-DSR             = DBUFF + 23           ; p5/seed.s's DSGXY: the byte in the row
+DSR             = DBUFF + 23           ; OEMGFX.ASM DSGXY: the byte in the row
 ; W's layout (offsets): the corners, the axes (v0, s, o each), the viewport.
 WC              = 0                    ; x1, y1, x2, y2 (4 bytes each)
 WAX0            = 16                   ; x's v0, s, o; y's 12 on
-WMX             = 40                   ; the viewport's last x, y, VIEW SCREEN's x, y (7e5: words)
+WMX             = 40                   ; the viewport's last x, y, VIEW SCREEN's x, y (words)
 WSX             = WMX + 4
 WT              = 48                   ; WAXIS's span
 WTX             = 52                   ; WINXY's x and y
 WTY             = 56
 WEND            = WTY + 4
-WN2             = WFL                  ; (T7) PMAP's n
-WK              = W + WTX              ; (T7) WAXIS's: WTX free then
+WN2             = WFL                  ;  PMAP's n
+WK              = W + WTX              ;  WAXIS's: WTX free then
 WV              = W + WTX + 1
 WB              = W + WTX + 2
-WCX             = W + WT               ; (T7) WINXY's cursor: WT free then
+WCX             = W + WT               ;  WINXY's cursor: WT free then
 WCY             = W + WT + 2
-WPX             = W + WTX              ; (T7) after WTX is read
-; 7e3: GET and PUT's row state, and DEF SEG's, in zero page: the floating
-; point's scratch from DBUFF, which nothing uses while a statement draws or
-; a PEEK runs (CIRCLE's too, p5/advgrp.s's CZ: never at once).
+WPX             = W + WTX              ;  after WTX is read
+; GET and PUT's row state, and DEF SEG's, in zero page: the floating point's scratch from DBUFF, which nothing
+; uses while a statement draws or a PEEK runs (CIRCLE's too, ADVGRP.ASM's CZ: never at once).
 GPACT           = DBUFF                ; the action (PGINIT)
 GOU             = DBUFF + 3            ;   a pixel's bits (3, 1)
 GOUB            = DBUFF + 4            ;   a byte's complement ($33, $FF)
@@ -66,40 +66,19 @@ GTWD            = DBUFF + 22           ;   nonzero once GBWR has written the twi
 
 .code
 
-;@@ p1/window.s
-; WINDOW's map, PMAP and POINT(2) and (3), in block P1 (hw/oodos.md, "The
-; plan, phase 7": 7e4; the space plan's answer 6: the math block): the
-; OO-1's, written from the IBM manual (pp. 256-260, 370-374), the source
-; having no code for them (GWSTS.ASM's WINDOW and PMAP fall into ADVERR).
-;
-;   WINSET  WINDOW, from the home block's stub (p8/far5.s): A bit 7 corners
-;           given, bit 6 SCREEN; the four corners singles in the pseudo-
-;           registers, x1 RDL-RBH, y1 RAL-RCH, x2 RSI-RDI, y2 RBP-PTR (each
-;           in memory order). Not a graphics mode (GFLG bit 0): Illegal
-;           function call. No corners: the window ended. Else each pair
-;           sorted (x1 = x2 or y1 = y2 Illegal function call), GFLG's bits 7
-;           (a window) and 6 (WINDOW SCREEN) set, the viewport asked of P5
-;           (GVWGET), and the map made (WINRSC)
-;   WINRSC  the map for a viewport (from P5's GVIEW, or WINSET): RDL/RDH its
-;           last x, RBL/RBH its last y, RAL/RAH and RCL/RCH VIEW SCREEN's
-;           offset (7e5: y a word, past 255)
+;   WINSET  WINDOW, from the statements' stub (OEMGFX.ASM): A bit 7 corners given, bit 6 SCREEN; the four
+;           corners singles in the pseudo- registers, x1 RDL-RBH, y1 RAL-RCH, x2 RSI-RDI, y2 RBP-PTR (each in
+;           memory order). Not a graphics mode (GFLG bit 0): Illegal function call. No corners: the window
+;           ended. Else each pair sorted (x1 = x2 or y1 = y2 Illegal function call), GFLG's bits 7 (a window)
+;           and 6 (WINDOW SCREEN) set, the viewport asked of the graphics (GVWGET), and the map made (WINRSC)
+;   WINRSC  the map for a viewport (from GVIEW, or WINSET): RDL/RDH its last x, RBL/RBH its last y, RAL/RAH and
+;           RCL/RCH VIEW SCREEN's offset (y a word, past 255)
 ;   WINXY   a world point to the viewport's: x in BXDX, y in the FAC
 ;           (singles), A bit 7 STEP (the cursor, RCL/RCH and RSI, mapped back
 ;           and the point added), out CX, DX; Overflow past 32,767
-;   PMAPP   PMAP(x,n), from the home block's ERDEVP: x in BXDX, A n; the
-;           value in the FAC
-;   WPNT    POINT(2) and (3), from P5's POINTP: A 0 x, 1 y, RCL/RCH the
-;           cursor's; the world value in the FAC
-;   WINRAD  CIRCLE's radius under a window, from P3's CIRCA: the FAC's x
-;           the x scale, to the nearest integer in DX
-;
-; The map, each axis: p = FRCINT((v - v0) x s), s = (the viewport's last) /
-; (v2 - v1), v0 = v1, but for y without SCREEN (y up: v0 = y2, s negated);
-; the cursor stays physical (the owner's answer 7). Back: v = (p - o) / s,
-; o = -(v0 x s), the more accurate of the forms compared (the owner's answer
-; 11; hw/oodos.md, 7e4 as built). PMAP 0 and 1, and POINT(0) and (1), are
-; absolute under VIEW SCREEN: its offset added, as PMAP 2 and 3 take it off.
-;@@
+;   PMAPP   PMAP(x,n), from ERDEVP: x in BXDX, A n; the value in the FAC
+;   WPNT    POINT(2) and (3), from POINTP: A 0 x, 1 y, RCL/RCH the cursor's; the world value in the FAC
+;   WINRAD  CIRCLE's radius under a window, from CIRCA: the FAC's x the x scale, to the nearest integer in DX
 
 ; WAXB: Y A's axis's place (0 x, 1 y).
 WAXB:           LDY     #WAX0
@@ -108,7 +87,7 @@ WAXB:           LDY     #WAX0
                 LDY     #WAX0 + 12
 WSRTS:          RTS
 
-WINSET:         STA     WFL            ; (review trim T1: checked and sorted by P8)
+WINSET:         STA     WFL            ; (checked and sorted by the statements)
                 LDA     GFLG
                 AND     #$3F
                 ORA     WFL
@@ -119,10 +98,10 @@ WINSET:         STA     WFL            ; (review trim T1: checked and sorted by 
                 STA     W + WC,X
                 DEX
                 BPL     @m
-                LDA     KRPB           ; (GW4: the block ran over $0E, RBPB: FOUT's powers' bank, bank A, back)
+                LDA     KRPB           ; (the block ran over $0E, RBPB: FOUT's powers' bank, bank A, back)
                 STA     RBPB
                 JSL     B_GVWGET
-WINRSC:         LDX     #7             ; (7e5: P5's GVWGET, four words)
+WINRSC:         LDX     #7             ; (GVWGET, four words)
 @v:             LDA     RDL,X
                 STA     W + WMX,X
                 DEX
@@ -179,7 +158,7 @@ WAXIS:          STX     WAX
                 JSR     STF            ; s (the FAC kept)
                 LDY     WV
                 JSR     LDR            ; v0
-                LDY     WB             ; (T2) v0 to its place
+                LDY     WB             ;  v0 to its place
                 LDX     #RDL
                 JSR     Z2W
                 JSR     FMULS
@@ -274,7 +253,7 @@ WFWD:           JSR     WAXB
                 STA     FACM1
                 JMP     FRCINT
 
-; WINV: A the axis, DX p: the FAC = (p - o) / s. WPNT (T4) falls in.
+; WINV: A the axis, DX p: the FAC = (p - o) / s. WPNT falls in.
 WPNT:           LDX     RCL
                 STX     RDL
                 LDX     RCH
@@ -300,7 +279,7 @@ WINV:           STA     WAX
                 JSR     LDF            ; s
                 JMP     FDIVS
 
-PMAPP:          STA     WN2            ; (T6: the mode and n checked by P8)
+PMAPP:          STA     WN2            ; (the mode and n checked by the statements)
                 JSR     MOVFR
                 LDA     #VT_SNG
                 STA     VALTYP
@@ -311,7 +290,7 @@ PMAPP:          STA     WN2            ; (T6: the mode and n checked by P8)
                 BMI     :+
                 JMP     FRCINT
 :               JSR     WFWD           ; (A the axis)
-                LDA     WN2            ; + VIEW SCREEN's offset (T3)
+                LDA     WN2            ; + VIEW SCREEN's offset
                 ASL     A
                 TAX
                 CLC
@@ -321,7 +300,7 @@ PMAPP:          STA     WN2            ; (T6: the mode and n checked by P8)
                 LDA     RBH
                 ADC     W + WSX + 1,X
                 STA     RBH
-                BVS     WOV            ; (review round 1, F2: past 32,767 Overflow)
+                BVS     WOV            ; (F2: past 32,767 Overflow)
                 JMP     MAKINT
 @inv:           JSR     FRCINT         ; 2, 3: the integer physical point
                 MOVW    RDL, RBL
@@ -349,58 +328,28 @@ WOV:            JMP     OVERR
 WINRAD:         LDY     #WAX0 + 4      ; x's s
                 JSR     LDR
                 JSR     FMULS
-                JMP     FRCINT         ; (T5: BX; P3 takes it)
+                JMP     FRCINT         ; (BX; the statements take it)
 
-;@@ p3/vpal.s
-; The palette's writes, in block P3 (hw/oodos.md, "The plan, phase 7": 7e5,
-; U1; the space plan's reserve (a), planned from the start by the owner's
-; answer 8 to the 7e5 plan): the OEM's, the project's own, moved from P5's
-; p5/gfx.s for P5's room. They are function 83's card-to-card copies and
-; writes (no W1: nothing of OOLIB's), so P5 far calls them with the
-; palette's card page in the pseudo-registers, and the mode's colours stay
-; P5's (GGRP, PALOFS). Named after p3/trptst.s, so P3's other entries keep
-; their places in the jump table.
-;
-;   VPAL     A the operation, RCL/RCH a palette's card page (4 pages, 256
-;            entries of 2 bytes):
-;            0  entry 0 the console's entry RDL (a CGA colour, 0-15): the
-;               backdrop behind every transparent pixel (BACKG)
-;            1  GW-BASIC's palette's first use (7e1's answer 10): the
-;               console's 512 bytes copied in, then its groups' entries
-;               (17-19 SCREEN 1's palette 0: the console's 2, 4 and 6; 33-35
-;               palette 1: 3, 5 and 7; 49 SCREEN 2's: 15) from its CGA ones
-;            2  (U3) SCREEN 10's own palette's first use (the owner's answer
-;               2 to the 7e5 plan): entries 0-15 the console's CGA colours,
-;               16-255 the OO-1's 6 x 8 x 5 set, entry 16 + 40r + 5g + b with
-;               r 0-5, g 0-7 and b 0-4 each spread over the levels 0-15
-;               ((v x 15 + n / 2) / n, n the top of its range): 16 black, 255
-;               white. Fixed: there is no PALETTE (dropped, the IBM spec's G13)
-;   VCOLOR   COLOR's graphics part, from P5's GCOLOR: A the parameters'
-;            count, RAL the mode (P5's GMODEV), RDL the background (RDH 0:
-;            not given), RBL the palette (RBH 0: not given), RCL/RCH the
-;            mode's palette. SCREEN 1 (the PC's COLOR [background]
-;            [,palette]: two at most, none changes nothing, the IBM
-;            manual's pp. 43-44): the background's low 4 bits to entry 0
-;            (VPAL 0's); A the palette's group, 1 for an even one, 2 for an
-;            odd (0: none given). Carry set (Illegal function call) for a
-;            third parameter and in SCREEN 2. 7e5: SCREEN 10 and 11 COLOR
-;            [background] (the owner's answer 3), a second parameter Illegal
-;            function call; A 0; SCREEN 12 as SCREEN 2. 7g: SCREEN 13 as
-;            SCREEN 10 (COLOR [background])
-;@@
+;   VCOLOR   COLOR's graphics part, from GCOLOR: A the parameters' count, RAL the mode (GMODEV), RDL the
+;            background (RDH 0: not given), RBL the palette (RBH 0: not given), RCL/RCH the mode's palette.
+;            SCREEN 1 (the PC's COLOR [background] [,palette]: two at most, none changes nothing, the IBM
+;            manual's pp. 43-44): the background's low 4 bits to entry 0 (VPAL 0's); A the palette's group, 1
+;            for an even one, 2 for an odd (0: none given). Carry set (Illegal function call) for a third
+;            parameter and in SCREEN 2. SCREEN 10 and 11 COLOR [background], a second parameter Illegal function
+;            call; A 0; SCREEN 12 as SCREEN 2. SCREEN 13 as SCREEN 10 (COLOR [background])
 
 VBACK:          JSL     B_G8BACK
                 RTS
 
 VCOLOR:         LDX     RAL
-                LDY     #3             ; SCREEN 1: two parameters at most (7e1)
+                LDY     #3             ; SCREEN 1: two parameters at most
                 CPX     #1
                 BEQ     @ok
-                DEY                    ; 7e5: SCREEN 10 and 11, one
+                DEY                    ; SCREEN 10 and 11, one
                 CPX     #3
                 BCC     @fc            ; SCREEN 2
                 CPX     #5
-                BEQ     @fc            ; SCREEN 12 (7g: 13, mode 6, as 10 and 11)
+                BEQ     @fc            ; SCREEN 12 (13, mode 6, as 10 and 11)
 @ok:            STY     T0
                 CMP     T0             ; one too many: the manual's form has two
                 BCS     @fc
@@ -419,20 +368,11 @@ VCOLOR:         LDX     RAL
 @fc:            SEC
                 RTS
 
-;@@ p8/far5.s
-; The graphics statements' stubs, in the home block (the project's own;
-; 7e1, hw/oodos.md, "The plan, phase 7"). Each far calls its routine in
-; block P5 (p5/gengrp.s) in screen mode, and is Advanced Feature in console
-; mode, as it was (7d's answer 7: a serial terminal has no card memory
-; GW-BASIC set up). LINE's is p8/gwmain.s's (LINE INPUT's too).
-;
 ;   PSET PRESET   GENGRP.ASM's
-;   CIRCLE        ADVGRP.ASM's (7e2): P5's CIRCP, which parses it in P3
-;   PAINT         ADVGRP.ASM's (7e2): P5's PAINTP
-;   DRAW          ADVGRP.ASM's (7e2): P3's DRAWP (its drawing P5's DRWOP)
-;   VIEW WINDOW   the OO-1's (7e4; the source's are Advanced Feature):
-;                 P5's GVIEW, P1's WINSET
-;@@
+;   CIRCLE        ADVGRP.ASM's: CIRCP, which parses it in the statements
+;   PAINT         ADVGRP.ASM's: PAINTP
+;   DRAW          ADVGRP.ASM's: DRAWP (its drawing DRWOP)
+;   VIEW WINDOW   the OO-2's (the source's are Advanced Feature): GVIEW, WINSET
 
 PSET:           BIT     SCRMOD
                 BPL     ADV
@@ -451,7 +391,7 @@ CIRCLE:         BIT     SCRMOD
 
 PAINT:          BIT     SCRMOD
                 BPL     ADV
-                JSR     TXSYNC         ; 7e4: TXBUF emptied, for a tile (7e3's answer 3)
+                JSR     TXSYNC         ; TXBUF emptied, for a tile
                 JSL     B_PAINTP
                 RTS
 
@@ -462,21 +402,15 @@ DRAW:           BIT     SCRMOD
 
 ADV:            JMP     ADVERR
 
-; VIEW (7e4; the IBM manual's pp. 357-360): VIEW [[SCREEN](x1,y1)-(x2,y2)
-; [,[fill][,[border]]]], each coordinate an integer (GETIN2: rounded), the
-; colours 0-255 (GETBYT); no STEP (Syntax error at the "("). VIEW SCREEN
-; alone is VIEW alone, the whole screen (OO-1: the manual's brackets, the
-; owner's answer 7, E6). The parse is kept in this block's RAM (a statement
-; never re-enters it), then checked: a graphics mode (P5's DSINFO: GMODEV),
-; each corner on the screen (0 to 319 or 639, 0 to 199; 7e5: to the mode's
-; last x and y, DSINFO's RDI and RBP), x1 <> x2 and y1 <>
-; y2, else Illegal function call; the corners sorted. Then one far call to
-; P5's GVIEW (p5/gfx.s), which draws: A the flags (bit 7 corners, 6
-; SCREEN, 5 a fill, 4 a border), RSI on the viewport's corner (2 bytes and
-; 2), its last x and y from the corner (2 and 2), the fill and the border
-; (T0, T1: 7e5's words);
-; the border box (x1 - 1, y1 - 1)-(x2 + 1, y2 + 1) in RCL/RCH, RDL/RDH,
-; RBL/RBH, RAL/RAH.
+; VIEW (the IBM manual's pp. 357-360): VIEW [[SCREEN](x1,y1)-(x2,y2) [,[fill][,[border]]]], each coordinate an
+; integer (GETIN2: rounded), the colours 0-255 (GETBYT); no STEP (Syntax error at the "("). VIEW SCREEN alone is
+; VIEW alone, the whole screen (OO-2: the manual's brackets, E6). The parse is kept in this block's RAM (a
+; statement never re-enters it), then checked: a graphics mode (DSINFO: GMODEV), each corner on the screen (0 to
+; 319 or 639, 0 to 199; to the mode's last x and y, DSINFO's RDI and RBP), x1 <> x2 and y1 <> y2, else Illegal
+; function call; the corners sorted. Then one call to GVIEW (OEMGFX.ASM), which draws: A the flags (bit 7
+; corners, 6 SCREEN, 5 a fill, 4 a border), RSI on the viewport's corner (2 bytes and 2), its last x and y from
+; the corner (2 and 2), the fill and the border (words); the border box (x1 - 1, y1 - 1)-(x2 + 1, y2 + 1) in
+; RCL/RCH, RDL/RDH, RBL/RBH, RAL/RAH.
 VIEW:           BIT     SCRMOD
                 BPL     ADV
                 STZ     VWF
@@ -521,7 +455,7 @@ VIEW:           BIT     SCRMOD
                 BMI     :+
                 JMP     @go            ; no corners
 :
-                MOVW    VLIM, RDI      ; x: 0 to the mode's last (7e5: DSINFO's)
+                MOVW    VLIM, RDI      ; x: 0 to the mode's last (DSINFO's)
                 LDX     #VX1 - VX1
                 JSR     VCHK
                 LDX     #VX2 - VX1
@@ -638,11 +572,10 @@ VPAIR:          JSR     SYNCHR
 VEND:           DECW    TXTPTR
                 JMP     CHRGTR
 
-; WINDOW (7e4; the IBM manual's pp. 370-374): WINDOW [[SCREEN](x1,y1)-
-; (x2,y2)], each coordinate a single (FRMEVL, FRCSNG), kept in this block's
-; RAM; then one far call to P1's WINSET (p1/window.s), which checks the
-; mode and the corners: A the flags (bit 7 corners, 6 SCREEN), x1, y1, x2
-; and y2 in the pseudo-registers, 4 bytes each from RDL.
+; WINDOW (the IBM manual's pp. 370-374): WINDOW [[SCREEN](x1,y1)- (x2,y2)], each coordinate a single (FRMEVL,
+; FRCSNG), kept in this block's RAM; then one call to WINSET (OEMGFX.ASM), which checks the mode and the
+; corners: A the flags (bit 7 corners, 6 SCREEN), x1, y1, x2 and y2 in the pseudo-registers, 4 bytes each from
+; RDL.
 WINDOW:         BIT     SCRMOD
                 BMI     :+
                 JMP     ADVERR
@@ -677,7 +610,7 @@ WINDOW:         BIT     SCRMOD
                 JSR     WSNG           ; y2
                 JSR     SYNCHR
                 .byte   ')'
-                JSR     WMODE          ; (T1: P1's checks, here)
+                JSR     WMODE          ; (the math's checks, here)
                 LDX     #0
                 JSR     WSRT           ; x
                 LDX     #4
@@ -746,33 +679,7 @@ WSNG:           PHY
                 BCC     @s
                 RTS
 
-;@@ p8/home.s
-; The home block, P8 (hw/oodos.md, "The plan, phase 7": 7c's home block):
-; its entries, and IBMRES.ASM's statement table.
-;
-; The home block holds code that no banked block calls: the statements the
-; resident NEWSTT dispatches and the main loop. Start-up far calls it once
-; (res/home.s) and never returns to the caller, so W3 holds it whenever the
-; statement loop runs, and FARCALL puts it back after each far call. Code
-; the blocks call stays resident. The build keeps the rule: a block links
-; with the resident core's exports alone, and only the resident core and
-; this block see the home block's entries (homent.inc, tools/gwgen.py).
-;
-; Resident code that ends in the main loop, from wherever W3 is (an error,
-; a ^C, P2's FINI), first sets the 6502's stack back to its base, HOMSTK,
-; below the outermost far call, then far calls one of these:
-;
-;   HREADY   READY: TOPS, STKINI's stack top, is the S it finds, the same
-;            at every entry (the base less the far call's frame)
-;   HGONE4   GONE4 (resident), ON ERROR's routine started from its line
-;   HFINI    FINI: the program changed, its variables cleared, then MAIN
-;
-; STMDSP is at a fixed address, HOMTAB (gwbasic.inc), right after the
-; header (home.cfg), so the resident GONE2 reads it there, in W3; STMDSX,
-; the extended statements', follows it, for the resident GONE4.
-;@@
-
-HREADY:         TSX                    ; STKINI's top: the S under the far call
+HREADY:         TSX                    ; STKINI's top: the S under the call
                 STX     TOPS
                 JMP     READY
 
@@ -780,22 +687,19 @@ HGONE4:         JMP     GONE4
 
 HFINI:          JMP     FINIH
 
-; ERDEVP (OO-1: the IBM manual's pp. 91-93): ERDEV or ERDEV$ in a formula
-; (the resident EVALX's, TXTPTR at its $FE), read-only variables: the last
-; device error's code, and its device's name. The OO-1's (the owner's answer
-; 2): a device error is a physical error of OODOS's (appendix A of the
-; Programmer's Guide: 1 Disk I/O, 2 Read Only, 3 File R/O, 4 Invalid Drive,
-; 7 Password Error, 8 File Exists, 9 ? in Filename), which P4's PBDOS keeps
-; (ERDVGT): ERDEV is its code (the high byte 0, where a PC's has the device's
-; attributes), 0 before any; ERDEV$ the drive it was on, "A:" to "P:" (the
-; SCB's error drive, $51), "" before any. Returns as EVAL, past the token,
-; CHRGTR's flags. 7e4: and PMAP (PMAPH, below). 7f: DATE$, TIME$, PLAY(n)
-; and TIMER are P7's (XFUNP, one far call, A the token, TXTPTR at it).
+; ERDEVP (OO-2: the IBM manual's pp. 91-93): ERDEV or ERDEV$ in a formula (EVALX's, TXTPTR at its $FE),
+; read-only variables: the last device error's code, and its device's name. The OO-2's: a device error is a
+; physical error of OODOS's (appendix A of the Programmer's Guide: 1 Disk I/O, 2 Read Only, 3 File R/O, 4
+; Invalid Drive, 7 Password Error, 8 File Exists, 9 ? in Filename), which PBDOS keeps (ERDVGT): ERDEV is its
+; code (the high byte 0, where a PC's has the device's attributes), 0 before any; ERDEV$ the drive it was on,
+; "A:" to "P:" (the SCB's error drive, $51), "" before any. Returns as EVAL, past the token, CHRGTR's flags. and
+; PMAP (PMAPH, below). DATE$, TIME$, PLAY(n) and TIMER are the sound and clock code's (XFUNP, one call, A the
+; token, TXTPTR at it).
 ERDEVP:         INCW    TXTPTR         ; the token
                 LDA     (TXTPTR)
                 CMP     #PMAP_XS
                 BEQ     PMAPH
-                CMP     #ERDEV_XS      ; 7f: not ERDEV or ERDEV$: P7's
+                CMP     #ERDEV_XS      ; not ERDEV or ERDEV$: the sound and clock code's
                 BEQ     :+
                 CMP     #ERDEVS_XS
                 BEQ     :+
@@ -819,7 +723,7 @@ ERDEVP:         INCW    TXTPTR         ; the token
                 STA     VALTYP
                 JMP     CHRGTR
 @d:
-                LDA     f:ERDVLN       ; (GW3: the volume's name and its ":", 816/dos.s's ERD816; none known, "")
+                LDA     f:ERDVLN       ; (the volume's name and its ":", OODOS.ASM ERD816; none known, "")
                 JSR     STRINI
                 LDA     DSCTMP+1
                 STA     PTR
@@ -837,13 +741,10 @@ ERDEVP:         INCW    TXTPTR         ; the token
 :               JSR     PUTNEW
                 JMP     CHRGTR
 
-; PMAPH (OO-1, 7e4; the IBM manual's pp. 256-257: the source has no PMAP
-; function): PMAP(x,n), TXTPTR at its second token byte. Console mode:
-; Syntax error, as it was (no graphics there: 7d's answer 7). x a single
-; (FRMEVL, FRCSNG), n a byte (GETBYT: rounded, 0-255 else Illegal function
-; call); then P1's PMAPP (p1/window.s) by one far call, x in BXDX and n in
-; A, which leaves the value in the FAC. Returns as EVAL, CHRGTR's flags for
-; what follows ")".
+; PMAPH (OO-2; the IBM manual's pp. 256-257: the source has no PMAP function): PMAP(x,n), TXTPTR at its second
+; token byte. Console mode: Syntax error, as it was (no graphics there). x a single (FRMEVL, FRCSNG), n a byte
+; (GETBYT: rounded, 0-255 else Illegal function call); then PMAPP (OEMGFX.ASM) by one call, x in BXDX and n in
+; A, which leaves the value in the FAC. Returns as EVAL, CHRGTR's flags for what follows ")".
 PMAPH:          BIT     SCRMOD
                 BMI     :+
                 JMP     SNERR
@@ -860,7 +761,7 @@ PMAPH:          BIT     SCRMOD
                 JSR     SYNCHR
                 .byte   ')'
                 JSR     POPR           ; BXDX: x
-                LDA     GFLG           ; (T6: P1's checks, here)
+                LDA     GFLG           ; (the math's checks, here)
                 LSR     A
                 PLA
                 BCC     PMFC
@@ -874,56 +775,33 @@ PMFC:           JMP     FCERR
 
 .segment "CODEB"
 
-;@@ 816/gfx.s
-; GW-BASIC's graphics under OODOS 2.x (stage GW4: hw/future/gwbasic2.md, section 3, "Graphics: SCREEN 1, 2,
-; 10-13" and "DEF SEG, PEEK, POKE, BLOAD, BSAVE"). The project's own.
-;
-; 1.x's graphics (P5: p5/gfx.s the modes, p5/gfxoem.s the pixels, p5/gengrp.s and p5/advgrp.s the statements) are
-; kept; what they stood on, OOLIB's gxmem (card memory by pages, slot 1 in W1, function 83's port) and P3's palette
-; writes, is replaced here by 2.x's video group, in bank B with P5. A mode's page is a surface of GW-BASIC's own,
-; made with the mode, mapped into the aperture for good (GAP, p5/gfx.s: the pixel routines reach its bytes by a long
-; pointer, p5/p5.inc's GXA) and freed with it, so at most two surfaces are the graphics' (SCREEN 1's tiles and map)
-; beside GW3's nine (the font and SCREEN 0's eight pages):
-;
-;   mode (GMODEV)   SCREEN   the surface(s)                             layer 0
-;   1               1        tiles I8 32 x 1,001 (tile n at n x 32),     VLT_TILE, 4-bit 8 x 8 tiles, the map 64 wide;
-;                            map I8 128 x 32 (64 x 32 entries)          VSCROLL 236 (200 lines centred in 240)
-;   2               2        I1 640 x 480, each row drawn twice          VLT_MONO, VSCROLL 440 (400 lines centred)
-;   3               10       I8 256 x 240                               VLT_BITMAP256
-;   4               11       I4 512 x 480                               VLT_BITMAP512
-;   5               12       I1 640 x 480                               VLT_MONO
-;   6               13       I8 640 x 480 (rows of 640: the card's      VLT_BITMAP640
-;                            pitch; 1.x's had 1,024)
-;
-;   G8MODE    A a mode (1-6), from P5's GMODE: the old mode's surfaces freed first (SCREEN 13's 300 KB and
-;             SCREEN 11's don't fit the 512 KB aperture together), the new made (zeroed, VSF_MAPPABLE), SCREEN 1's map
+;   G8MODE    A a mode (1-6), from GMODE: the old mode's surfaces freed first (SCREEN 13's 300 KB and SCREEN
+;             11's don't fit the 512 KB aperture together), the new made (zeroed, VSF_MAPPABLE), SCREEN 1's map
 ;             written, the page mapped (GAP), the mode's palette set (G8PAL). C set if the card refuses (no card
-;             memory, 32 surfaces, no aperture room): none kept, P6's SMODE goes to SCREEN 0
+;             memory, 32 surfaces, no aperture room): none kept, SMODE goes to SCREEN 0
 ;   G8TEXT    SCREEN 0 again: the graphics' surfaces freed, entries 0-15 the console's colours again
-;   G8LAY     layer 0 the mode's: A its CONFIG, X the mode, Y its PALOFS (P5's GGRP)
+;   G8LAY     layer 0 the mode's: A its CONFIG, X the mode, Y its PALOFS (GGRP)
 ;   G8POFS    X a palette group: both layers' PALOFS (COLOR's palette in SCREEN 1)
 ;   G8CLR     the page cleared by the card (VOP_FILL), then mapped again: GAP afresh (a draw command takes a surface
 ;             back from the aperture)
-;   G8BACK    A a CGA colour (0-15): palette entry 0, the backdrop, the console's colour A (P3's VCOLOR, COLOR's
+;   G8BACK    A a CGA colour (0-15): palette entry 0, the backdrop, the console's colour A (VCOLOR, COLOR's
 ;             background)
-;   G8CGA     start-up (816/scr.s's SCRSTR, the display held): no graphics surfaces; the console's 16 colours
+;   G8CGA     start-up (OEMSCN.ASM SCRSTR, the display held): no graphics surfaces; the console's 16 colours
 ;             read (VID_PALGET), the program's palette being its copy of the console's
-;   G8DS      DEF SEG's byte in a graphics mode (816/scr.s's DSB816): SCREEN 10-13 the page's own bytes below the
-;             reach (P5's DSINFO); SCREEN 1 and 2 the PC's CGA layout (P5's DSGXY, GROWR, GROWW), its gaps
-;             (&H1F40-&H1FFF, &H3F40-&H3FFF) bytes of the staging (GSTG) at their own offsets, as 1.x's bank 8
-;   DSR816    BLOAD's and BSAVE's run (the home block's DSRUNH, p8/far4.s), checked whole: A the 24-bit address
-;             P4 moves the bytes to or from (RDL, RDH, RBL). Segment 0 the workspace's bank, the run inside it; the
+;   G8DS      DEF SEG's byte in a graphics mode (OEMSCN.ASM DSB816): SCREEN 10-13 the page's own bytes below the
+;             reach (DSINFO); SCREEN 1 and 2 the PC's CGA layout (DSGXY, GROWR, GROWW), its gaps (&H1F40-&H1FFF,
+;             &H3F40-&H3FFF) bytes of the staging (GSTG) at their own offsets, as OODOS 1.x's bank 8
+;   DSR816    BLOAD's and BSAVE's run (DSRUNH, GIO86.ASM), checked whole: A the 24-bit address the file code
+;             moves the bytes to or from (RDL, RDH, RBL). Segment 0 the workspace's bank, the run inside it; the
 ;             screen page's segments (&H8000-&H8FFF, &HB800, &HB000: DSB816's) the active page or the graphics'
-;             page, the run below its reach: SCREEN 0's and 10-13's the page's own bytes in the aperture, SCREEN 1
-;             and 2's the staging (GSTG), filled from the card first for a BSAVE (G8RUN); any other segment,
+;             page, the run below its reach: SCREEN 0's and 10-13's the page's own bytes in the aperture, SCREEN
+;             1 and 2's the staging (GSTG), filled from the card first for a BSAVE (G8RUN); any other segment,
 ;             the console's mode, or a run past the reach, Illegal function call
-;   DSP816    after BLOAD's BLDRUN (the home block's DSPUTH): a run staged for SCREEN 1 or 2, the bytes the file
-;             gave (the run less the CX left; a file that ended early, its last record to its first ^Z, as 1.x's)
-;             from the staging to the card (G8RUN)
-;   GX_W1BACK OOLIB's, which P5 calls after drawing: nothing (no W1 to put back)
+;   DSP816    after BLOAD's BLDRUN (DSPUTH): a run staged for SCREEN 1 or 2, the bytes the file gave (the run
+;             less the CX left; a file that ended early, its last record to its first ^Z, as OODOS 1.x's) from the
+;             staging to the card (G8RUN)
 ;
-; The blocks and the staging are this layer's far RAM (816/scrram.s, out of the workspace).
-;@@
+; The blocks and the staging are this layer's far RAM (OEMSCN.ASM, out of the workspace).
 
 GX_W1BACK:      RTS
 
@@ -933,7 +811,7 @@ G8MODE:         BIT     SCRMOD         ; the console's mode: no graphics
                 BMI     :+
                 SEC
                 RTS
-:               STA     G8NM           ; (always another mode's: P6's SMODE)
+:               STA     G8NM           ; (always another mode's: SMODE)
                 LDA     f:GSH          ; the old mode's freed first: SCREEN 13's 300 KB and another's
                 ORA     f:GSH + 1      ;   don't fit the aperture together
                 ORA     f:GSM
@@ -1105,7 +983,7 @@ G8ALC:          LDA     CS G8F,X
                 RTS
 
 ; G8TMAP: SCREEN 1's map at the long address T0-T2: row r's columns 0-39 tile 40r + the column for r < 25, the rest
-; the blank tile (1.x's TMAP's, written through the aperture). A map entry: the tile's bits 0-7, then its bits 8-9.
+; the blank tile (OODOS 1.x's TMAP's, written through the aperture). A map entry: the tile's bits 0-7, then its bits 8-9.
 G8TMAP:         STZ     T3             ; the row
                 STZ     T4             ; 40 x the row
                 STZ     T5
@@ -1161,9 +1039,10 @@ G8TMAP:         STZ     T3             ; the row
 
 ; --- The palette: G8PAL, G8BACK, G8CGA, PSET ----------------------------------------------------------------------
 
-; G8PAL: A 0 GW-BASIC's palette (1.x's VPAL 1: the console's colours, then its groups: 17-19 SCREEN 1's palette 0,
-; the console's 2, 4 and 6; 33-35 palette 1, its 3, 5 and 7; 49 SCREEN 2's, its 15; the rest black), else SCREEN 10's
-; (VPAL 2: the console's 16, then entry 16 + 40r + 5g + b the OO-1's 6 x 8 x 5 levels); made in PALB, all 256 set.
+; G8PAL: A 0 GW-BASIC's palette (OODOS 1.x's VPAL 1: the console's colours, then its groups: 17-19 SCREEN 1's palette
+; 0, the console's 2, 4 and 6; 33-35 palette 1, its 3, 5 and 7; 49 SCREEN 2's, its 15; the rest black), else
+; SCREEN 10's (VPAL 2: the console's 16, then entry 16 + 40r + 5g + b the OO-2's 6 x 8 x 5 levels); made in
+; PALB, all 256 set.
 G8PAL:          PHA
                 LDX     #31            ; entries 0-15
 :               LDA     f:CGA16,X
@@ -1491,8 +1370,8 @@ G8DS:           LDA     GMODEV
                 STA     [T0]
                 RTS
 
-; LINEAR: SCREEN 10-13's page (P5's DSINFO: its first byte, its reach): T0-T2 the byte at DSO's offset; C set if
-; past the reach (0: the whole 64 KB).
+; LINEAR: SCREEN 10-13's page (DSINFO: its first byte, its reach): T0-T2 the byte at DSO's offset; C set if past
+; the reach (0: the whole 64 KB).
 LINEAR:         JSR     DSINFO
                 LDA     GXT
                 ORA     GXT + 1
@@ -1530,7 +1409,7 @@ STGAT:          CLC
 ; --- DSR816, DSP816, G8RUN ----------------------------------------------------------------------------------------
 
 ; DSR816: RDL/RDH the segment, RBL/RBH the offset, RCL/RCH the length (0: none). The run checked whole (Illegal
-; function call, nothing moved, if refused); RDL, RDH and RBL its 24-bit start for P4.
+; function call, nothing moved, if refused); RDL, RDH and RBL its 24-bit start for the file code.
 DSR816:         LDA     #0
                 STA     f:G8SC         ; nothing staged
                 LDA     RDL
@@ -1781,10 +1660,10 @@ DSP816:         LDA     f:G8SC
 @w:             CLC                    ; to the card
                 ; (on into G8RUN)
 
-; G8RUN: C set BSAVE's (the card's bytes to the staging), clear BLOAD's (the staging's to the card): G8K the run's
-; first offset, G8N its bytes. In pieces along the rows (at most 80 bytes each) through TXBUF, the card's side by
-; P5's GROWR or GROWW with PSET at the piece's point (DSGXY, MAPABS), 1.x's DSGRUN's; a gap is passed over (its
-; bytes the staging's own).
+; G8RUN: C set BSAVE's (the card's bytes to the staging), clear BLOAD's (the staging's to the card): G8K the
+; run's first offset, G8N its bytes. In pieces along the rows (at most 80 bytes each) through TXBUF, the card's
+; side by GROWR or GROWW with PSET at the piece's point (DSGXY, MAPABS), OODOS 1.x's DSGRUN's; a gap is passed over
+; (its bytes the staging's own).
 G8RUN:          ROR     G8DIR
                 LDA     f:G8K
                 STA     G8RK
@@ -1877,47 +1756,28 @@ PCUR:           JSR     MAPABS
                 JSR     GPSETN
                 JMP     GPTX
 
-;@@ p5/gfx.s
-; The graphics modes, in block P5 (hw/oodos.md, "The plan, phase 7": 7e1,
-; U1; the owner's answers of 2026-11-19): the OEM's, the project's own. The
-; 1983 source hands SCREEN's modes past 0 to the OEM's SCRSTT (P6's), and
-; this is what SCRSTT, COLOR and CLS call for a graphics mode:
-;
-;   GMODE     A the mode (0, 1, 2), from P6's SCRSTT when it changes. 1 and
-;             2: the mode's page of card memory (one GX_VALLOC at its first
-;             use, kept until SYSTEM; SCREEN 1's tile map written then) and
-;             GW-BASIC's palette (one GX_VALLOC of 4 pages at the first
-;             graphics mode: the console's 512 bytes copied in, then its
-;             groups: answer 10; 7e5, its writes P3's VPAL, the space
-;             plan's reserve (a)) allocated, the page cleared (DM_VFILL),
-;             layer 0 the graphics (GX_LAYER, GX_SCROLL, its PALOFS the
-;             mode's group), PALBASE GW-BASIC's palette, the background
-;             black, the graphics cursor centred (GRPINI). 0: PALBASE the
-;             console's again (P6's VSHOW then puts the text back on layer
-;             0, layer 1 off). Carry set, nothing changed, if card memory
-;             runs out
-;   GCOLOR    COLOR in SCREEN 1 (the PC's COLOR [background][,palette]):
-;             A the parameters (0-2; none changes nothing, the IBM manual's
-;             p. 44), RDL the background (RDH 0: not given),
-;             RBL the palette (RBH 0: not given). The background's CGA
-;             colour (0-15, the low 4 bits) to palette entry 0, the backdrop
-;             behind every transparent pixel; an even palette is group 1
-;             (green, red, brown), an odd one group 2 (cyan, magenta, light
-;             grey), on both layers, so the text's colour 3 follows it as a
-;             PC's does. Carry set (Illegal function call) for a third
-;             parameter (p. 43's form has two) and in SCREEN 2 (p. 43).
-;             7e5: the checks and the background P3's VCOLOR
+;   GMODE     A the mode (0, 1, 2), from SCRSTT when it changes. 1 and 2: the mode's page of card memory (one
+;             GX_VALLOC at its first use, kept until SYSTEM; SCREEN 1's tile map written then) and GW-BASIC's
+;             palette (one GX_VALLOC of 4 pages at the first graphics mode: the console's 512 bytes copied in,
+;             then its groups; its writes VPAL, (a)) allocated, the page cleared (DM_VFILL), layer 0 the
+;             graphics (GX_LAYER, GX_SCROLL, its PALOFS the mode's group), PALBASE GW-BASIC's palette, the
+;             background black, the graphics cursor centred (GRPINI). 0: PALBASE the console's again (VSHOW then
+;             puts the text back on layer 0, layer 1 off). Carry set, nothing changed, if card memory runs out
+;   GCOLOR    COLOR in SCREEN 1 (the PC's COLOR [background][,palette]): A the parameters (0-2; none changes
+;             nothing, the IBM manual's p. 44), RDL the background (RDH 0: not given), RBL the palette (RBH 0:
+;             not given). The background's CGA colour (0-15, the low 4 bits) to palette entry 0, the backdrop
+;             behind every transparent pixel; an even palette is group 1 (green, red, brown), an odd one group 2
+;             (cyan, magenta, light grey), on both layers, so the text's colour 3 follows it as a PC's does.
+;             Carry set (Illegal function call) for a third parameter (p. 43's form has two) and in SCREEN 2 (p.
+;             43). The checks and the background VCOLOR
 ;   GCLS      CLS's graphics part, A CLS's n (0 if not given): the page
 ;             cleared and the cursor centred, but for CLS 2 (the text's);
 ;             carry set for CLS 1, the graphics alone (no text cleared)
 ;
-; and inside P5: GRPSIZ, PIXSIZ, GETFBC and SETATR, the OEM's routines
-; GENGRP.ASM calls. The palette's groups (PALOFS): 1 SCREEN 1's palette 0,
-; entries 17-19 the console's 2, 4 and 6; 2 palette 1, 33-35 its 3, 5 and 7;
-; 3 SCREEN 2's, 49 its 15 (white). A 2-bit or 1-bit pixel's colour is the
-; group x 16 + the pixel, its 0 transparent; the text over it (layer 1, P5's
-; TXMODE) is the mode's colour 3 or 1 in the same group, background 0.
-;@@
+; and inside the graphics: GRPSIZ, PIXSIZ, GETFBC and SETATR, the OEM's routines GENGRP.ASM calls. The palette's
+; groups (PALOFS): 1 SCREEN 1's palette 0, entries 17-19 the console's 2, 4 and 6; 2 palette 1, 33-35 its 3, 5
+; and 7; 3 SCREEN 2's, 49 its 15 (white). A 2-bit or 1-bit pixel's colour is the group x 16 + the pixel, its 0
+; transparent; the text over it (layer 1, TXMODE) is the mode's colour 3 or 1 in the same group, background 0.
 
 ; --- GMODE ------------------------------------------------------------------------------------
 
@@ -1926,14 +1786,14 @@ GMODE:          STA     GNEW
                 BNE     GMGFX
                 STZ     GMODEV         ; SCREEN 0: the console's palette back
                 STZ     GMX
-                STZ     GFLG           ; 7e4: no graphics, no window
-                JSR     G8TEXT         ; (GW4: the graphics' surfaces freed, the console's 16 colours)
+                STZ     GFLG           ; no graphics, no window
+                JSR     G8TEXT         ; (the graphics' surfaces freed, the console's 16 colours)
                 CLC
 GMFAIL:         RTS                    ; (and carry set: no card memory)
 
-; GW4: the old mode's surfaces freed, the mode's made and mapped (GAP the page's first byte), its palette set
-; (816/gfx.s's G8MODE: carry set, none kept, if the card refuses: P6's SMODE then SCREEN 0); then 1.x's set-up,
-; and layer 0 last.
+; The old mode's surfaces freed, the mode's made and mapped (GAP the page's first byte), its palette set
+; (OEMGFX.ASM G8MODE: carry set, none kept, if the card refuses: SMODE then SCREEN 0); then OODOS 1.x's set-up, and
+; layer 0 last.
 GMGFX:          LDA     GNEW
                 JSR     G8MODE
                 BCS     GMFAIL
@@ -1968,12 +1828,11 @@ GMGFX:          LDA     GNEW
                 CLC
                 RTS
 
-; GPAGE: the mode's page cleared (its tiles, or all its rows: rows 400-479
-; of the mono layer, under the bands, too), and the graphics cursor centred.
-; 7e5: in pieces of at most 61,440 bytes (GX_VFILL's count is 16 bits:
-; SCREEN 11's 122,880 two).
+; GPAGE: the mode's page cleared (its tiles, or all its rows: rows 400-479 of the mono layer, under the bands,
+; too), and the graphics cursor centred. in pieces of at most 61,440 bytes (GX_VFILL's count is 16 bits: SCREEN
+; 11's 122,880 two).
 GPAGE:
-                JSR     G8CLR          ; (GW4: VOP_FILL, the page mapped again)
+                JSR     G8CLR          ; (VOP_FILL, the page mapped again)
                 JMP     GRPINI
 
 ; TMAP: SCREEN 1's map, its 32 rows of 64 entries, each written by one
@@ -1983,8 +1842,8 @@ GPAGE:
 
 ; --- GCOLOR, GCLS -----------------------------------------------------------------------------
 
-; 7e5 (U1): the parameters' checks and the background by P3's VCOLOR (the
-; palette's write is P3's: the reserve's (a)), the group here.
+; the parameters' checks and the background by VCOLOR (the palette's write is the statements': the reserve's
+; (a)), the group here.
 GCOLOR:         LDX     GMODEV
                 STX     RAL
                 JSR     A_VCOLOR
@@ -1992,13 +1851,13 @@ GCOLOR:         LDX     GMODEV
                 TAX                    ; the palette's group, if given: both layers
                 BEQ     @x
                 STA     GGRP
-                JSR     G8POFS         ; (GW4: VID_LAYER's PALOFS, on both)
+                JSR     G8POFS         ; (VID_LAYER's PALOFS, on both)
                 CLC
 @x:             RTS
 
 GCLS:           CMP     #2             ; CLS 2: the text alone
                 BEQ     @t
-                LDX     VWON           ; 7e4: a viewport
+                LDX     VWON           ; a viewport
                 BNE     @v
                 PHA
                 JSR     GPAGE
@@ -2007,41 +1866,32 @@ GCLS:           CMP     #2             ; CLS 2: the text alone
                 RTS
 @v:             LDA     #0             ; the viewport alone cleared, the cursor at its
                 JSR     VFILL          ; centre, and the text left (CLS 1's path: the
-                JSR     GRPINI         ; IBM manual's p. 36, no home; 7e's answer 5,
+                JSR     GRPINI         ; IBM manual's p. 36, no home,
                 SEC                    ; the overlay: the text isn't the graphics')
                 RTS
 @t:             CLC
                 RTS
 
-; --- The viewport (7e4): VWRST, GVIEW, GVWGET, VFILL ---------------------------------------
+; --- The viewport: VWRST, GVIEW, GVWGET, VFILL -------------------------------------------------
 
-; The OO-1's (the IBM manual's pp. 357-360; the source's VIEW falls into
-; ADVERR). Every coordinate this block keeps (the graphics cursor GRPACX and
-; GRPACY, GXPOS and GYPOS, LINCLP's LX and LY, PAINT's PNX and PNY) is the
-; viewport's, from its corner: 0 to VWMX across and 0 to VWMY down, the
-; screen's GMAXX and 199 with no viewport. MAPXYC adds the corner (VWOX,
-; VWOY) for the card; SCAND takes VIEW SCREEN's offset (VWSX, VWSY: the
-; corner under VIEW SCREEN, else 0) off an absolute point. So every
-; statement's clipping is the viewport's with no code of its own.
+; The OO-2's (the IBM manual's pp. 357-360; the source's VIEW falls into ADVERR). Every coordinate this block
+; keeps (the graphics cursor GRPACX and GRPACY, GXPOS and GYPOS, LINCLP's LX and LY, PAINT's PNX and PNY) is the
+; viewport's, from its corner: 0 to VWMX across and 0 to VWMY down, the screen's GMAXX and 199 with no viewport.
+; MAPXYC adds the corner (VWOX, VWOY) for the card; SCAND takes VIEW SCREEN's offset (VWSX, VWSY: the corner
+; under VIEW SCREEN, else 0) off an absolute point. So every statement's clipping is the viewport's with no code
+; of its own.
 ;
-;   VWRST   the viewport the whole screen, and the line style solid (LSTYL:
-;           GLINEP's, p5/gengrp.s); VWRSTW the same and the window ended
-;           (GFLG's bits 7 and 6): GMODE and GRPRST (RUN, CLEAR, NEW)
-;   GVIEW   VIEW, from the home block's stub (p8/far5.s), which has parsed
-;           and checked it (the mode, the corners on the screen, sorted,
-;           unequal): A bit 7 corners given, bit 6 SCREEN, bit 5 a fill,
-;           bit 4 a border; RSI on the viewport (GVB: VWOX, VWOY, VWMX,
-;           VWMY, words since 7e5, then the fill and the border: on into T0
-;           and T1), RCL/RCH, RDL/RDH the border box's
-;           first corner (x1 - 1, y1 - 1), RBL/RBH, RAL/RAH its second. The
-;           viewport the whole screen; the border box drawn there, each side
-;           clipped to the screen as any line; the viewport set (VIEW SCREEN
-;           its points absolute: VWSX, VWSY its corner), the fill over it;
-;           no corners (VIEW, VIEW SCREEN alone) the whole screen. Then the
-;           cursor at its centre (GRPINI), and with a WINDOW on P1's WINRSC
-;           maps it onto the new viewport
-;   GVWGET  RDL/RDH VWMX, RBL/RBH VWMY, RAL/RAH VWSX, RCL/RCH VWSY (for
-;           P1; 7e5: each a word)
+;   VWRST   the viewport the whole screen, and the line style solid (LSTYL: GLINEP's, GENGRP.ASM); VWRSTW the
+;           same and the window ended (GFLG's bits 7 and 6): GMODE and GRPRST (RUN, CLEAR, NEW)
+;   GVIEW   VIEW, from the statements' stub (OEMGFX.ASM), which has parsed and checked it (the mode, the
+;           corners on the screen, sorted, unequal): A bit 7 corners given, bit 6 SCREEN, bit 5 a fill, bit 4 a
+;           border; RSI on the viewport (GVB: VWOX, VWOY, VWMX, VWMY, words, then the fill and the border: on
+;           into T0 and T1), RCL/RCH, RDL/RDH the border box's first corner (x1 - 1, y1 - 1), RBL/RBH, RAL/RAH
+;           its second. The viewport the whole screen; the border box drawn there, each side clipped to the
+;           screen as any line; the viewport set (VIEW SCREEN its points absolute: VWSX, VWSY its corner), the
+;           fill over it; no corners (VIEW, VIEW SCREEN alone) the whole screen. Then the cursor at its centre
+;           (GRPINI), and with a WINDOW on WINRSC maps it onto the new viewport
+;   GVWGET  RDL/RDH VWMX, RBL/RBH VWMY, RAL/RAH VWSX, RCL/RCH VWSY (for the math; each a word)
 ;   VFILL   A an attribute (SETATR's): the viewport filled with it
 ;           (DOBOXF), CPAT back to ATRBYT's
 VWRSTW:         LDA     GFLG
@@ -2055,7 +1905,7 @@ VWRST:          LDX     #VWON - VWOX
                 STA     VWMX
                 LDA     GMAXX + 1
                 STA     VWMX + 1
-                LDA     GMAXY          ; 7e5: the mode's last y, a word
+                LDA     GMAXY          ; the mode's last y, a word
                 STA     VWMY
                 LDA     GMAXY + 1
                 STA     VWMY + 1
@@ -2070,7 +1920,7 @@ GVIEW:          STA     GVF
                 STA     GVB,X
                 DEX
                 BPL     @k
-                LDA     KRPB           ; (GW4: the block ran over $0E, RBPB: FOUT's powers' bank, bank A, back)
+                LDA     KRPB           ; (the block ran over $0E, RBPB: FOUT's powers' bank, bank A, back)
                 STA     RBPB
                 JSR     VWRST
                 BIT     GVF
@@ -2140,8 +1990,7 @@ VFILL:          JSR     SETATR
 
 ; --- The OEM's: GRPSIZ, PIXSIZ, GETFBC, SETATR ----------------------------------------------
 
-; GRPSIZ: CX the last x (319, 639), DX the last y (199); 7e4: the
-; viewport's (VWMX, VWMY; 7e5: a word).
+; GRPSIZ: CX the last x (319, 639), DX the last y (199); the viewport's (VWMX, VWMY; a word).
 GRPSIZ:         LDA     VWMX
                 STA     RCL
                 LDA     VWMX + 1
@@ -2179,18 +2028,17 @@ SETATR:         LDX     GMODEV
                 CLC
                 RTS
 
-; CPATOF (7e5): A an attribute (at most the mode's last) as a byte with it
-; in every pixel: in each nibble in SCREEN 1 (a 4-bit tile's) and SCREEN 11,
-; in every bit in SCREEN 2 and 12, SCREEN 10's (7g: and 13's) the byte
-; itself. Y kept.
+; CPATOF: A an attribute (at most the mode's last) as a byte with it in every pixel: in each nibble in SCREEN 1
+; (a 4-bit tile's) and SCREEN 11, in every bit in SCREEN 2 and 12, SCREEN 10's (and 13's) the byte itself. Y
+; kept.
 CPATOF:         LDX     GMODEV
                 CPX     #GM_TILE
                 BEQ     @n
-                CPX     #GM_M11        ; 7e5: SCREEN 11 a nibble a pixel too
+                CPX     #GM_M11        ; SCREEN 11 a nibble a pixel too
                 BEQ     @n
                 CPX     #GM_M10        ;   SCREEN 10 a byte: itself
                 BEQ     @x
-                CPX     #GM_M13        ;   7g: SCREEN 13's too
+                CPX     #GM_M13        ;   SCREEN 13's too
                 BEQ     @x
                 TAX                    ; a bit a pixel: 0 or every bit
                 BEQ     @x
@@ -2206,11 +2054,10 @@ CPATOF:         LDX     GMODEV
                 ORA     CPT
                 RTS
 
-; GTASPC (7e2; the OEM's, OEM.H names it): BX the screen's aspect x 256 and
-; DX its inverse x 256, for CIRCLE's default and DRAW's A1 and A3: the IBM
-; manual's 5/6 in SCREEN 1 and 5/12 in SCREEN 2 (pp. 30, 77), each x 256 to
-; the nearest (213, 107; 307, 614: the owner's G8). SCREEN 0's (no
-; graphics: CIRCLE and DRAW are Illegal function call there) 1.
+; GTASPC (the OEM's, OEM.H names it): BX the screen's aspect x 256 and DX its inverse x 256, for CIRCLE's
+; default and DRAW's A1 and A3: the IBM manual's 5/6 in SCREEN 1 and 5/12 in SCREEN 2 (pp. 30, 77), each x 256
+; to the nearest (213, 107; 307, 614). SCREEN 0's (no graphics: CIRCLE and DRAW are Illegal function call there)
+; 1.
 GTASPC:         LDX     GMX
                 LDA     CS ASPBX,X
                 STA     RBL
@@ -2222,22 +2069,12 @@ GTASPC:         LDX     GMX
                 STA     RDH
                 RTS
 
-;@@ p5/gfxoem.s
-; The OEM's pixel routines, in block P5 (hw/oodos.md, "The plan, phase 7":
-; 7e1, U2): the project's own. GENGRP.ASM calls them and the release leaves
-; them to the OEM (OEM.H names them), so they are the OO-1's, written for
-; the two frames P5's GMODE sets up (p5/p5.inc), and drawn by the CPU
-; through aperture slot 1 in W1 (OOLIB's gxmem, the W1 contract):
-;
-;   SCALXY    CX, DX (x, y, signed) made a point of the screen: each clipped
-;             to 0 and the mode's last (7e4: the viewport's, VWMX and VWMY);
-;             carry set if both were on it already
-;             (PSET, POINT, and BF's corners; a line's ends are clipped by
-;             p5/gengrp.s's LINCLP)
-;   MAPXYC    C, the graphics cursor, made the pixel at CX, DX (on the
-;             screen), and the aperture put in W1 on its card bank. 7e4: CX,
-;             DX the viewport's, its corner (VWOX, VWOY) added for the card,
-;             CX and DX kept; MAPABS the same of a point of the screen
+;   SCALXY    CX, DX (x, y, signed) made a point of the screen: each clipped to 0 and the mode's last (the
+;             viewport's, VWMX and VWMY); carry set if both were on it already (PSET, POINT, and BF's corners; a
+;             line's ends are clipped by GENGRP.ASM LINCLP)
+;   MAPXYC    C, the graphics cursor, made the pixel at CX, DX (on the screen), and the aperture mapped on
+;             its card bank. CX, DX the viewport's, its corner (VWOX, VWOY) added for the card, CX and DX kept;
+;             MAPABS the same of a point of the screen
 ;   SETC      the cursor's pixel set to the attribute's colour (SETATR's)
 ;   READC     A the cursor's pixel's attribute
 ;   RIGHTC LEFTC DOWNC UPC   the cursor moved by a pixel (off the screen
@@ -2246,21 +2083,6 @@ GTASPC:         LDX     GMX
 ;             byte at a time where the run covers a whole one
 ;   FETCHC STOREC   the cursor kept (in CSAV) and put back; REMAP: the
 ;             cursor's bank put back in slot 1 after a STOREC
-;
-; The cursor C is GXP, the byte's address in W1 ($4000-$7FFF), CBANK its
-; bank in the page (the page is on a bank, GALIGN: so a byte's bank is its
-; offset's top 2 bits), CMASK the pixel's bits in it, and for the tiles CXB
-; (the byte in the tile's row, 0-3) and CY7 (the row in the tile, 0-7).
-; SCREEN 1: the byte of (x, y) is (y / 8) x 1,280 + (x / 8) x 32 + (y mod 8)
-; x 4 + (x mod 8) / 2 from the page, the left pixel in its high 4 bits
-; (CMASK $F0, else $0F). SCREEN 2: y x 160 + x / 8, CMASK bit 7 - x mod 8,
-; and the row's twin 80 bytes on, both written (SETC). The slot is moved
-; only when the cursor crosses a bank (NEWBNK: GX_VMAP), so a line or box
-; maps it once and at each 16 KB. The caller puts block 1 back (GX_W1BACK)
-; once it has drawn, before it returns and before anything else runs: W1
-; holds the aperture only inside a statement's drawing, which calls nothing
-; resident and no BDOS function but gxmem's GX_VMAP.
-;@@
 
 ; --- SCALXY -----------------------------------------------------------------------------------
 
@@ -2287,7 +2109,7 @@ SCALXY:         LDY     #0             ; Y: 1 once a coordinate was clipped
                 STZ     RDH
                 INY
                 BRA     @f
-:               LDA     VWMY           ; y > the last (7e5: a word)
+:               LDA     VWMY           ; y > the last (a word)
                 CMP     RDL
                 LDA     VWMY + 1
                 SBC     RDH
@@ -2305,7 +2127,7 @@ SCALXY:         LDY     #0             ; Y: 1 once a coordinate was clipped
 
 ; --- MAPXYC -----------------------------------------------------------------------------------
 
-MAPXYC:         LDA     RCL            ; 7e4: the viewport's corner added, CX and DX kept
+MAPXYC:         LDA     RCL            ; the viewport's corner added, CX and DX kept
                 PHA
                 CLC
                 ADC     VWOX
@@ -2319,7 +2141,7 @@ MAPXYC:         LDA     RCL            ; 7e4: the viewport's corner added, CX an
                 CLC
                 ADC     VWOY
                 STA     RDL
-                LDA     RDH            ; (7e5: y a word)
+                LDA     RDH            ; (y a word)
                 PHA
                 ADC     VWOY + 1
                 STA     RDH
@@ -2334,7 +2156,7 @@ MAPXYC:         LDA     RCL            ; 7e4: the viewport's corner added, CX an
                 STA     RCL
                 RTS
 
-MAPABS:         STZ     T3             ; 7e5: the offset's third byte (MAPC's)
+MAPABS:         STZ     T3             ; the offset's third byte (MAPC's)
                 LDX     GMX
                 JMP     (.loword(MAPV - 2),X)
 
@@ -2388,7 +2210,7 @@ MAPM:           LDA     RDL            ; y x 32
                 JSR     MSHL
                 LDX     #2             ; y x 128
                 ; (on into MROW)
-; MROW (7e5): T2:T1 + T2:T1 x 2^X (a row's offset, its two parts), then MXB.
+; MROW: T2:T1 + T2:T1 x 2^X (a row's offset, its two parts), then MXB.
 MROW:           LDA     T1
                 STA     T4
                 LDA     T2
@@ -2401,7 +2223,7 @@ MROW:           LDA     T1
                 LDA     T2
                 ADC     T5
                 STA     T2
-; MXB (7e5): + x / 8, CMASK x's bit (bit 7 the leftmost), on into MAPC.
+; MXB: + x / 8, CMASK x's bit (bit 7 the leftmost), on into MAPC.
 MXB:            LDA     RCH            ; + x / 8
                 STA     T4
                 LDA     RCL
@@ -2419,10 +2241,10 @@ MXB:            LDA     RCH            ; + x / 8
                 AND     #7
                 TAX
                 LDA     CS BIT7,X
-; MAPC: CMASK A; GXP the offset T2:T1's place in W1, its bank mapped. 7e5:
-; the offset three bytes, T3 the third: its bank its bits 14 and up.
+; MAPC: CMASK A; GXP the offset T2:T1's place in the aperture, its bank mapped. The offset three bytes, T3 the third: its
+; bank its bits 14 and up.
 MAPC:           STA     CMASK
-                CLC                    ; (GW4: GXP the byte itself, the page's place in the aperture (GAP, p5/gfx.s)
+                CLC                    ; (GXP the byte itself, the page's place in the aperture (GAP, OEMGFX.ASM)
                 LDA     T1             ; + the offset; no slot, so no bank to map)
                 ADC     GAP
                 STA     GXP
@@ -2447,23 +2269,21 @@ MAPC:           STA     CMASK
                 LDA     T3
                 ; (on into NEWBNK)
 
-; NEWBNK: the page's bank A (0-2; 7e5: to the mode's last, GNBNK's, 0-7;
-; 7g: 0-29, SCREEN 13's) in slot 1 and W1 (GX_VMAP), CBANK A; GXP kept. A
-; bank off the page (past the screen: no pixel is drawn there) is only noted.
+; NEWBNK: the page's bank A (0-2; to the mode's last, GNBNK's, 0-7; 0-29, SCREEN 13's) in the aperture
+; (GX_VMAP), CBANK A; GXP kept. A bank off the page (past the screen: no pixel is drawn there) is only noted.
 NEWBNK:         STA     CBANK
-                RTS                    ; (GW4: nothing to map)
+                RTS                    ; (nothing to map)
 
-; MSHL (7e5): T2:T1 shifted left X times (X at least 1).
+; MSHL: T2:T1 shifted left X times (X at least 1).
 MSHL:           ASL     T1
                 ROL     T2
                 DEX
                 BNE     MSHL
                 RTS
 
-; The OO-1's (7e5): SCREEN 10, a byte a pixel, 256 a row: the offset y x
-; 256 + x; SCREEN 11, a nibble a pixel, the left high, 256 bytes a row: y x
-; 256 + x / 2; SCREEN 12, a bit, 80 bytes a row: y x 80 + x / 8 (y x 16 +
-; y x 64).
+; The OO-2's: SCREEN 10, a byte a pixel, 256 a row: the offset y x 256 + x; SCREEN 11, a nibble a pixel, the
+; left high, 256 bytes a row: y x 256 + x / 2; SCREEN 12, a bit, 80 bytes a row: y x 80 + x / 8 (y x 16 + y x
+; 64).
 MAP10:          LDA     RCL
                 STA     T1
                 LDA     #$FF
@@ -2471,7 +2291,7 @@ MAPY:           LDX     RDL            ; T3:T2 y
                 STX     T2
                 LDX     RDH
                 STX     T3
-                JMP     MAPC           ; (GW4: MAPC's sum out of a branch's reach)
+                JMP     MAPC           ; (MAPC's sum out of a branch's reach)
 
 MAP11:          LDA     RCH
                 LSR     A
@@ -2515,7 +2335,7 @@ SETM:           LDA     GXA
                 AND     CMASK
                 EOR     GXA
                 STA     GXA
-                BRA     @same          ; (GW4: the twin 80 bytes on, the long pointer's own carry)
+                BRA     @same          ; (the twin 80 bytes on, the long pointer's own carry)
                 LDA     GXP + 1        ; its twin 80 bytes on, in this bank?
                 CMP     #>(G_CPU + G_BANK - 80)
                 BCC     @same
@@ -2556,9 +2376,8 @@ SETM:           LDA     GXA
                 STA     GXP
                 RTS
 
-; READC: 7e5, by the mode's bits a pixel (PIXBIT): a nibble's (SCREEN 1's
-; tiles, SCREEN 11), the left down 4 bits; a byte's (SCREEN 10) itself; a
-; bit's 0 or 1.
+; READC: by the mode's bits a pixel (PIXBIT): a nibble's (SCREEN 1's tiles, SCREEN 11), the left down 4 bits; a
+; byte's (SCREEN 10) itself; a bit's 0 or 1.
 READC:          LDA     GXA
                 AND     CMASK
                 LDX     GMODEV
@@ -2680,9 +2499,9 @@ ADDP:           CLC
                 STA     GXP
                 BCC     MVX
                 INC     GXP + 1
-; BANKUP: past W1's $7FFF: on into the next bank.
+; BANKUP: past the bank's end: on into the next bank.
 BANKUP:         LDA     GXP + 1
-                BNE     MVX            ; (GW4: GXP's high byte carried to 0: the next bank)
+                BNE     MVX            ; (GXP's high byte carried to 0: the next bank)
                 INC     GXP + 2
                 RTS
                 BPL     MVX
@@ -2734,11 +2553,11 @@ SUBP:           STA     T7
                 LDA     GXP
                 SBC     T7
                 STA     GXP
-                BCS     MVX            ; (GW4: no borrow, no bank)
+                BCS     MVX            ; (no borrow, no bank)
                 DEC     GXP + 1
-; BANKDN: below W1's $4000: on into the bank before.
+; BANKDN: below the bank's end: on into the bank before.
 BANKDN:         LDA     GXP + 1
-                INC     A              ; (GW4: past $xx0000, from $FF: the bank before)
+                INC     A              ; (past $xx0000, from $FF: the bank before)
                 BNE     MVX
                 DEC     GXP + 2
                 RTS
@@ -2765,7 +2584,7 @@ DOWNT:          LDA     CY7
                 LDA     GXP + 1
                 ADC     #>(1280 - 28)
                 STA     GXP + 1
-                BCC     MV2            ; (GW4: the carry, into the bank byte)
+                BCC     MV2            ; (the carry, into the bank byte)
                 INC     GXP + 2
                 RTS
 
@@ -2783,12 +2602,12 @@ UPT:            LDA     CY7
                 LDA     GXP + 1
                 SBC     #>(1280 - 28)
                 STA     GXP + 1
-                BCS     MV2            ; (GW4: the borrow, from the bank byte)
+                BCS     MV2            ; (the borrow, from the bank byte)
                 DEC     GXP + 2
                 RTS
 
-; 7e5: SCREEN 12's rows, 80 bytes; SCREEN 11's nibbles (a byte for two);
-; SCREEN 10's bytes; both 256 bytes a row, GXP's high byte.
+; SCREEN 12's rows, 80 bytes; SCREEN 11's nibbles (a byte for two); SCREEN 10's bytes; both 256 bytes a row,
+; GXP's high byte.
 DOWN12:         LDA     #80
                 JMP     ADDP
 
@@ -2816,12 +2635,11 @@ UP256:          DEC     GXP + 1
 
 MV2:            RTS
 
-; 7g (G2a): SCREEN 13, bitmap 640, a byte a pixel, 1,024 bytes a row: the
-; offset y x 1,024 + x, its bytes T1 x's low, T2 y's low 6 bits x 4 and x's
-; high, T3 y / 64 (no multiply: y shifted).
+; SCREEN 13, bitmap 640, a byte a pixel, 1,024 bytes a row: the offset y x 1,024 + x, its bytes T1 x's low, T2
+; y's low 6 bits x 4 and x's high, T3 y / 64 (no multiply: y shifted).
 MAP13:
-; (GW4: OODOS 2.x's SCREEN 13 surface is 640 wide, its rows 640 bytes, the card's pitch: the offset y x 640 + x,
-; y x 5 shifted 7 left, T3:T2:T1)
+; (OODOS's SCREEN 13 surface is 640 wide, its rows 640 bytes, the card's pitch: the offset y x 640 + x, y x 5
+; shifted 7 left:T2:T1)
                 LDA     RDL
                 STA     T1
                 LDA     RDH
@@ -2869,9 +2687,9 @@ MAP13:
                 LDA     #$FF
                 JMP     MAPC
 
-; 7g: SCREEN 13's rows, 1,024 bytes: GXP's high byte by 4.
+; SCREEN 13's rows, 1,024 bytes: GXP's high byte by 4.
 DOWN13:
-                CLC                    ; (GW4: 640 bytes on, the carry into the bank byte)
+                CLC                    ; (640 bytes on, the carry into the bank byte)
                 LDA     GXP
                 ADC     #<640
                 STA     GXP
@@ -2888,7 +2706,7 @@ DOWN13:
                 JMP     BANKUP
 
 UP13:
-                SEC                    ; (GW4: 640 back)
+                SEC                    ; (640 back)
                 LDA     GXP
                 SBC     #<640
                 STA     GXP
@@ -2904,14 +2722,12 @@ UP13:
                 STA     GXP + 1
                 JMP     BANKDN
 
-; --- PAINT's (7e2, U1): SCANR, SCANL, TUPC, TDOWNC, PNTINI, PSTOR -------------------------
+; --- PAINT's: SCANR, SCANL, TUPC, TDOWNC, PNTINI, PSTOR ----------------------------------------
 
-; The OEM's routines ADVGRP.ASM's PAINT calls and the release leaves to the
-; OEM (OEM.H names them), the OO-1's, their contracts read from how PAINT
-; uses them. PAINT keeps the cursor's pixel (PNX, PNY) beside C, so a queue
-; entry is (x, y), re-made by PSTOR (MAPXYC), and the edges are known.
-; READC's attribute is compared with the border's (PBORD, PNTINI's) and the
-; fill's (ATRBYT, SETATR's).
+; The OEM's routines ADVGRP.ASM's PAINT calls and the release leaves to the OEM (OEM.H names them), the OO-2's,
+; their contracts read from how PAINT uses them. PAINT keeps the cursor's pixel (PNX, PNY) beside C, so a queue
+; entry is (x, y), re-made by PSTOR (MAPXYC), and the edges are known. READC's attribute is compared with the
+; border's (PBORD, PNTINI's) and the fill's (ATRBYT, SETATR's).
 ;
 ;   SCANR   DX the skip count. Over border pixels rightwards while DX is
 ;           above 0, DX less one each; none left, or the screen's edge: BX
@@ -2923,13 +2739,13 @@ UP13:
 ;   SCANL   from the pixel left of the cursor leftwards, the same without
 ;           the skip: BX the count, CL the flag; the cursor left at the
 ;           run's leftmost pixel (the cursor's own if none)
-;   TUPC    a row up, TDOWNC down: carry set, and no move, at row 0 or 199
-;           (7e4: the viewport's last, VWMY; 7e5: PNY a word)
+;   TUPC    a row up, TDOWNC down: carry set, and no move, at row 0 or 199 (the viewport's last, VWMY; PNY a
+;           word)
 ;   PNTINI  A the border's attribute: past the mode's last colour the last
 ;           (as SETATR); carry clear (every attribute is legal)
 ;   PSTOR   C made (RCL/RCH, PNY), PNX that x (MAPXYC); DX kept
 SCANR:          STZ     RCL
-@skip:          LDA     VWMX           ; past the edge: none (7e4: the viewport's)
+@skip:          LDA     VWMX           ; past the edge: none (the viewport's)
                 CMP     PNX
                 LDA     VWMX + 1
                 SBC     PNX + 1
@@ -2953,7 +2769,7 @@ SCANR:          STZ     RCL
                 STX     PCSX
                 LDX     PNX + 1
                 STX     PCSX + 1
-                LDX     TBGF           ; 7e4: the run all the background's, so far
+                LDX     TBGF           ; the run all the background's, so far
                 STX     TALLB
                 STZ     RBL
                 STZ     RBH
@@ -2976,7 +2792,7 @@ SCANR:          STZ     RCL
 SCANL:          STZ     RBL
                 STZ     RBH
                 STZ     RCL
-                LDX     TBGF           ; 7e4: (SCANR's)
+                LDX     TBGF           ; (SCANR's)
                 STX     TALLB
 @l:             LDA     PNX             ; x 0: the edge
                 ORA     PNX + 1
@@ -2998,7 +2814,7 @@ TUPC:           LDA     PNY
                 BEQ     TEDGE
                 DECW    PNY
                 JSR     UPC
-                JSR     TROWS          ; 7e4: the tile's row
+                JSR     TROWS          ; the tile's row
                 CLC
                 RTS
 
@@ -3041,20 +2857,16 @@ PSTOR:          LDA     RCL
                 STA     RDL
                 PLA
                 STA     RDH
-                ; (on into TROWS: 7e4, the tile's row)
+                ; (on into TROWS: the tile's row)
 
-; --- PAINT's tiles (7e4) --------------------------------------------------------------------
+; --- PAINT's tiles -----------------------------------------------------------------------------
 
-; The OO-1's (the IBM manual's pp. 236-245; the source has no tiles). A
-; string paint is a tile of 1-64 bytes, copied by PAINTP (p5/advgrp.s) to
-; TXBUF before the aperture is mapped (TXBUF is below $4000: readable with
-; the aperture in W1; the home block's PAINT stub emptied it, TXSYNC). Row y
-; takes byte y MOD TLEN; each byte's pixels across from the high bits (2
-; bits a pixel in SCREEN 1, 1 in SCREEN 2), the pixel at x MOD 4 or 8 of
-; the viewport's own x (the owner's answer 7). The background (TBG, a
-; string's first byte) lets the fill pass through rows already painted with
-; it: a run that changed nothing still counts as painted when its old pixels
-; are all the background's row pattern (TEND).
+; The OO-2's (the IBM manual's pp. 236-245; the source has no tiles). A string paint is a tile of 1-64 bytes,
+; copied by PAINTP (ADVGRP.ASM) to TXBUF before the aperture is mapped (TXBUF is below $4000: readable with the
+; aperture mapped; PAINT stub emptied it, TXSYNC). Row y takes byte y MOD TLEN; each byte's pixels across from
+; the high bits (2 bits a pixel in SCREEN 1, 1 in SCREEN 2), the pixel at x MOD 4 or 8 of the viewport's own x.
+; The background (TBG, a string's first byte) lets the fill pass through rows already painted with it: a run
+; that changed nothing still counts as painted when its old pixels are all the background's row pattern (TEND).
 ;
 ;   TROWS   PNY's row of the tile split into TCOL (a pixel's colour at each
 ;           place); nothing if no tile
@@ -3067,7 +2879,7 @@ PSTOR:          LDA     RCL
 ;           was the background's
 TROWS:          BIT     TILEF
                 BPL     TRX
-                LDA     PNY            ; y MOD TLEN (7e5: y a word)
+                LDA     PNY            ; y MOD TLEN (y a word)
                 LDX     PNY + 1
 @m:             SEC
 @n:             SBC     TLEN
@@ -3097,7 +2909,7 @@ TSPLIT:         STA     TROW
                 BNE     @p
 TRX:            RTS
 
-TSET:           JSR     PIXSIZ         ; 2, 1: a pixel's bits (7e5: 8, 4, 1 too)
+TSET:           JSR     PIXSIZ         ; 2, 1: a pixel's bits (8, 4, 1 too)
                 STA     TBITS
                 LDA     CS TPNT - 1,X  ; the pixels a byte: 4, 8 (1, 2, 8); less one
                 STA     TPN
@@ -3141,21 +2953,17 @@ TEND:           BIT     TILEF
                 STA     RCL
 @x:             RTS
 
-; --- GET and PUT's rows, DEF SEG's bytes (7e3, U1): PGINIT, NREAD, NWRITE ---------------
+; --- GET and PUT's rows, DEF SEG's bytes: PGINIT, NREAD, NWRITE --------------------------------
 
-; The OEM's routines ADVGRP.ASM's GET and PUT call and the release leaves to
-; the OEM (OEM.H names PGINIT, NREAD and NWRITE), the OO-1's: their contract
-; read from PGLOOP's use (a row from the cursor rightwards, the cursor left
-; at the row's first pixel for PGLOOP's DOWNC), their format the IBM
-; manual's (pp. 116-117): each pixel PIXSIZ bits, high bits first, the row
-; left-justified on a byte, its last byte's spare bits 0, the bytes in
-; screen order. While the aperture is in W1 the array may not be readable
-; (any of it may lie in $4000-$7FFF), so each row passes through TXBUF
-; (LOWRAM, below $4000, which the home block's stubs emptied by TXSYNC, and
-; nothing in a GET or PUT prints): NREAD reads the row into TXBUF, puts block
-; 1 back and copies it to the array; NWRITE copies it from the array with
-; block 1 in W1, then draws it from TXBUF. Each maps the cursor's bank again
-; after (NEWBNK). Nothing here can end in an error.
+; The OEM's routines ADVGRP.ASM's GET and PUT call and the release leaves to the OEM (OEM.H names PGINIT, NREAD
+; and NWRITE), the OO-2's: their contract read from PGLOOP's use (a row from the cursor rightwards, the cursor
+; left at the row's first pixel for PGLOOP's DOWNC), their format the IBM manual's (pp. 116-117): each pixel
+; PIXSIZ bits, high bits first, the row left-justified on a byte, its last byte's spare bits 0, the bytes in
+; screen order. While the aperture is mapped the array may not be readable (any of it may lie in $4000-$7FFF), so
+; each row passes through TXBUF (LOWRAM, below $4000, which the statements' stubs emptied by TXSYNC, and
+; nothing in a GET or PUT prints): NREAD reads the row into TXBUF, puts block 1 back and copies it to the array;
+; NWRITE copies it from the array with the workspace mapped, then draws it from TXBUF. Each maps the cursor's bank
+; again after (NEWBNK). Nothing here can end in an error.
 ;
 ;   PGINIT  RBL/RBH the bits a row, RSI the data's address, A the action (0
 ;           OR, 1 AND, 2 PRESET, 3 PSET, 4 XOR: GFUNTB's order), the cursor
@@ -3170,13 +2978,11 @@ TEND:           BIT     TILEF
 ;           TXBUF, and PEEK's and POKE's byte, DSVAL)
 ;   GPSETN  GROWR and GROWW set for A whole CGA bytes by PSET (DEF SEG)
 ;
-; A pixel: READC, the action with the array's bits (GOPP), SETC with the new
-; value's pattern in CPAT, RIGHTC. The byte paths (the owner's answer 4),
-; where the row starts on a CGA byte (SCREEN 2 x MOD 8 = 0, SCREEN 1 x MOD
-; 4 = 0): a CGA byte at a time (GBRD, GBWR), SCREEN 2's the card byte itself,
-; its twin row written after in a second pass from the results, SCREEN 1's
-; two tile bytes of two nibbles each (T16, TNIB), the action on them bit by
-; bit (GOPB); the rest of the row by the pixels.
+; A pixel: READC, the action with the array's bits (GOPP), SETC with the new value's pattern in CPAT, RIGHTC.
+; The byte paths, where the row starts on a CGA byte (SCREEN 2 x MOD 8 = 0, SCREEN 1 x MOD 4 = 0): a CGA byte at
+; a time (GBRD, GBWR), SCREEN 2's the card byte itself, its twin row written after in a second pass from the
+; results, SCREEN 1's two tile bytes of two nibbles each (TNIB), the action on them bit by bit (GOPB); the rest
+; of the row by the pixels.
 PGINIT:         STA     GPACT
                 ASL     A
                 TAX
@@ -3193,17 +2999,15 @@ PGINIT:         STA     GPACT
                 STA     GOUB
                 JSR     PIXSIZ
                 STA     GPPN
-                LDA     RBL            ; 7e5: the row's bits, for its pieces (PGPCE)
+                LDA     RBL            ; the row's bits, for its pieces (PGPCE)
                 STA     GPRB
                 LDA     RBH
                 STA     GPRB + 1
                 RTS
 
-; PGPCE (7e5): the row's next piece, GPRL its bits left: at most 1,024 bits
-; (TXBUF's 128 bytes; a row of SCREEN 10 or 11 is up to 2,048), GPRL less
-; them. Its bytes, its whole CGA bytes if it starts on one and its pixels
-; after (7e3's PGINIT's): every piece but the last is whole bytes, so the
-; next starts on a byte of the array.
+; PGPCE: the row's next piece, GPRL its bits left: at most 1,024 bits (TXBUF's 128 bytes; a row of SCREEN 10 or
+; 11 is up to 2,048), GPRL less them. Its bytes, its whole CGA bytes if it starts on one and its pixels after
+; (PGINIT's): every piece but the last is whole bytes, so the next starts on a byte of the array.
 PGPCE:          LDA     GPRL + 1
                 CMP     #>1024
                 BCC     @all
@@ -3260,7 +3064,7 @@ PGPCE:          LDA     GPRL + 1
                 STA     GPN0
                 STZ     GPN0 + 1
 @p:             LDA     GPPN           ; bits over PIXSIZ: the pixels (a part pixel left;
-@d:             LSR     A              ; 7e5: PIXSIZ 1, 2, 4 or 8)
+@d:             LSR     A              ; PIXSIZ 1, 2, 4 or 8)
                 BEQ     :+
                 LSR     GPN0 + 1
                 ROR     GPN0
@@ -3279,10 +3083,9 @@ GPSETN:         STA     GPNB
                 STA     GOPV + 1
                 RTS
 
-; NREAD, NWRITE: a row through TXBUF (above); then RSI past it (GADV) and
-; the cursor's bank mapped again. 7e5: in pieces (PGPCE), the cursor
-; carried on from one to the next and put back at the row's first pixel
-; after the last (GBACK).
+; NREAD, NWRITE: a row through TXBUF (above); then RSI past it (GADV) and the cursor's bank mapped again. in
+; pieces (PGPCE), the cursor carried on from one to the next and put back at the row's first pixel after the
+; last (GBACK).
 NREAD:          JSR     FETCHC
                 JSR     GPROW
 @p:             JSR     PGPCE
@@ -3317,7 +3120,7 @@ NWRITE:         JSR     FETCHC
                 BNE     @p
                 JMP     GBACK
 
-; GPROW (7e5): GPRL the row's bits; GPMORE: Z if none are left.
+; GPROW: GPRL the row's bits; GPMORE: Z if none are left.
 GPROW:          LDA     GPRB
                 STA     GPRL
                 LDA     GPRB + 1
@@ -3343,9 +3146,8 @@ GPTX:           LDA     #<TXBUF
                 STA     PTR + 1
                 RTS
 
-; GROWR: the row into (PTR): GPNB CGA bytes, then GPN0 pixels packed. The
-; cursor back at the row's first pixel (GBACK). 7e5: GROWR1 the same, the
-; cursor left past the row (NREAD's pieces).
+; GROWR: the row into (PTR): GPNB CGA bytes, then GPN0 pixels packed. The cursor back at the row's first pixel
+; (GBACK). GROWR1 the same, the cursor left past the row (NREAD's pieces).
 GROWR:          JSR     FETCHC
                 JSR     GROWR1
 GBACK:          JSR     STOREC
@@ -3400,9 +3202,8 @@ GPPX:           STY     GPI
                 STA     GPN + 1
                 RTS
 
-; GROWW: the row from (PTR), by the action: GPNB CGA bytes, then GPN0 pixels;
-; SCREEN 2's byte path's twin row last. The cursor back (GBACK). 7e5:
-; GROWW1 the same, the cursor left past the row but for SCREEN 2's twin.
+; GROWW: the row from (PTR), by the action: GPNB CGA bytes, then GPN0 pixels; SCREEN 2's byte path's twin row
+; last. The cursor back (GBACK). GROWW1 the same, the cursor left past the row but for SCREEN 2's twin.
 GROWW:          JSR     FETCHC
                 JSR     GROWW1
                 JMP     GBACK
@@ -3478,7 +3279,7 @@ GBRD:           STX     GDN
                 CPX     #2 * GM_TILE
                 BEQ     @t
                 CLC                    ; SCREEN 2: by Y at once (Y 0, the row's start) where
-                LDA     GXP            ; they don't pass W1's end
+                LDA     GXP            ; they don't pass the bank's end
                 ADC     GDN
                 LDA     GXP + 1
                 ADC     #0
@@ -3516,14 +3317,14 @@ GBRD:           STX     GDN
                 BNE     @t
                 RTS
 
-; GSKIP: GXP past the Y bytes done by Y (inside W1, no bank crossed).
+; GSKIP: GXP past the Y bytes done by Y (inside the bank, no bank crossed).
 GSKIP:          TYA
                 CLC
                 ADC     GXP
                 STA     GXP
                 BCC     :+
                 INC     GXP + 1
-                BNE     :+             ; (GW4: and into the bank byte)
+                BNE     :+             ; (and into the bank byte)
                 INC     GXP + 2
 :               RTS
 
@@ -3546,13 +3347,13 @@ GBWR:           STX     GDN
                 LDX     GMODEV
                 CPX     #GM_TILE
                 BEQ     @t
-                CPX     #GM_MONO       ; 7e5: the twin's PSET at once SCREEN 2's alone; the
-                BNE     @m             ; OO-1's modes have none, each action byte by byte
+                CPX     #GM_MONO       ; the twin's PSET at once SCREEN 2's alone; the
+                BNE     @m             ; OO-2's modes have none, each action byte by byte
                 CMP     #3
                 BNE     @m
-                BRA     @m             ; (GW4: as any action, the twin after: GTW isn't a long pointer)
+                BRA     @m             ; (as any action, the twin after: GTW isn't a long pointer)
                 CLC                    ; PSET: the row and its twin at once by Y (Y 0, the
-                LDA     GXP            ; row's start) where they don't pass W1's end
+                LDA     GXP            ; row's start) where they don't pass the bank's end
                 ADC     #80
                 STA     GTW
                 LDA     GXP + 1
@@ -3655,7 +3456,7 @@ TSTEP2:         LDA     #29
                 PLY
 @x:             RTS
 
-; GNXHI: GXP's high byte on, into the next bank past W1's end; X and Y kept.
+; GNXHI: GXP's high byte on, into the next bank past the bank's end; X and Y kept.
 GNXHI:          PHX
                 PHY
                 INC     GXP + 1
@@ -3698,90 +3499,30 @@ GOPP:           LDX     GPACT
 @pre:           EOR     #$FF
 @x:             RTS
 
-;@@ p5/seed.s
-; P5's seed (hw/oodos.md, "The plan, phase 7": 7c's tail; V3, and B7's
-; question 5): block P5, which 7d and 7e fill later. The project's own, the
-; OEM's (GW-BASIC's PEKFLT and POKFLT were IBM's, and its 8086 needs no
-; router: a segment is a segment). For now it holds OOLIB's gxmem.s, linked
-; in (../lib/gxmem.s: GX_INIT, GX_BANK8, GX_BLOCK, GX_W1BACK), and:
+;   DSBYTE    PEEK's and POKE's byte, for an address that isn't segment 0 below $C000 (the callers' own fast
+;             path): the 20-bit address SAVSEG x 16 + DX routed DEF SEG section has it (below)
+;   DSINFO    for DSRUNH (GIO86.ASM: BLOAD's and BSAVE's run checks, the statements' since), A the graphics
+;             mode; DSPUT's entry a stub
 ;
-;   GXSTRT    start-up, from P2's GWINIT, once: CON:'s output read (the
-;             SCB's $24, function 49), GX_INIT with no event area (A/X 0),
-;             and the screen chosen from the two (7d1, the owner's answer 2
-;             of 2026-11-18): GW-BASIC's own text layer (SCRMOD bit 7) only
-;             when GX_INIT took it (the video card, with DMA) and CON:'s
-;             output includes the CRT; else 7a's console mode. Then
-;             GX_BANK8 whatever GX_INIT answered (with no video card
-;             GX_BANK8 is a success that changes nothing, bank 8 being RAM
-;             already: oolib.inc), then the scratch byte's physical address
-;             (function 73)
-;   DSBYTE    PEEK's and POKE's byte, for an address that isn't segment 0
-;             below $C000 (the callers' own fast path): the 20-bit address
-;             SAVSEG x 16 + DX routed as hw/oodos.md's DEF SEG section has
-;             it (below)
-;   DSINFO    7e2: for the home block's DSRUNH (p8/far4.s: BLOAD's and
-;             BSAVE's run checks, 7c's tail and 7d3, the home block's since
-;             7e2), A the graphics mode; DSPUT's entry a stub
-;   DSGRUN    7e3: a BSAVE's or BLOAD's run on SCREEN 1 or 2's page, between
-;             bank 8's RAM (the staging) and the card, from the home block's
-;             DSSRUN and DSPUTH (below)
-;   TXMODE    P6's text page shown: on layer 0, or (7e1) on layer 1 over
-;             the graphics (below)
-;
-; 7e1: the graphics are p5/gfx.s (the modes), p5/gfxoem.s (the pixels) and
-; p5/gengrp.s (the statements). 7e3: in SCREEN 1 and 2 the screen page is
-; the PC's CGA layout (DSGPK, DSGRUN, below).
-;
-; The address is the segment x 16 + the offset, wrapping at 1 MB as an
-; 8088's does. DSBYTE's routes:
-;   1. bank 8, $80000-$8FFFF, by the 20-bit address, not the segment (B7's
-;      question 2; 7d3's answer 1), so &H7FFF:&H100 is in it: in screen mode
-;      the active page's card memory (7d3, question 10: DSSCR), its offset
-;      the page's, up to the reach (25 rows the PC's page, 4,096 or 2,048
-;      bytes; 30 rows the text, 4,800 or 2,400), by function 83's DM_VREAD
-;      and DM_VWRITE; past the reach, in console mode, and the rest of bank
-;      8: Illegal function call, PEEK included;
-;   2. blocks 0-2 (the program's TPA, W0-W2): a load or store there;
-;   3. any other block: GX_BLOCK, the load or store at $4000 + its place in
-;      the block, GX_W1BACK (an allocated block, P1-P8's among them, or
-;      banks 9-B);
-;   4. if GX_BLOCK refuses (the block isn't in OOLIB's W1 map, or there is
-;      no video card, B7's question 3): one byte by function 83's
-;      DM_COPY through the scratch byte, so OODOS decides what may be
-;      reached and nothing of its own list is copied here. A refused PEEK
-;      is 0 (the scratch byte cleared first); a refused POKE is Illegal
-;      function call (OODOS's banks 6, 7, C, D, F).
-; While W1 holds another block (route 3) DSBYTE touches only zero page and
-; this block's own RAM, and calls nothing resident, FCERR included: P5 calls
-; resident code only with block 1 in W1 (the program's $4000-$7FFF).
-;
-; BLOAD's and BSAVE's runs (DSRUN, DSSRUN, DSPUT: 7c's tail and 7d3) are
-; the home block's since 7e2 (p8/far4.s, the owner's option 3).
-;
-; The far call rule: every routine returns by RTS, or ends in FCERR with
-; block 1 in W1.
-;@@
+; the graphics are OEMGFX.ASM (the modes), OEMGFX.ASM (the pixels) and GENGRP.ASM. in SCREEN 1
+; and 2 the screen page is the PC's CGA layout (DSGPK, DSGRUN, below).
 
 DSBYTE:
-                JMP     DSB816         ; (GW3: 816/scr.s's, the plan's DEF SEG map)
+                JMP     DSB816         ; (OEMSCN.ASM's)
 
-; --- DSINFO, DSPUT (7e2) ------------------------------------------------------------------
+; --- DSINFO, DSPUT -----------------------------------------------------------------------------
 
-; 7e2 (the owner's option 3 of 2026-11-19): BLOAD's and BSAVE's run checks
-; and copies (DSRUN, DSSRUN, DSPUT) are the home block's now (p8/far4.s's
-; DSRUNH, DSPUTH), which calls them without a far call; their entries keep
-; their places in the jump table. DSINFO, DSRUN's: what DSRUNH needs of this
-; block, A the graphics mode (GMODEV);
-; 7e5: and for VIEW's checks (p8/far5.s) RDI the mode's last x, RBP its last
-; y; in the OO-1's modes, for DEF SEG's page (the layer's own bytes, by
-; SCREEN 0's route: the owner's answer 6), T0-T2 the page's card address
-; and GXT its reach (61,440; 0, the whole 64 KB, SCREEN 11's rows 0-255;
-; 38,400; 7g: 0, SCREEN 13's rows 0-63, 1,024 bytes each with their 384
-; unshown). DSPUT's is a stub, unused.
+; (option 3 of 2026-11-19): BLOAD's and BSAVE's run checks and copies (DSRUN, DSSRUN, DSPUT) are the
+; statements' now (GIO86.ASM DSRUNH, DSPUTH), which calls them without a call; their entries keep their places
+; in the jump table. DSINFO, DSRUN's: what DSRUNH needs of this block, A the graphics mode (GMODEV); and for
+; VIEW's checks (OEMGFX.ASM) RDI the mode's last x, RBP its last y; in the OO-2's modes, for DEF SEG's page (the
+; layer's own bytes, by SCREEN 0's route), T0-T2 the page's card address and GXT its reach (61,440; 0, the whole
+; 64 KB, SCREEN 11's rows 0-255; 38,400; 0, SCREEN 13's rows 0-63, 1,024 bytes each with their 384 unshown).
+; DSPUT's is a stub, unused.
 DSINFO:         LDA     GMODEV
                 CMP     #GM_M10
                 BCC     @n
-                LDA     GAP            ; (GW4: the page's first byte in the aperture)
+                LDA     GAP            ; (the page's first byte in the aperture)
                 STA     T0
                 LDA     GAP + 1
                 STA     T1
@@ -3803,35 +3544,26 @@ DSINFO:         LDA     GMODEV
                 LDA     GMODEV
                 RTS
 
-; --- SCREEN 1 and 2's page (7e3) ----------------------------------------------------------
+; --- SCREEN 1 and 2's page ---------------------------------------------------------------------
 
-; 7e3 (7e's answer 9; the owner's answers 2 and 7 to the 7e3 plan): in a
-; graphics mode bank 8's byte k (&H8000:k) is the PC's CGA byte k: the even
-; rows from 0 and the odd from &H2000, 80 bytes a row, the leftmost pixel in
-; the high bits; its row 2 x ((k AND &H1FFF) \ 80) + (k >= &H2000), its byte
-; in the row (k AND &H1FFF) MOD 80, from x = that x 4 (SCREEN 1) or x 8
-; (SCREEN 2). The reach is &H4000; past it Illegal function call (7d3's
-; rule). The gaps, &H1F40-&H1FFF and &H3F40-&H3FFF, no row's, are bank 8's
-; RAM at their own address (answer 7: real bytes, as a PC's CGA RAM is; a
-; PEEK reads back a POKE, BSAVE and BLOAD carry them, a change of mode
-; doesn't clear them: the OO-1's choice, the source and the manual silent).
-; The page is the graphics alone: the text over them isn't in it (7e's
-; answer 5), and no SCPAGP (the text page isn't reached).
+; In a graphics mode bank 8's byte k (&H8000:k) is the PC's CGA byte k: the even rows
+; from 0 and the odd from &H2000, 80 bytes a row, the leftmost pixel in the high bits; its row 2 x ((k AND
+; &H1FFF) \ 80) + (k >= &H2000), its byte in the row (k AND &H1FFF) MOD 80, from x = that x 4 (SCREEN 1) or x 8
+; (SCREEN 2). The reach is &H4000; past it Illegal function call. The gaps, &H1F40-&H1FFF and
+; &H3F40-&H3FFF, no row's, are bank 8's RAM at their own address (real bytes, as a PC's CGA RAM is; a
+; PEEK reads back a POKE, BSAVE and BLOAD carry them, a change of mode doesn't clear them: the OO-2's choice,
+; the source and the manual silent). The page is the graphics alone: the text over them isn't in it, and no
+; SCPAGP (the text page isn't reached).
 ;
-;   DSGPK   PEEK's and POKE's byte (DSSCR's branch): one CGA byte by GROWR
-;           or GROWW with PSET (p5/gfxoem.s), through DSVAL, not TXBUF (a PEEK
-;           may come in the middle of a PRINT); a gap's by GX_BLOCK, or PEEK
-;           0 and POKE nothing where bank 8 isn't GW-BASIC's RAM
-;   DSGRUN  BSAVE's or BLOAD's run, from the home block (p8/far4.s): RBL/RBH
-;           its first offset, RDL/RDH its bytes (0: none); C set BSAVE (the
-;           card to the staging, bank 8's RAM at the run's own address,
-;           $80000 + k, for P4's BSAVEP), clear BLOAD (the staging, where P4's
-;           BLDRUN put the file, to the card: the bytes the file gave,
-;           DSPUTH's count). In pieces along the rows, at most 80 bytes each,
-;           through TXBUF: the staging's side with it in W1 (GX_BLOCK, no
-;           BDOS call), the card's by GROWR or GROWW through the aperture;
-;           block 1 back at the end. A gap is passed over: its bytes are the
-;           staging's own.
+;   DSGPK   PEEK's and POKE's byte (DSSCR's branch): one CGA byte by GROWR or GROWW with PSET (OEMCOM.ASM),
+;           through DSVAL, not TXBUF (a PEEK may come in the middle of a PRINT); a gap's by GX_BLOCK, or PEEK 0
+;           and POKE nothing where bank 8 isn't GW-BASIC's RAM
+;   DSGRUN  BSAVE's or BLOAD's run, from the statements (GIO86.ASM): RBL/RBH its first offset, RDL/RDH its bytes
+;           (0: none); C set BSAVE (the card to the staging, bank 8's RAM at the run's own address, $80000 + k,
+;           for BSAVEP), clear BLOAD (the staging, where BLDRUN put the file, to the card: the bytes the file
+;           gave, DSPUTH's count). In pieces along the rows, at most 80 bytes each, through TXBUF: the staging's
+;           side with no BDOS call, the card's by GROWR or GROWW through the aperture;
+;           block 1 back at the end. A gap is passed over: its bytes are the staging's own.
 
 ; DSGXY: DSA's offset k (below &H4000) as the cursor's point: RCL/RCH x,
 ; RDL/RDH y, DSR the byte in the row; C set (nothing else) if it is a gap's.
@@ -3892,44 +3624,38 @@ G8W:            .word   128, 32, 640, 256, 512, 640, 640
 G8H:            .word   32, TILES + 1, 480, 240, 480, 480, 480
 G8F:            .byte   VFMT_I8, VFMT_I8, VFMT_I1, VFMT_I8, VFMT_I4, VFMT_I1, VFMT_I8
 G8VS:           .word   0, 256 - 20, 480 - 40, 0, 0, 0, 0
-; GW-BASIC's palette's groups: the console's CGA entries (PALSRC) to theirs (1.x's p3/vpal.s's).
+; GW-BASIC's palette's groups: the console's CGA entries (PALSRC) to theirs (OODOS 1.x's OEMGFX.ASM's).
 PALSRC:         .byte   2, 4, 6, 3, 5, 7, 15
 PALDST:         .byte   17, 18, 19, 33, 34, 35, 49
 VGRPN           = * - PALDST
 ; SCREEN 10's levels, (v x 15 + n / 2) / n: red (n 5) in byte 1's low bits, green (n 7) in byte 0's high, blue (n 4)
-; its low (1.x's).
+; its low (OODOS 1.x's).
 LEVR:           .byte   0, 3, 6, 9, 12, 15
 LEVG:           .byte   $00, $20, $40, $60, $90, $B0, $D0, $F0
 LEVB:           .byte   0, 4, 8, 11, 15
 
-; By mode, 1 and 2 (the tables from mode 1): page size, its cleared bytes,
-; layer 0's CONFIG (tiles: 4 bits, 8 x 8, the map 64 wide; mono), its map
-; past the page (SCREEN 1's after the tiles), VSCROLL (the tiles' 20 layer
-; lines above the 200, the mono layer's 40 above the 400).
-; 7e5 (U3): and the OO-1's, SCREEN 10, 11 and 12, modes 3-5 (GM_M10 on: the
-; OO-1's choices, the owner's answer 11 to the 7e5 plan): bitmap 256 (type
-; 3, 240 pages: 61,440 bytes, a byte a pixel), bitmap 512 (type 4, 480
-; pages, two pieces to clear, a nibble a pixel, the left high), mono (type
-; 5, 150 pages, a row 80 bytes); none scrolled; SCREEN 10's colours its own
-; palette's entries (PALOFS 15 for the text over it: entry 255), SCREEN
-; 11's GW-BASIC's group 0 (the console's CGA colours), SCREEN 12's group 3.
-; 7g (G2a, question 4): and SCREEN 13, mode 6, bitmap 640 (type 6, 1,920
-; pages: 1,024-byte rows, 640 shown, the whole screen; eight pieces of
-; 61,440 to clear), a byte a pixel in SCREEN 10's palette, as SCREEN 10.
+; By mode, 1 and 2 (the tables from mode 1): page size, its cleared bytes, layer 0's CONFIG (tiles: 4 bits, 8 x
+; 8, the map 64 wide; mono), its map past the page (SCREEN 1's after the tiles), VSCROLL (the tiles' 20 layer
+; lines above the 200, the mono layer's 40 above the 400). And the OO-2's, SCREEN 10, 11 and 12, modes 3-5
+; (GM_M10 on: the OO-2's choices): bitmap 256 (type 3, 240 pages: 61,440 bytes, a byte a pixel),
+; bitmap 512 (type 4, 480 pages, two pieces to clear, a nibble a pixel, the left high), mono (type 5, 150 pages,
+; a row 80 bytes); none scrolled; SCREEN 10's colours its own palette's entries (PALOFS 15 for the text over it:
+; entry 255), SCREEN 11's GW-BASIC's group 0 (the console's CGA colours), SCREEN 12's group 3. (question 4): and
+; SCREEN 13, mode 6, bitmap 640 (type 6, 1,920 pages: 1,024-byte rows, 640 shown, the whole screen; eight pieces
+; of 61,440 to clear), a byte a pixel in SCREEN 10's palette, as SCREEN 10.
 GMAXT:          .addr   319, 639, 255, 511, 639, 639
-GMAXYT:         .addr   199, 199, 239, 479, 479, 479 ; 7e5: the last y
-GCONF:          .byte   $22, $05, $03, $04, $05, $06 ; 7e5: bytes, by GMODEV from 1
+GMAXYT:         .addr   199, 199, 239, 479, 479, 479 ; the last y
+GCONF:          .byte   $22, $05, $03, $04, $05, $06 ; bytes, by GMODEV from 1
 GGRPT:          .byte   2, 3, 15, 0, 3, 15
-; By mode, 0-5 (7g: 0-6).
+; By mode, 0-5 (0-6).
 PIXBIT:         .byte   0, 2, 1, 8, 4, 1, 8
 PIXFG:          .byte   0, 3, 1, 255, 15, 1, 255
 PIXMSK:         .byte   0, 3, 1, 255, 15, 1, 255 ; the last colour
-ASPBX:          .addr   256, 213, 107, 256, 256, 256, 256 ; GTASPC, by mode (GMX); 7e5: the
-ASPDX:          .addr   256, 307, 614, 256, 256, 256, 256 ;   OO-1's, 1 (7e's answer 4)
+ASPBX:          .addr   256, 213, 107, 256, 256, 256, 256 ; GTASPC, by mode (GMX); the
+ASPDX:          .addr   256, 307, 614, 256, 256, 256, 256 ;   OO-2's, 1
 
-; By mode, 1 and 2.
-; 7e5: and 3-5, SCREEN 10, 11, 12 (one row a pixel: SETT, no twin); 7g: and
-; 6, SCREEN 13 (SCREEN 10's but for its rows of 1,024 and its 30 banks).
+; By mode, 1 and 2. and 3-5, SCREEN 10, 11, 12 (one row a pixel: SETT, no twin); and 6, SCREEN 13 (SCREEN 10's
+; but for its rows of 1,024 and its 30 banks).
 MAPV:           .addr   MAPT, MAPM, MAP10, MAP11, MAP12, MAP13
 SETV:           .addr   SETT, SETM, SETT, SETT, SETT, SETT
 RIGHTV:         .addr   RIGHTT, RIGHTM, RIGHT10, RIGHT11, RIGHTM, RIGHT10
@@ -3937,20 +3663,19 @@ LEFTV:          .addr   LEFTT, LEFTM, LEFT10, LEFT11, LEFTM, LEFT10
 DOWNV:          .addr   DOWNT, DOWNM, DOWN256, DOWN256, DOWN12, DOWN13
 UPV:            .addr   UPT, UPM, UP256, UP256, UP12, UP13
 BIT7:           .byte   $80, $40, $20, $10, $08, $04, $02, $01
-NSFST:          .byte   $F0, $80, $FF, $F0, $80, $FF ; NSETCX's: a byte's first pixel (7e5:
+NSFST:          .byte   $F0, $80, $FF, $F0, $80, $FF ; NSETCX's: a byte's first pixel (
 NSLST:          .byte   $0F, $01, $FF, $0F, $01, $FF ;   bytes, by GMODEV from 1), its last,
 NSPPB:          .byte   2, 8, 1, 2, 8, 1 ;   its pixels
-TPNT:           .byte   4, 8, 1, 2, 8, 1 ; 7e5: a tile byte's pixels (TSET: 8 / the bits)
-GOUBT:          .byte   $33, $FF, $FF, $FF, $FF, $FF ; 7e3: GBPRE's complement, by mode (1-6)
-GOPT:           .addr   GBOR, GBAND, GBPRE, GBPS, GBXOR ; 7e3: GOPB's, by action
-; 7e3: T16, a CGA nibble (two pixels, the left in bits 3-2) as a tile byte
-; (the left pixel's nibble high).
+TPNT:           .byte   4, 8, 1, 2, 8, 1 ; a tile byte's pixels (TSET: 8 / the bits)
+GOUBT:          .byte   $33, $FF, $FF, $FF, $FF, $FF ; GBPRE's complement, by mode (1-6)
+GOPT:           .addr   GBOR, GBAND, GBPRE, GBPS, GBXOR ; GOPB's, by action
+; T16, a CGA nibble (two pixels, the left in bits 3-2) as a tile byte (the left pixel's nibble high).
 T16:            .byte   $00, $01, $02, $03, $10, $11, $12, $13
                 .byte   $20, $21, $22, $23, $30, $31, $32, $33
 
-D80:            .addr   80 * 64, 80 * 32, 80 * 16, 80 * 8, 80 * 4, 80 * 2, 80 ; 7e3: DSGXY's \ 80
+D80:            .addr   80 * 64, 80 * 32, 80 * 16, 80 * 8, 80 * 4, 80 * 2, 80 ; DSGXY's \ 80
 D80N            = * - D80
-DSRCH:          .addr   61440, 0, 38400, 0 ; 7e5: DEF SEG's reach in SCREEN 10, 11, 12 (7g: 13's 64 KB, rows 0-63)
+DSRCH:          .addr   61440, 0, 38400, 0 ; DEF SEG's reach in SCREEN 10, 11, 12 (13's 64 KB, rows 0-63)
 
 .data
 
@@ -3973,20 +3698,20 @@ GMX:            .res    1              ;   x 2, the tables' index
 GNEW:           .res    1              ; GMODE's
 GGRP:           .res    1              ; the graphics' palette group (PALOFS)
 GMAXX:          .res    2              ; its last x
-GMAXY:          .res    2              ;   and y (7e5)
-GAP:            .res    3              ; (GW4) the page's first byte in the aperture (816/gfx.s's G8MODE, G8CLR)
+GMAXY:          .res    2              ;   and y
+GAP:            .res    3              ;  the page's first byte in the aperture (OEMGFX.ASM G8MODE, G8CLR)
 CPAT:           .res    1              ; SETATR's pattern: the attribute in every pixel of a byte
 CPT:            .res    1              ; CPATOF's
-; 7e4: the viewport, in GVIEW's order (VWOX to VWMY), then VIEW SCREEN's
-; (VWSX, VWSY as VWOX, VWOY) and P1's (GVWGET: VWMX to VWSY)
+; the viewport, in GVIEW's order (VWOX to VWMY), then VIEW SCREEN's (VWSX, VWSY as VWOX, VWOY) and the math's
+; (GVWGET: VWMX to VWSY)
 VWOX:           .res    2              ; its corner on the screen, for MAPXYC
-VWOY:           .res    2              ;   (7e5: y a word, as each below)
+VWOY:           .res    2              ;   (y a word, as each below)
 VWMX:           .res    2              ; its last x and y, from the corner (GMAXX and GMAXY without)
 VWMY:           .res    2
 VWSX:           .res    2              ; VIEW SCREEN's offset (its corner; else 0), for SCAND
 VWSY:           .res    2
 VWON:           .res    1              ; nonzero: a viewport set (GCLS)
-LSTYL:          .res    2              ; LINE's style (p5/gengrp.s): $FFFF, solid, but inside GLINEP
+LSTYL:          .res    2              ; LINE's style (GENGRP.ASM): $FFFF, solid, but inside GLINEP
 GVF:            .res    1              ; GVIEW's flags
 GVB:            .res    10             ;   the viewport (VWOX to VWMY), the fill, the border
 GVBN            = * - GVB
@@ -3998,18 +3723,18 @@ CXB:            .res    1              ;   the tiles: the byte in the tile's row
 CY7:            .res    1              ;   the row in the tile
 CSIZ            = * - CBANK            ;   (and GXP, its byte)
 CSAV:           .res    CSIZ           ; FETCHC's
-CSAVP:          .res    3              ; (GW4: GXP's bank byte too)
+CSAVP:          .res    3              ; (GXP's bank byte too)
 .assert * - CSAV = CSIZE, error, "CSIZE (p5/p5.inc): CSAV and CSAVP"
 MAPBANK:        .res    1              ; the bank NEWBNK put in slot 1
-PNX:             .res    2              ; 7e2: PAINT's pixel, the cursor's x
-PNY:            .res    2              ;   and y (7e5: a word)
+PNX:             .res    2              ; PAINT's pixel, the cursor's x
+PNY:            .res    2              ;   and y (a word)
 PCSX:           .res    2              ;   SCANR's run's first pixel's x (the source's CSAVEA)
 PBORD:          .res    1              ;   the border's attribute (PNTINI)
-GPCPAT:         .res    1              ; 7e3: CPAT, kept for PGINIT's caller
+GPCPAT:         .res    1              ; CPAT, kept for PGINIT's caller
 GOPV:           .res    2              ;   GOPB's routine, by the action (not zero page: rule 2)
-GPRB:           .res    2              ; 7e5: a row's bits (PGINIT)
+GPRB:           .res    2              ; a row's bits (PGINIT)
 GPRL:           .res    2              ;   and those left for its pieces (PGPCE)
-TILEF:          .res    1              ; 7e4: bit 7, PAINT's paint a tile (TXBUF)
+TILEF:          .res    1              ; bit 7, PAINT's paint a tile (TXBUF)
 TLEN:           .res    1              ;   its bytes
 TBG:            .res    1              ;   the background's byte
 TBGF:           .res    1              ;   1: a background given
@@ -4022,7 +3747,7 @@ TTOP:           .res    1              ;   and its end
 TCOL:           .res    8              ;   the row's pixels' colours, by x MOD TPN
 TBGP:           .res    8              ;   the background's
 
-DSA:            .res    3              ; (GW4: DSGXY's offset, 816/gfx.s's)
+DSA:            .res    3              ; (DSGXY's offset, OEMGFX.ASM's)
 
 VWF:            .res    1              ; VIEW's flags (GVIEW's A)
 VX1:            .res    2              ;   its corners: x1, y1 (VSORT's: VX2 4 on)

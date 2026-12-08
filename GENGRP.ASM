@@ -1,4 +1,8 @@
-; GENGRP.ASM @@HEADER@@ pieces: p5/gengrp.s
+; Derived from Microsoft GW-BASIC (1983).
+; Copyright (c) Microsoft Corporation. MIT licence, see LICENSE.
+;
+; GENGRP.ASM: the graphics statements: PSET, PRESET, POINT and LINE. Microsoft's GENGRP.ASM, translated from the
+; 8086 to the 65816.
 
 .include "OOBASIC.INC"
 
@@ -11,47 +15,22 @@
 
 .segment "CODEB"
 
-;@@ p5/gengrp.s
-; GENGRP.ASM, the generalised graphics, translated, in block P5 (hw/oodos.md,
-; "The plan, phase 7": 7e1, U3), with GWSTS.ASM's LINLP3, the line's inner
-; loop: the statements on the OEM's pixel routines (p5/gfxoem.s, p5/gfx.s).
-;
 ;   PSETP     PSET [STEP](x,y)[,attribute]: the attribute the foreground
 ;             if not given
 ;   PRSETP    PRESET: the same, the background if not given
 ;   POINTP    POINT(x,y) in a formula: the pixel's attribute, -1 off the
 ;             screen; the graphics cursor kept
 ;   GLINEP    LINE [[STEP](x1,y1)]-[STEP](x2,y2)[,[attribute][,B[F]]]
-;   GRPRST    CLEARC's graphics reset (the resident CLEARC, screen mode)
-;   GRPINI    the graphics cursor centred (P6's SCNCLR's, a graphics mode)
-;
-; Each is reached from its home block stub (p8/far5.s, p8/gwmain.s's LINE)
-; or the resident evaluator (POINT) in screen mode only; in SCREEN 0 they
-; are Illegal function call (PIXSIZ 0), after their parameters are parsed,
-; as the source's ATRFI2 has it.
-;
-; The 8086's registers: CX (x) is RCL/RCH, DX (y) RDL/RDH, BX (a delta or a
-; count) RBL/RBH, as the pseudo-registers are named (gwbasic.inc); BX the
-; text pointer is TXTPTR. What the source pushes across a formula (a
-; coordinate, the default attribute) goes on the 6502's stack, so a POINT
-; inside a coordinate's formula (POINT re-enters this block) keeps it; the
-; state the source keeps in its data segment (GRPACX, GXPOS, MAXDEL, ...)
-; is P5's RAM, as POINT saves and restores it. OO-1: the drawing (MAPXYC on)
-; maps the aperture into W1, and each statement puts block 1 back
-; (GX_W1BACK) before it returns; nothing after MAPXYC can end in an error.
-; DRAW's scale and angle, which GRPRST clears, are p5/advgrp.s's (7e2).
-;@@
+;   GRPRST    CLEARC's graphics reset (CLEARC, screen mode)
+;   GRPINI    the graphics cursor centred (SCNCLR's, a graphics mode)
 
 ; --- SCAN1, SCAND (GENGRP.ASM 89) -------------------------------------------------------------
 
-; SCAN1: the first point of two: "@" passed over; none (a "-" next) the
-; graphics cursor. SCAND: (x,y) or STEP(x,y), STEP's relative to the
-; cursor. Both: the cursor (GRPACX, GRPACY) and GXPOS, GYPOS made the point,
-; CX x and DX y. 7e4: SCANDX takes it on from the first formula evaluated
-; (POINTP's way in), Z relative; under a WINDOW (GFLG bit 7) x and y are
-; singles, mapped by P1's WINXY to the viewport's point (STEP in world
-; units from the cursor mapped back); else integers, an absolute point's
-; VIEW SCREEN offset taken off (VSOFF).
+; SCAN1: the first point of two: "@" passed over; none (a "-" next) the graphics cursor. SCAND: (x,y) or
+; STEP(x,y), STEP's relative to the cursor. Both: the cursor (GRPACX, GRPACY) and GXPOS, GYPOS made the point,
+; CX x and DX y. SCANDX takes it on from the first formula evaluated (POINTP's way in), Z relative; under a
+; WINDOW (GFLG bit 7) x and y are singles, mapped by WINXY to the viewport's point (STEP in world units from the
+; cursor mapped back); else integers, an absolute point's VIEW SCREEN offset taken off (VSOFF).
 SCAN1:          LDA     (TXTPTR)
                 CMP     #'@'
                 BNE     :+
@@ -99,7 +78,7 @@ SCANN:          BNE     @abs
                 ADC     RDH
                 STA     RDH
                 BRA     SCANS
-@abs:           JSR     VSOFF          ; 7e4: absolute, VIEW SCREEN's offset off
+@abs:           JSR     VSOFF          ; absolute, VIEW SCREEN's offset off
 SCANS:          MOVW    GRPACX, RCL
                 MOVW    GXPOS, RCL
                 MOVW    GRPACY, RDL
@@ -136,10 +115,9 @@ SCANW:          JSR     A_FRCSNG       ; x, on the 6502's stack across y
                 JSR     A_WINXY
                 BRA     SCANS
 
-; VSOFF (OO-1, 7e4): CX, DX an absolute point made the viewport's: VIEW
-; SCREEN's offset (VWSX, VWSY; 0 under VIEW, and with none) taken off. Past
-; the integer range Overflow (review round 1, F3: the owner's answer 16).
-; Only from a statement's parse, before anything is drawn.
+; VSOFF (OO-2): CX, DX an absolute point made the viewport's: VIEW SCREEN's offset (VWSX, VWSY; 0 under VIEW,
+; and with none) taken off. Past the integer range Overflow (F3). Only from a statement's parse, before anything
+; is drawn.
 VSOFF:          SEC
                 LDA     RCL
                 SBC     VWSX
@@ -153,7 +131,7 @@ VSOFF:          SEC
                 SBC     VWSY
                 STA     RDL
                 LDA     RDH
-                SBC     VWSY + 1       ; (7e5: a word)
+                SBC     VWSY + 1       ; (a word)
                 STA     RDH
                 BVS     VSOV
                 RTS
@@ -177,24 +155,21 @@ PSETC:          PHA
                 BCC     PSTNOT         ; not on the screen: no PSET
                 JSR     MAPXYC
                 JSR     SETC
-                JMP     GX_W1BACK      ; (OO-1)
+                JMP     GX_W1BACK      ; (OO-2)
 
 PSTNOT:         RTS
 
-; POINTP: TXTPTR at POINT's token in a formula. The cursor (C), GXPOS,
-; GYPOS, GRPACY and GRPACX kept on the 6502's stack across it, so that
-; LINE (x1,y1)-(x2,y2),POINT(x3,y3) draws as it reads. OO-1 (the IBM
-; manual, p. 258: the coordinates absolute): POINT STEP, which the source's
-; SCAND takes, is Syntax error. 7e4 (pp. 258-260): POINT(n), n 0-3 (rounded;
-; else Illegal function call): 0 and 1 the cursor's x and y (VIEW SCREEN's
-; offset added: absolute there), 2 and 3 the same under a WINDOW mapped back
-; to world coordinates (P1's WPNT), else as 0 and 1; and (x,y) -1 off the
-; viewport (the owner's answer 4). SCREEN 0 Illegal function call first.
+; POINTP: TXTPTR at POINT's token in a formula. The cursor (C), GXPOS, GYPOS, GRPACY and GRPACX kept on the
+; 6502's stack across it, so that LINE (x1,y1)-(x2,y2),POINT(x3,y3) draws as it reads. OO-2 (the IBM manual, p.
+; 258: the coordinates absolute): POINT STEP, which the source's SCAND takes, is Syntax error. (pp. 258-260):
+; POINT(n), n 0-3 (rounded; else Illegal function call): 0 and 1 the cursor's x and y (VIEW SCREEN's offset
+; added: absolute there), 2 and 3 the same under a WINDOW mapped back to world coordinates (WPNT), else as 0 and
+; 1; and (x,y) -1 off the viewport. SCREEN 0 Illegal function call first.
 POINTP:         JSR     A_CHRGTR
                 CMP     #STEP_TK
                 BNE     :+
                 JMP     A_SNERR
-:               JSR     PIXSIZ         ; OO-1: SCREEN 0 has no pixels (PC-BASIC's)
+:               JSR     PIXSIZ         ; OO-2: SCREEN 0 has no pixels (PC-BASIC's)
                 BNE     :+
                 JMP     A_FCERR
 :               JSR     FETCHC
@@ -224,7 +199,7 @@ POINTP:         JSR     A_CHRGTR
                 JSR     READC
                 STA     RBL
                 STZ     RBH
-                JSR     GX_W1BACK      ; (OO-1)
+                JSR     GX_W1BACK      ; (OO-2)
 PNTNOT:         JSR     A_MAKINT
 PNTRST:         PULW    GRPACX
                 PULW    GRPACY
@@ -281,13 +256,11 @@ PNTN:           JSR     A_CONINT       ; n
                 STA     RBH
                 JMP     PNTNOT
 
-; GCELL (OO-1, P6's SCREEN( in a graphics mode: the IBM manual's p. 311):
-; C set if any of the 8 x 8 pixels under the text cell at row RDL, column
-; RCL (from 0) isn't 0. The graphics cursor kept. 7e4: the cell's pixels
-; the screen's, whatever the viewport (MAPABS). 7e5: the mode's cell (8 x 8
-; in SCREEN 1, 2 and 10, 8 x 16 in 11 and 12), its column less the columns
-; beside the bitmap (4 in SCREEN 10, 8 in 11): a cell beside it has no
-; pixels (C clear, a blank's a blank: the owner's answer 11).
+; GCELL (OO-2, SCREEN(in a graphics mode: the IBM manual's p. 311): C set if any of the 8 x 8 pixels under the
+; text cell at row RDL, column RCL (from 0) isn't 0. The graphics cursor kept. The cell's pixels the screen's,
+; whatever the viewport (MAPABS). The mode's cell (8 x 8 in SCREEN 1, 2 and 10, 8 x 16 in 11 and 12), its column
+; less the columns beside the bitmap (4 in SCREEN 10, 8 in 11): a cell beside it has no pixels (C clear, a
+; blank's a blank).
 GCELL:          JSR     FETCHC
                 LDX     GMODEV
                 SEC
@@ -321,7 +294,7 @@ GCELL:          JSR     FETCHC
                 JSR     RIGHTC
                 DEC     GCN
                 BNE     @p
-                INCW    RDL            ; (7e5: y a word)
+                INCW    RDL            ; (y a word)
                 DEC     GCR
                 BNE     @r
 @none:          LDX     #0             ; none
@@ -368,11 +341,10 @@ ATRFI2:         PHA
 
 ; --- XDELT, YDELT, XCHGX, XCHGY, XCHGAC (GENGRP.ASM 270) --------------------------------------
 
-; XDELT: BX = |GXPOS - CX|, C set if CX was the greater (the 8086's borrow);
-; YDELT the same of GYPOS and DX; NEGHL: BX negated, C set. OO-1: the
-; greater by the difference's sign (N xor V), not the borrow, since a
-; line's ends are signed and may lie anywhere (the clipping, DOGRPH): BX up
-; to 65,535, unsigned. For points on the screen it is the source's borrow.
+; XDELT: BX = |GXPOS - CX|, C set if CX was the greater (the 8086's borrow); YDELT the same of GYPOS and DX;
+; NEGHL: BX negated, C set. OO-2: the greater by the difference's sign (N xor V), not the borrow, since a line's
+; ends are signed and may lie anywhere (the clipping, DOGRPH): BX up to 65,535, unsigned. For points on the
+; screen it is the source's borrow.
 XDELT:          SEC
                 LDA     GXPOS
                 SBC     RCL
@@ -429,14 +401,11 @@ XCHGX:          LDA     RCL
 
 ; --- LINE (GENGRP.ASM 323) --------------------------------------------------------------------
 
-; GLINEP: TXTPTR after LINE (not INPUT: the home block's stub, p8/gwmain.s).
-; 7e4 (the IBM manual's pp. 156-159): [,[attribute][,[B]][,style]], the
-; style an integer (GETIN2), a 16-bit mask whose 1 bits plot (LSTYL, $FFFF
-; outside a LINE statement): BF takes none (NEWSTT's Syntax error at the
-; comma). The OO-1's (the owner's answer 9): the first point drawn takes
-; bit 15, in the order DOGRPH draws, a B box's four sides one mask on in
-; BOXLIN's order, each statement from bit 15 again; a clipped line counts
-; from its given start (answer 7, E11: LSKIP).
+; GLINEP: TXTPTR after LINE (not INPUT: the statements' stub, GWMAIN.ASM). (the IBM manual's pp. 156-159):
+; [,[attribute][,[B]][,style]], the style an integer (GETIN2), a 16-bit mask whose 1 bits plot (LSTYL, $FFFF
+; outside a LINE statement): BF takes none (NEWSTT's Syntax error at the comma). The OO-2's: the first point
+; drawn takes bit 15, in the order DOGRPH draws, a B box's four sides one mask on in BOXLIN's order, each
+; statement from bit 15 again; a clipped line counts from its given start (LSKIP).
 GLINEP:         JSR     SCAN1          ; the first point
                 PSHW    RCL
                 PSHW    RDL
@@ -479,7 +448,7 @@ GLINEP:         JSR     SCAN1          ; the first point
                 STA     LSTYL + 1
                 RTS
 
-DOBOXF:         JSR     BOXOFF         ; OO-1 (review round 1, F1): a box wholly
+DOBOXF:         JSR     BOXOFF         ; OO-2 (F1): a box wholly
                 BCC     :+             ; past one edge draws nothing (PC-BASIC's;
                 RTS                    ; the truncation would fill that edge)
 :               JSR     SCALXY
@@ -501,7 +470,7 @@ BOXLOP:         JSR     FETCHC
                 MOVW    RBL, BOXW
                 JSR     NSETCX
                 JSR     STOREC
-                JSR     REMAP          ; (OO-1: NSETCX may have crossed a bank)
+                JSR     REMAP          ; (OO-2: NSETCX may have crossed a bank)
                 JSR     DOWNC
                 LDA     RCL
                 BNE     :+
@@ -510,11 +479,10 @@ BOXLOP:         JSR     FETCHC
                 LDA     RCL
                 ORA     RCH
                 BNE     BOXLOP
-                JMP     GX_W1BACK      ; (OO-1)
+                JMP     GX_W1BACK      ; (OO-2)
 
-; BOXOFF (OO-1): C set if the box (CX, DX)-(GXPOS, GYPOS) lies wholly past
-; one edge of the screen: both x below 0 or past the last, or both y below
-; 0 or past 199 (7e4: the viewport's edges).
+; BOXOFF (OO-2): C set if the box (CX, DX)-(GXPOS, GYPOS) lies wholly past one edge of the screen: both x below
+; 0 or past the last, or both y below 0 or past 199 (the viewport's edges).
 BOXOFF:         LDA     RCH
                 AND     GXPOS + 1
                 BMI     @yes           ; both x < 0
@@ -542,12 +510,11 @@ BOXOFF:         LDA     RCH
 @yes:           SEC
                 RTS
 
-; XPAST, YPAST: C set if A/X (signed) is past the last x, or past 199
-; (7e4: the viewport's, VWMX and VWMY; 7e5: y a word, so one compare for
-; both). Y not kept.
+; XPAST, YPAST: C set if A/X (signed) is past the last x, or past 199 (the viewport's, VWMX and VWMY; y a word,
+; so one compare for both). Y not kept.
 XPAST:          LDY     #0
                 BRA     :+
-YPAST:          LDY     #2             ; (VWMY - VWMX: p5/gfx.s asserts it)
+YPAST:          LDY     #2             ; (VWMY - VWMX: OEMGFX.ASM asserts it)
 :               CPX     #$80
                 BCS     @n             ; negative
                 STA     T0
@@ -567,7 +534,7 @@ YPAST:          LDY     #2             ; (VWMY - VWMX: p5/gfx.s asserts it)
 DOLINE:         PSHW    RCL
                 PSHW    RDL
                 JSR     DOGRPH
-                JSR     GX_W1BACK      ; (OO-1)
+                JSR     GX_W1BACK      ; (OO-2)
                 MOVW    GXPOS, GRPACX
                 MOVW    GYPOS, GRPACY
                 PULW    RDL
@@ -593,14 +560,11 @@ BOXLIN:         PSHW    GYPOS          ; y2
                 MOVW    RCL, GXPOS
                 JMP     DOLINE
 
-; DOGRPH: a line from (CX, DX) to (GXPOS, GYPOS), drawn down from the
-; smaller y, along its major axis (MAXUPD, a step each point) with steps on
-; its minor (MINUPD) when the sum passes the major's delta. OO-1 (the IBM
-; spec's fix-up, the owner's G2: the IBM manual's p. 159, out-of-range
-; coordinates clipped): the ends are taken as given, not truncated to the
-; edge as the source's SCALXY does (an OEM placeholder, G1), and a line with
-; an end off the screen is drawn by LINCLP: the pixels of the same line, on
-; its own slope, that lie on the screen.
+; DOGRPH: a line from (CX, DX) to (GXPOS, GYPOS), drawn down from the smaller y, along its major axis (MAXUPD, a
+; step each point) with steps on its minor (MINUPD) when the sum passes the major's delta. OO-2 (the IBM spec's
+; the IBM manual's p. 159, out-of-range coordinates clipped): the ends are taken as given, not
+; truncated to the edge as the source's SCALXY does (an OEM placeholder), and a line with an end off the screen
+; is drawn by LINCLP: the pixels of the same line, on its own slope, that lie on the screen.
 DOGRPH:         STZ     LOFF
                 JSR     ONSCR
                 BCS     :+
@@ -662,9 +626,8 @@ LINCN3:         MOVW    MAXDEL, LMAJ
                 INCW    RCL
                 ; (on into LINLP3)
 
-; LINLP3 (GWSTS.ASM 486): the line's inner loop. DX the sum, CX the points.
-; 7e4: each point turns LINE's style (LSTYL) a bit left, the bit out of
-; bit 15 back into bit 0, and is set only for a 1 (STYSET).
+; LINLP3 (GWSTS.ASM 486): the line's inner loop. DX the sum, CX the points. each point turns LINE's style
+; (LSTYL) a bit left, the bit out of bit 15 back into bit 0, and is set only for a 1 (STYSET).
 LINLP3:         ASL     LSTYL
                 ROL     LSTYL + 1
                 BCC     :+
@@ -702,15 +665,12 @@ MINJMP:         JMPI    MINUPD
 
 MAXJMP:         JMPI    MAXUPD
 
-; LINCLP (OO-1, the IBM spec's fix-up, G2): LINLP3's line, its sum and
-; steps the same, from (CX, DX) with an end off the screen: its point (LX,
-; LY) followed, the cursor mapped (MAPXYC) at the first that is on the
-; screen and moved with it from there, each on the screen set, and the line
-; left at the first off it after (they are one run: the line is straight
-; and the screen convex). LSKIP first brings the point at once to where its
-; major coordinate meets the screen, so a line from far off costs no more
-; than one on it; the walk then ends where the major coordinate leaves the
-; screen. The deltas may be up to 65,535, so the sum may pass 16 bits.
+; LINCLP (OO-2, the IBM spec's fix-up): LINLP3's line, its sum and steps the same, from (CX, DX) with an end off
+; the screen: its point (LX, LY) followed, the cursor mapped (MAPXYC) at the first that is on the screen and
+; moved with it from there, each on the screen set, and the line left at the first off it after (they are one
+; run: the line is straight and the screen convex). LSKIP first brings the point at once to where its major
+; coordinate meets the screen, so a line from far off costs no more than one on it; the walk then ends where the
+; major coordinate leaves the screen. The deltas may be up to 65,535, so the sum may pass 16 bits.
 LINCLP:         MOVW    LX, RCL
                 MOVW    LY, RDL
                 STZ     LVIS           ; 0: none on the screen yet; 1: drawing
@@ -721,7 +681,7 @@ LINCLP:         MOVW    LX, RCL
                 INCW    LCNT           ; (0: 65,536, the loop's DEC first)
                 JSR     LSKIP
                 BCS     LCLX           ; never on the screen
-@pt:            ASL     LSTYL          ; 7e4: the style turned at every point of the walk
+@pt:            ASL     LSTYL          ; the style turned at every point of the walk
                 ROL     LSTYL + 1
                 BCC     :+
                 INC     LSTYL
@@ -857,7 +817,7 @@ LSKIP:          LDA     LYM
                 SBC     LCNT + 1
                 BCC     :+
                 RTS                    ; (C set) k points or fewer: none get there
-:               LDA     LK             ; 7e4: the style turned by the points skipped
+:               LDA     LK             ; the style turned by the points skipped
                 AND     #15
                 TAX
                 BEQ     @t
@@ -1000,14 +960,14 @@ HLFDE:          LSR     RDH
 
 GRPRST:         PSHW    RCL            ; CX and BX kept (DX isn't, as the source's)
                 PSHW    RBL
-                STZ     DRWSCL         ; DRAW's scale and angle (7e2; and TA's, OO-1)
+                STZ     DRWSCL         ; DRAW's scale and angle (and TA's, OO-2)
                 STZ     DRWANG
                 STZ     DRWTA
-                JSR     VWRSTW         ; 7e4: RUN, CLEAR and NEW end VIEW and WINDOW
+                JSR     VWRSTW         ; RUN, CLEAR and NEW end VIEW and WINDOW
                 JSR     GRPINI
                 SEC
                 JSR     GETFBC
-                JSR     SETATR         ; DRAW's default colour (7e2's)
+                JSR     SETATR         ; DRAW's default colour
                 STA     ATRBYT
                 PULW    RBL
                 PULW    RCL
@@ -1036,8 +996,7 @@ GRPINI:         JSR     GRPSIZ
 
 .segment "RODATAB"
 
-; 7e5: GCELL's, by mode from 1: the columns beside the picture, those over
-; it, a cell's rows.
+; GCELL's, by mode from 1: the columns beside the picture, those over it, a cell's rows.
 GCOT:           .byte   0, 0, 4, 8, 0, 0
 GCWT:           .byte   40, 80, 32, 64, 80, 80
 GCHT:           .byte   8, 8, 8, 16, 16, 16
@@ -1068,5 +1027,5 @@ LK:             .res    2              ; LSKIP's k, the steps skipped
 LP:             .res    4              ;   k x MINDEL + the sum, then its quotient and remainder
 GCR:            .res    1              ; GCELL's rows
 GCN:            .res    1              ;   and pixels left in the row
-GLB:            .res    1              ; 7e4: GLINEP's bit 7, a box with a style
+GLB:            .res    1              ; GLINEP's bit 7, a box with a style
 LBIT:           .res    1              ;   LINCLP's: bit 7 the point's style bit

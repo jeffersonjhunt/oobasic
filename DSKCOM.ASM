@@ -1,4 +1,8 @@
-; DSKCOM.ASM @@HEADER@@ pieces: p3/dskcom.s, p4/dskcom.s, p4/gio86.s, p8/far4.s(own), res/far4.s(own)
+; Partly derived from Microsoft GW-BASIC (1983).
+; Copyright (c) Microsoft Corporation. MIT licence, see LICENSE.
+;
+; DSKCOM.ASM: LOAD, SAVE, MERGE, FIELD, LSET and RSET, and the other disk statements. Microsoft's DSKCOM.ASM,
+; translated from the 8086 to the 65816, but for what is this project's own: FILFUN and the changes marked OO-2.
 
 .include "OOBASIC.INC"
 
@@ -11,59 +15,6 @@
 
 .code
 
-;@@ p8/far4.s
-; P4's statements' stubs, in the home block (the project's own; 7c's file
-; layer, hw/oodos.md, "The plan, phase 7"). Each statement of block P4 that
-; STMDSP or STMDSX names (p8/home.s) is reached through a stub here, a far
-; call to its banked routine and back to NEWSTT, as p8/far3.s's are. FARCALL
-; keeps A and the flags both ways, so the banked routine starts with
-; CHRGTR's character and flags, as the statement would.
-;
-;   OPEN      OPEN mode, [#]n, name[, len] and OPEN name [FOR mode] AS [#]n
-;             [LEN = len] (p4/gio86.s OPEN)
-;   CLOSE     CLOSE [[#]n[, [#]n ...]] (p4/gio86.s CLOSE)
-;   RESET     RESET (p4/giodsk.s RESET)
-;   LOADS     LOAD name[,R] (DSKCOM.ASM's LOAD and LRUN3, p4/dskcom.s LOADP
-;             and LOADP2)
-;   HLRUN     RUN name[,R] and a program named on the command line, from
-;             the resident LRUN (res/far4.s): a home block entry, S set back
-;             to HOMSTK first, as for HREADY; LOAD with its flag 1
-;   MERGES    MERGE name (DSKCOM.ASM's MERGE, p4/dskcom.s MERGEP)
-;   SAVES     SAVE name[,A|,P] (DSKCOM.ASM's SAVE, p4/dskcom.s SAVEP)
-;   FILES     FILES [name] (p4/giodsk.s FILESP)
-;   KILL      KILL name (p4/giodsk.s KILL)
-;   NAME      NAME old AS new (p4/giodsk.s NAME)
-;   CHDIR     CHDIR, MKDIR, RMDIR path: the directory hook, X which of the
-;   MKDIR     three (p4/oem.s DIRHK; OO-1: words the 1983 table hasn't,
-;   RMDIR     p2/ibmres.s)
-;   FIELD     FIELD [#]n, w AS v$, ... (p4/dskcom.s FIELD)
-;   LSET      LSET, RSET v$ = s$ (p4/dskcom.s LSET, RSET)
-;   RSET
-;   PUT       PUT, GET [#]n[, record] (p4/gwsts.s PUTP, GETP); a graphics
-;   GET       PUT or GET, P5's GPUTG (7e3)
-;   BSAVE     BSAVE name, offset, length and BLOAD name[, offset] (7c's
-;   BLOAD     tail): BPARMS here, then p4/gio86.s BSAVEP and BLOADP
-;   CHAIN     CHAIN [MERGE] name[, [line][, ALL][, DELETE range]]
-;             (FIVEO.ASM's CHAIN, p8/chain.s CHAINP, by JSR since F3's M4;
-;             its end, CHNRET, from LDBIN here and from MAIN, p8/gwmain.s)
-;
-; LOAD, RUN name and MERGE end in the main loop, as the 8086's do: from the
-; home block, never from P4. P4 opens file 0 and reads it, and returns what
-; comes next: SCRTCH (which resets both stacks) between LOADP and LOADP2,
-; then MAIN (a text file: its lines are read as typed, p8/gwmain.s MAIN),
-; RUNC and READY or NEWSTT (a tokenised one, BINLOD's end), or SCRTCH and
-; Out of memory (OUTLOD). MERGE's MAIN drops NEWSTT's return first, as
-; its POP CX does (EDTMAI). SAVE returns, or (",A") goes to LIST, which
-; lists to file 0; READY then closes it (FINPRT). CHAIN too: CHAINP (the
-; home block's p8/chain.s since F3's M4, its file opened and its load begun
-; by P4) does its steps 1-5 and returns which way step 6 goes, CHAIN MERGE's
-; MAIN (OKGETM's: NEWSTT's return dropped first, as MERGE's) or CHNENT's
-; SCRTCH and file read, LOAD's (CHNSCR); at the load's end CHNRET moves the
-; variables back and sets TXTPTR, and NEWSTT runs the program from here (the 8086's
-; JMP NEWSTT in CHNRET). None leaves a far call's frame behind: each far
-; call has returned before the stub goes on.
-;@@
-
 MERGES:         JSR     MERGEP
                 JMP     EDTMAI         ; POP CX, JMP MAIN
 
@@ -73,63 +24,16 @@ SAVES:          JSR     SAVEP          ; C set: ",A", TXTPTR at the "A"
 :               JSR     CHRGTR         ; past the "A" (DSKCOM.ASM 531)
                 JMP     LIST           ; the LIST code lists to file 0
 
-;@@ res/far4.s
-; P4's resident stubs (the project's own): what resident code calls of the
-; file layer, block P4 (hw/oodos.md, "The plan, phase 7": 7c), each a far
-; call to its banked routine and back to its caller. FARCALL keeps A, X, Y
-; and the flags both ways. P4's statements' stubs (OPEN, CLOSE, RESET) are
-; in the home block, p8/far4.s, since only its STMDSP and STMDSX name them.
-;
-;   CLSALL    every file closed (p4/gio86.s CLSALP), for END, CLEARC (RUN,
-;             NEW, CLEAR) and SYSTEM; A kept. OO-1: with no file open
-;             (FILOPN, res/oem.s) there is nothing to close, and no far call
-;   FILFUN    EOF(n), LOC(n), LOF(n) from FUNDSP (res/tables.s), the
-;             function in X as FINGO has it (p4/gio86.s FILFNP)
-;   FIXINP    INPUT$(n[, [#]f]) from EVAL (res/gweval.s): FILFUN with X 0
-;             (p4/dskcom.s FIXINPP)
-;   JOYF      7f: PEN(n), STICK(n), STRIG(n) from FUNDSP (res/tables.s): P7's
-;             JOYFP, X the function as FINGO has it (here beside FILFUN, its
-;             like: one far call for three)
-;   LPOS      LPOS(n) from FUNDSP (res/tables.s): GIOLPT.ASM's, P4's
-;             (p4/giolpt.s LPOS), beside LPT1:'s file
-;   LRUN      RUN "file" (DSKCOM.ASM's LRUN), from the resident RUN, and a
-;             program named on the command line (INITSA): S set back to
-;             HOMSTK, as res/home.s's GOREADY does, then the home block's
-;             HLRUN (p8/far4.s), LOAD's way with its flag 1, which never
-;             returns: it ends in the main loop or an error (its SCRTCH
-;             resets the stack). TXTPTR is at the file's name.
-;
-; None but LRUN ever jumps into the statement loop: each returns through its
-; stub, or ends in an error.
-;
-; And one variable P4 reads (OO-1):
-;
-;   MAXREC    /S:, the most a random file's LEN may be: GW-BASIC's own
-;             default, 128, or /S:n's n, 1 to 32,767 (OO-1, F3: the owner's
-;             answer 2; W4's 1,024 gone, as records are moved a 128-byte
-;             record at a time through the FDB's buffer). Resident, so
-;             start-up (P2's WASS) sets it from the command line.
-;@@
-
 FIXINP:         LDX     #0
 FILFUN:         JSR     FILFNP
                 RTS
 
-;@@ p3/dskcom.s
-; DSKCOM.ASM's LSET and RSET, translated, in block P3 (hw/oodos.md, "The plan,
-; phase 7": 7c; moved from P4, the file layer, by the IBM spec's fix-up, the
-; owner's answer 2, for P4's room: they use nothing of P4's, only the
-; resident core's string routines, so each is one far call from its home
-; block stub, as before):
-;
 ;   LSET RSET     LSET, RSET v$ = s$: s$ into v$'s room, left or right
 ;                   (BLKFIL, MAKDSC)
-;   CVI CVS CVD     the functions from FUNDSX (FUNDXP, from the resident
-;   MKI MKS MKD     EVALNF): a string's bytes as a number, and a number's
-;                   as a string (MKI$, MKS$, MKD$); moved from P4 too, by
-;                   the fix-up's review round 1 (the owner's second move):
-;                   the resident core's routines only, one far call as before
-;@@
+;   CVI CVS CVD     the functions from FUNDSX (FUNDXP, from the
+;   MKI MKS MKD     EVALNF): a string's bytes as a number, and a number's as a string (MKI$, MKS$, MKD$); moved
+;                   from the file code too, by the fix-up's (second move): the interpreter's routines only, one
+;                   call as before
 
 ; MKI MKS MKD: MKI$, MKS$, MKD$: the FAC made an integer, a single or a
 ; double (DOCNVF: Overflow, Type mismatch), and its 2, 4 or 8 bytes a new
@@ -150,7 +54,7 @@ MKX:            PHA
                 LDA     RDH
                 STA     PTR+1
                 JSR     VMOVE
-                JMP     PUTNEW         ; FINBCK (res/bistrs.s: PUTNEW, as LABBCK pops the text pointer)
+                JMP     PUTNEW         ; FINBCK (BISTRS.ASM: PUTNEW, as LABBCK pops the text pointer)
 
 ; CVI CVS CVD: the string's first 2, 4 or 8 bytes are the value, an
 ; integer, a single or a double, as MKI$ and the rest make them (its bytes
@@ -180,43 +84,27 @@ CVX:            PHA
                 STA     PTR+1
                 JMP     VMOVFM         ; to the FAC
 
-;@@ p4/dskcom.s
-; DSKCOM.ASM's reading of sequential files, translated, in block P4, the file
-; layer (hw/oodos.md, "The plan, phase 7": 7c):
-;
-;   FILIND          INPUT #'s value (P1's SCNVAL, for a file): an item read
-;                   into BUF and made the value, as INPUT makes one typed
+;   FILIND          INPUT #'s value (SCNVAL, for a file): an item read into BUF and made the value, as INPUT
+;                   makes one typed
 ;   DLINE           LINE INPUT #f, v$: a line read into v$
 ;   INPDOR          the item's reading (the two's), STRCHR a byte kept
 ;   FIXINPP         INPUT$(n[, [#]f]): n bytes from the file, or typed
-;   LOADP LOADP2    LOAD name[,R] and RUN name[,R] (LRUN3 to NOTRN1; then
-;                   NOTINI to BINLOD, MAINGO): the home block's stubs go on
-;                   (p8/far4.s), as the far call rule needs; CHAIN's way in,
-;                   CHNENT, is LOADP's ",R" (p4/fiveo.s CHAINP)
+;   LOADP LOADP2    LOAD name[,R] and RUN name[,R] (LRUN3 to NOTRN1; then NOTINI to BINLOD, MAINGO): the
+;                   statements' stubs go on (GIO86.ASM), as the call rule needs; CHAIN's way in, CHNENT, is
+;                   LOADP's ",R" (FIVEO.ASM CHAINP)
 ;   MERGEP          MERGE name (MERGE, OKGETM, OKGET2)
 ;   SAVEP           SAVE name[,A|,P] (SAVE, GOODSV, ENDOFS)
 ;   FIELD          FIELD [#]n, w AS v$, ...: strings in a random file's FIELD
 ;                   buffer
-;   (LSET, RSET   LSET and RSET: P3's since the IBM spec's fix-up, p3/dskcom.s)
-;   (CVI to MKD$, FUNDXP: P3's since the fix-up's review round 1, p3/dskcom.s)
+;   (LSET, RSET   LSET and RSET: the statements' since the IBM spec's fix-up, DSKCOM.ASM)
+;   (CVI to MKD$, FUNDXP: the statements' since the fix-up's DSKCOM.ASM)
 ;
-; (DSKCOM.ASM's LOAD is LOADP here: the resident LOAD is GW-BASIC's loader,
-; res/loader.s, whose name the tests read.)
-;
-; A whole item comes back to P1 in one far call (V1: the device interface
-; takes runs): its bytes go into BUF here, then STRLT2 (resident) or $FIN
-; (P1's, a far call back) makes the value, as the 8086's QUIT2B does. The
-; 8086 keeps the data pointer (BUFMIN's comma, for INPUT #; the text, for
-; LINE INPUT #) on its stack round the item; here it is INPTXT, and BX, the
-; place in BUF, is RBL/RBH; DH and DL, the item's two terminators, RDH and
-; RDL; CH, the room left, RCH.
-;@@
+; (DSKCOM.ASM's LOAD is LOADP here: LOAD is GW-BASIC's loader, ITSA86.ASM, whose name the tests read.)
 
 ; --- FILIND, DLINE (DSKCOM.ASM 120) -------------------------------------------------------
 
-; FILIND: the variable's value from PTRFIL's file. A number ends at a space
-; or a comma (DX: CON1, DH "," DL " "), a string at a comma (both ","): back
-; to P1's DOASIG, which assigns it.
+; FILIND: the variable's value from PTRFIL's file. A number ends at a space or a comma (DX: CON1, DH "," DL "
+; "), a string at a comma (both ","): back to DOASIG, which assigns it.
 FILIND:         LDA     #' '
                 STA     RDL
                 LDA     #','
@@ -227,17 +115,13 @@ FILIND:         LDA     #' '
                 STA     RDL
                 BRA     INPDOR
 
-; INPDOR (145): an item from PTRFIL's file. Leading spaces are skipped
-; (LINE INPUT's kept). A quoted item (a string's, DL ",") runs to its quote,
-; CRs, LFs and commas in it kept. Else it runs to a terminator, a CR (its LF
-; eaten), or the file's end; an LF is kept in a string read by LINE INPUT,
-; and ends a number or an unquoted string (OO-1: the IBM manual's pp.
-; 133-134; the source drops it and goes on, LPISLF's 5/14/82 fix); a zero
-; byte is never kept. 255 bytes end it at once. After a quote or a
-; space, the spaces after it and one comma, or a CR and its LF, are skipped
-; (a byte that isn't is backed up). Then the item, in BUF to a zero, made
-; the value: $FIN's for a number (DL " "), else a literal (STRLT2: CH DH, DH
-; 0), and TXTPTR back where it was.
+; INPDOR (145): an item from PTRFIL's file. Leading spaces are skipped (LINE INPUT's kept). A quoted item (a
+; string's, DL ",") runs to its quote, CRs, LFs and commas in it kept. Else it runs to a terminator, a CR (its
+; LF eaten), or the file's end; an LF is kept in a string read by LINE INPUT, and ends a number or an unquoted
+; string (OO-2: the IBM manual's pp. 133-134; the source drops it and goes on, LPISLF's 5/14/82 fix); a zero
+; byte is never kept. 255 bytes end it at once. After a quote or a space, the spaces after it and one comma, or
+; a CR and its LF, are skipped (a byte that isn't is backed up). Then the item, in BUF to a zero, made the
+; value: $FIN's for a number (DL " "), else a literal (STRLT2: CH DH, DH 0), and TXTPTR back where it was.
 INPDOR:         LDA     TXTPTR         ; PUSH BX: the data pointer
                 STA     INPTXT
                 LDA     TXTPTR+1
@@ -245,8 +129,8 @@ INPDOR:         LDA     TXTPTR         ; PUSH BX: the data pointer
 NOTNWT:         JSR     INCHR
                 LDX     RDH            ; not LINE INPUT's (DH 0)
                 BEQ     NOTSPC
-                CMP     #' '           ; spaces first skipped (OO-1, review round
-                BEQ     NOTNWT         ; 1, F1: and CRs and LFs, the IBM manual's
+                CMP     #' '           ; spaces first skipped (OO-2:
+                BEQ     NOTNWT         ; and CRs and LFs, the IBM manual's
                 CMP     #13            ; pp. 133-134)
                 BEQ     NOTNWT
                 CMP     #10
@@ -273,7 +157,7 @@ LOPCRS:         LDX     RDH            ; quoted: CR and LF kept (the 8086 keeps
                 BEQ     ICASLF
                 CMP     #10
                 BNE     NOTQTL
-LPISLF:         LDX     RDL            ; an LF: it ends INPUT #'s item (OO-1, the
+LPISLF:         LDX     RDL            ; an LF: it ends INPUT #'s item (OO-2, the
                 BNE     NOSKCR         ; IBM manual's pp. 133-134); LINE INPUT's keeps it
                 JSR     STRCHR
                 JSR     INDSKC
@@ -451,12 +335,10 @@ LRUN:           LDX     HOMSTK
 
 ; --- LOAD, RUN name (DSKCOM.ASM 290) -----------------------------------------------------
 
-; LOADP: LRUN3's first part, X its flag (0 LOAD: the files closed, not run;
-; 1 RUN: closed, run; the 8086's stack): file 0 opened for input (PRGFLI);
-; ",R" makes the flag $81 (CHNENT's 201O: the files left open, run), and
-; nothing else may follow. NOTRN1: RUNFLG the flag, NLONLY the flag or 1
-; (file 0 not closed; with $81, none). Then the stub's SCRTCH. CHNENT
-; (DSKCOM.ASM 332): CHAIN's way in, file 0 already open (p4/fiveo.s), the
+; LOADP: LRUN3's first part, X its flag (0 LOAD: the files closed, not run; 1 RUN: closed, run; the 8086's
+; stack): file 0 opened for input (PRGFLI); ",R" makes the flag $81 (CHNENT's 201O: the files left open, run),
+; and nothing else may follow. NOTRN1: RUNFLG the flag, NLONLY the flag or 1 (file 0 not closed; with $81,
+; none). Then the stub's SCRTCH. CHNENT (DSKCOM.ASM 332): CHAIN's way in, file 0 already open (FIVEO.ASM), the
 ; ",R" case's flag; then CHAIN's stub's SCRTCH, as LOAD's.
 LOADP:          STX     RUNFLG
                 JSR     PRGFLI
@@ -478,20 +360,15 @@ NOTRN1:         LDA     RUNFLG
                 STA     NLONLY
                 RTS
 
-; LOADP2: from NOTINI on, after the stub's SCRTCH: the first byte. None: X
-; 0, MAIN (which meets the end at once). 254: a protected program (PROFLG);
-; then, as 255, BINLOD. Else MAINGO: the byte backed up, the file text
-; (SCDASC), X 0: MAIN reads its lines as typed (DSKCHP).
-; BINLOD (381): the program to TXTTAB (FSTLOD), VARTAB at its end, decoded
-; if protected (PROLOD, PDECOD), the links made (LINKER, P2's), VARTAB past
-; the end's zero link; X 1, A RUNFLG: the stub's RUNC, FINPRT and READY or
-; NEWSTT, or for a CHAIN (CHNFLG) CHNRET (the stub's). OO-1 (W2): the end
-; is found by the links, as LINKER finds it, among the bytes read: twelve
-; zeros put after them (in the 86 bytes FSTLOD leaves below FRETOP: no
-; string is there after SCRTCH) end any line and the chain there, however a
-; constant runs on; if the chain's end isn't below them, the program didn't
-; fit: X 2, the stub's OUTLOD (SCRTCH, Out of memory). The 8086 says so
-; from the read alone.
+; LOADP2: from NOTINI on, after the stub's SCRTCH: the first byte. None: X 0, MAIN (which meets the end at
+; once). 254: a protected program (PROFLG); then, as 255, BINLOD. Else MAINGO: the byte backed up, the file text
+; (SCDASC), X 0: MAIN reads its lines as typed (DSKCHP). BINLOD (381): the program to TXTTAB (FSTLOD), VARTAB at
+; its end, decoded if protected (PROLOD, PDECOD), the links made (LINKER), VARTAB past the end's
+; zero link; X 1, A RUNFLG: the stub's RUNC, FINPRT and READY or NEWSTT, or for a CHAIN (CHNFLG) CHNRET (the
+; stub's). OO-2 (W2): the end is found by the links, as LINKER finds it, among the bytes read: twelve zeros put
+; after them (in the 86 bytes FSTLOD leaves below FRETOP: no string is there after SCRTCH) end any line and the
+; chain there, however a constant runs on; if the chain's end isn't below them, the program didn't fit: X 2, the
+; stub's OUTLOD (SCRTCH, Out of memory). The 8086 says so from the read alone.
 LOADP2:         JSR     INDSKC
                 BCS     LDMAIN
                 CMP     #254
@@ -519,7 +396,7 @@ BINLOD:         LDA     TXTTAB
                 LDA     PROFLG
                 BEQ     :+
                 JSR     PDECOD         ; PROLOD
-:               LDA     #0             ; OO-1: the guard
+:               LDA     #0             ; OO-2: the guard
                 LDY     #11
 @g:             STA     (RBL),Y
                 DEY
@@ -542,84 +419,6 @@ BINLOD:         LDA     TXTTAB
                 LDA     RUNFLG
                 LDX     #1
                 RTS
-
-;@@ p4/gio86.s
-; GIO86.ASM's file statements, functions and file data blocks, translated, in
-; block P4, the file layer (hw/oodos.md, "The plan, phase 7": 7c):
-;
-;   OPEN           OPEN mode, [#]n, name[, len] and OPEN name [FOR mode] AS
-;                   [#]n [LEN = len] (PORLEN, PNRLEN, PRLENC: the length)
-;   CLOSE          CLOSE [[#]n[, [#]n ...]]: the files named, or all
-;   EOF LOC LOF     the functions, from FILFNP (the resident FILFUN's)
-;   POFNUM PRFNUM   [#]n, #n, n: a file number (GETNZB)
-;   FILINP FILGET   PRINT #, WRITE #, INPUT #'s file: PTRFIL at its FDB
-;   FILSET FILSCN   (FILSCN: the number, its FDB and its mode)
-;   GETPTR          VARPTR(#n)'s: file n's FDB (its F_MODE's address)
-;   OPNFIL          a file opened (its device's open: DSKOPN, p4/giodsk.s, ...)
-;   CLSALP CLSFIL   every file closed, or one
-;   INCHR INCHRE    the next byte from PTRFIL's file (INCHR: Input past end at
-;   INDSKC INCHSI   its end; the others C set), BAKCHR to back one up
-;   NAMSCN PARDEV   a file's name, drive and type to FILNAM
-;   INIFDB FDBPTR   an FDB made, or found by its number; FFREE frees one
-;   FALLOC XFRSTR   and a random file's FIELD buffer taken from the string
-;   UPDSTD SKPNAM   space, or given back, the strings moved (FIVEO.ASM's
-;                   SKPNAM)
-;   DPUTG           GET and PUT [#]n[, record] of a random file (GWSTS.ASM's
-;                   PUT and GET, p4/gwsts.s, come here)
-;   PTRDSP SIDSP    the device's function for an FDB (DVPTR's: the disk's
-;   TBLDSP CDEVID   DSKDSP, LPTDSP, ...); DEVBIN a device's block input
-;   DEVBIN          (LOAD's); CRIFEL UPDPOS, the devices' output's column
-;   CRIFEL UPDPOS   and width rules; GIOINP (GIOINI's DOALDV) their start
-;   GIOINP
-;   PRGFIL NAMBAS   file 0 opened for LOAD, SAVE and MERGE, ".BAS" the type
-;   NULOPN          if it has none (7c's LOAD step); NULOPM in a mode (LIST's
-;   NULOPM          file, p2/gwlist.s)
-;   SCDASC SCDBIN   PTRFIL's file made text, or binary
-;   FSTLOD INPBLK   a tokenised program read (the disk's DFSTLD)
-;   BSAVEP BLOADP   BSAVE and BLOAD (7c's tail), once the home block has
-;   OUT16 INP16     parsed them (BPARMS: p8/far4.s), their header's words
-;   BINSAV BINPSV   and one written (OUTBLK: the disk's DEVBOT, each byte
-;   OUTBLK DEVBOT   out)
-;
-; and the project's own (the OO-1's, beside them):
-;
-;   FILFNP          FILFUN's dispatch (res/far4.s): EOF, LOC, LOF, INPUT$
-;   FLUSHP FLUSHR   OUTDO's run (RUNBUF, res/oem.s) to PTRFIL's file, the 8086's
-;                   OUTDO and PTRDSP for each byte
-;   FINPRP          FINPRT's part (res/oem.s): the run sent, FREFDB's FDB freed
-;   SETPTR          PTRFIL set, the run for the old one sent first, and a
-;                   file's column (FILPOS, the device's), width (FILWID)
-;                   and kind (FILDVC) for the resident core
-;   DEVSOT          OUTDO's byte for a device's file (res/oem.s)
-;   INCHRI          the console's next key, unechoed (GIOKYB.ASM's: the OEM's)
-;   GETDAT          a random file's FIELD buffer's address (FDDAT)
-;   PRGFIN          DSKCOM.ASM's: output to the console, file 0 closed, TXTPTR
-;                   from TEMP (here for INCHR's NOTCHN, the first to need it)
-;
-; The FDBs are a table in this block's RAM (FDBTAB), one for each file number
-; 0 to NMFILE: OO-1 (V1, route (c)), where the 8086 allocates them in the
-; string space as a chain (FALLOC, FFREE, XFRSTR). So a file's FCB and
-; record buffer are reached only while P4 is in W3, and the BDOS reads and
-; writes a record straight into the buffer at its address here, through the
-; W3 block its entry saved. FDBP is the 8086's SI; the pseudo-registers its
-; other registers, as elsewhere. The 8086's file numbers may be any of
-; 1-255 (its FDBs only take memory); here a number past NMFILE is Bad file
-; number, as GW-BASIC's own /F: makes it later (OO-1). A file's device is a
-; disk, or one of GIOTBL.ASM's table (p4/giotbl.s: KYBD, SCRN, CONS, LPT1-3,
-; COM1-2, the 7c devices step's), each with its functions (SIDSP, TBLDSP); a
-; device's file's bytes go to P4 one at a time (DEVSOT), not as runs.
-;
-; A random file's FIELD buffer (the 8086's FD_DAT, the FDB's last field) is
-; in the TPA, as the plan has it (the string functions read a FIELDed string
-; there): FALLOC takes it from the top of the string space when the file is
-; opened, as the 8086's FALLOC takes the whole FDB, and FFREE gives it back,
-; moving the strings (XFRSTR). So it costs no byte until a random file is
-; open, and then its LEN. Its address is FDDAT's, by the file's number
-; (OO-1: the FDB's own size is kept).
-;
-; The far call rule: every routine here returns by RTS, or ends in an error
-; or a tail call to resident code that returns (FINPRT, MAKINT, PUTNEW).
-;@@
 
 ; PRGFIN (DSKCOM.ASM 422): output to the console (FINPRT, which closes file
 ; 0 unless a load is under way), file 0 closed (CLSFIL), TXTPTR from TEMP.
@@ -894,9 +693,8 @@ MAKDS1:         JMP     MADESC
 
 ; --- CVI, CVS, CVD, MKI$, MKS$, MKD$ (DSKCOM.ASM 79) ----------------------------------------
 
-; FUNDXP (the project's own): EVALNF's dispatch (res/ibmres.s), X the
-; function's place in FUNDSX (2 x (its token - $81)), the argument in the
-; FAC; back to EVALNF's LABBCK.
+; FUNDXP (the project's own): EVALNF's dispatch (IBMRES.ASM), X the function's place in FUNDSX (2 x (its token -
+; $81)), the argument in the FAC; back to EVALNF's LABBCK.
 FUNDXP:         JMP     (.loword(FUNDSX),X)
 
 ; --- FIXINP (DSKCOM.ASM 777) --------------------------------------------------------------
@@ -930,7 +728,7 @@ FIXINPP:        JSR     CHRGTR
                 JSR     FILSCN
                 BNE     :+
                 JMP     DERFNO
-:               CMP     #MD_SQO        ; for output: Input past end (OO-1, the
+:               CMP     #MD_SQO        ; for output: Input past end (OO-2, the
                 BNE     :+             ; IBM manual's A-11; the source's Bad file mode)
                 JMP     DERRPE
 :               JSR     FILSET
@@ -953,7 +751,7 @@ PUTCHR:         STA     (PTR2)
                 DEC     FIXCNT
                 BNE     FIXLOP
                 LDA     FIXPTR         ; PTRFIL back (SAVKEY, the second byte of
-                LDX     FIXPTR+1       ; a two-byte key, is 7d's)
+                LDX     FIXPTR+1       ; a two-byte key, is)
                 JSR     SETPTR
                 JMP     PUTNEW
 
@@ -963,8 +761,7 @@ DSKCHR:         JSR     INDSKC
 
 .rodata
 
-; FUNDSX (IBMRES.ASM 598): the $FD functions, CVI to MKD$ (OO-1: KTN, JIS,
-; KPOS and KLEN, Kanji's, are dropped).
+; FUNDSX (IBMRES.ASM 598): the $FD functions, CVI to MKD$ (OO-2: KTN, JIS, KPOS and KLEN, Kanji's, are dropped).
 FUNDSX:         .addr   CVI, CVS, CVD, MKI, MKS, MKD
 
 .data

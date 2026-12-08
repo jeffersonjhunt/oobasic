@@ -1,4 +1,7 @@
-; GWLIST.ASM @@HEADER@@ pieces: p2/gwlist.s, p2/gwmain.s, p8/gwmain.s
+; Derived from Microsoft GW-BASIC (1983).
+; Copyright (c) Microsoft Corporation. MIT licence, see LICENSE.
+;
+; GWLIST.ASM: LIST and DELETE. Microsoft's GWLIST.ASM, translated from the 8086 to the 65816.
 
 .include "OOBASIC.INC"
 
@@ -9,39 +12,11 @@
 
 .code
 
-;@@ p8/gwmain.s
-; GWMAIN.ASM, translated: the home block's part of the interpreter's frame
-; (hw/oodos.md, "The plan, phase 7": 7c's home block). The statement loop
-; (NEWSTT, CHRGTR, GONE) is resident; these are the statements and the
-; main loop it reaches only with the home block in W3, which no banked
-; block calls:
-;
-;   FNDFOR             a FOR entry on the BASIC stack
-;   FOR                FOR, its NEXT found (NXTSCN) and run once (NEXTS,
-;                      p8/next86.s)
-;   NXTSCN WNDSCN      the matching NEXT, or WEND (WHILE: p8/fiveo.s)
-;   RETURN             RETURN [line] (GOSUB is resident: GOSUB2 shares it)
-;   DEFSTR DEFINT      DEFSTR DEFINT DEFSNG DEFDBL: DEFTBL, for PTRGET
-;   DEFREA DEFDBL
-;   READY MAIN         "Ok" (READY's far call, FTSITE, resident), a line
-;                      read, then run at once or crunched into the program;
-;                      FINI clears and goes round again
-;   LIST LLIST ...     P2's statements' stubs: LIST, LLIST, DELETE, EDIT
-;   PRINT LPRINT ...   P1's statements' stubs: PRINT, LPRINT, INPUT, LINE
-;                      INPUT, READ
-;   CONT TON TOFF      CONT, TRON, TROFF (BIMISC.ASM's; 7e3's S1)
-;
-; Resident code reaches READY, GONE4 and FINI only through res/home.s, which
-; sets the 6502's stack back to its base and far calls the home block, so W3
-; holds the home block whenever this code runs.
-;@@
+; --- LIST, LLIST, DELETE: the editor's statements ----------------------------------------------
 
-; --- LIST, LLIST, DELETE: P2's statements ----------------------------------------------
-
-; LIST: P2's LISTP lists; then, as GW-BASIC's LIST, NEWSTT's return dropped
-; and READY. LLIST: the same to LPT1 (PTRFIL; READY's FINLPT puts it back).
-; DELETE: P2's DELETP, which ends at FINI.
-; (GW5, the owner's answer 9: no printer under OODOS 2.x: LLIST and LPRINT Device unavailable.)
+; LIST: LISTP lists; then, as GW-BASIC's LIST, NEWSTT's return dropped and READY. LLIST: the same to LPT1
+; (PTRFIL; READY's FINLPT puts it back). DELETE: DELETP, which ends at FINI. (no printer under OODOS: LLIST and
+; LPRINT Device unavailable.)
 LLIST:
 LPRINT:         LDA     #68
                 JMP     ERROR
@@ -58,24 +33,20 @@ LSTRDY:         PLA
 
 DELETE:         JSR     DELETP
 
-; EDIT (7b step c): P2's EDITP puts the line in BUF to edit (SCNEDT.ASM's
-; EDIT and EREDIT); then NEWSTT's return dropped and MAIN, as EREDIT's POP
-; BX and JMP MAIN. AUTO's stub (res/far3.s) ends here too.
+; EDIT: EDITP puts the line in BUF to edit (SCNEDT.ASM's EDIT and EREDIT); then NEWSTT's return dropped and
+; MAIN, as EREDIT's POP BX and JMP MAIN. AUTO's stub (GWMAIN.ASM) ends here too.
 EDIT:           JSR     EDITP
 EDTMAI:         PLA
                 PLA
                 JMP     MAIN
 
-; --- PRINT, LPRINT, INPUT, LINE INPUT, READ: P1's statements -----------------------
+; --- PRINT, LPRINT, INPUT, LINE INPUT, READ: the math's statements -----------------------------
 
-; Each a far call to P1 (p1/gio86.s, p1/gwmain.s), back to NEWSTT. INPUT
-; and LINE INPUT return C set for a ^C (the 8086's JMP STPEND): STPEND pops
-; NEWSTT's return, so it is called from here, with nothing of the far call
-; left on the 6502's stack. (OODOS's function 10 gives the ^C as a
-; character, and SINLIN's ITSCTC breaks at once, so 7a's SINLIN doesn't
-; return that way.) LINE alone, the graphics' (7e1), is P5's GLINEP in
-; screen mode (no hop through P1), and in console mode P1's LINEP, Advanced
-; Feature as it was.
+; Each a call (GIO86.ASM, GWMAIN.ASM), back to NEWSTT. INPUT and LINE INPUT return C set for a ^C
+; (the 8086's JMP STPEND): STPEND pops NEWSTT's return, so it is called from here, with nothing of the call left
+; on the 6502's stack. (OODOS's function 10 gives the ^C as a character, and SINLIN's ITSCTC breaks at once, so
+; SINLIN doesn't return that way.) LINE alone, the graphics', is GLINEP in screen mode (no hop through the
+; math), and in console mode LINEP, Advanced Feature as it was.
 INPUT:          JSR     INPUTP
                 BRA     INPRET
 
@@ -90,21 +61,13 @@ INPRET:         BCC     :+
                 JMP     STPEND
 :               RTS
 
-;@@ p2/gwlist.s
-; GWLIST.ASM, in block P2 (hw/oodos.md, "The plan, phase 7"):
-;
-;   LISTP          LIST's lines: a range (SCNLIN), each line's number and
-;                  its text as BUFLIN gives it, to the console or (LLIST,
-;                  PTRFIL set) LPT1, or to a file named after a comma (file
-;                  0, opened for output by P4's NAMSCN and NULOPM); ^C
-;                  between lines (POLKEY). LIST's resident stub then goes to
-;                  READY, as GW-BASIC's LIST does (READY's FINPRT closes the
-;                  file)
-;   BUFLIN BUFLN2  a line's tokens back to text in BUF: the reserved words
-;                  (with the spaces GW-BASIC puts round them), embedded
-;                  constants through P1's $FOUT ($FOUTO, $FOUTH for &O and
-;                  &H, "!" or "#" where the type needs it), REM's and DATA's
-;                  text and strings as they are, :REM' as '
+;   LISTP          LIST's lines: a range (SCNLIN), each line's number and its text as BUFLIN gives it, to the
+;                  console or (LLIST, PTRFIL set) LPT1, or to a file named after a comma (file 0, opened for
+;                  output by NAMSCN and NULOPM); ^C between lines (POLKEY). LIST's stub then goes to READY, as
+;                  GW-BASIC's LIST does (READY's FINPRT closes the file)
+;   BUFLIN BUFLN2  a line's tokens back to text in BUF: the reserved words (with the spaces GW-BASIC puts round
+;                  them), embedded constants through the math's $FOUT ($FOUTO, $FOUTH for &O and &H, "!" or "#"
+;                  where the type needs it), REM's and DATA's text and strings as they are,:REM' as '
 ;   LISPRT         BUF out
 ;   TSTANM         a letter or digit?
 ;   DELETP         DELETE's range: "Ok" first, then the lines out; FINI
@@ -113,7 +76,6 @@ INPRET:         BCC     :+
 ; it; KDP is its deposit pointer (CX), KCNT the room left (DH), KCH the
 ; character in hand (DL). The reserved word table is walked with PTR and
 ; KRP, so nothing need be pushed round it as the 8086 does.
-;@@
 
 ; --- LIST (GWLIST.ASM 279) ---------------------------------------------------------------
 
@@ -128,7 +90,7 @@ LISTP:          JSR     SCNLIN         ; RCL: the first line; LSTMAX the last nu
                 DECW    TXTPTR
                 JSR     CHRGTR
                 BEQ     LIST4
-                LDA     PTRFIL         ; OO-1: LLIST (PTRFIL the printer's
+                LDA     PTRFIL         ; OO-2: LLIST (PTRFIL the printer's
                 AND     PTRFIL+1       ; $FFFF) takes no name: Syntax error (the
                 INC     A              ; IBM manual's p. 166; the source's falls
                 BNE     :+             ; into LIST's)
@@ -616,35 +578,6 @@ DELETP:         JSR     SCNLIN         ; RCL: the first line
                 STA     RDH
                 JSR     CHEAD
                 JMP     FINI
-
-;@@ p2/gwmain.s
-; GWMAIN.ASM's program entry and errors, in block P2 (hw/oodos.md, "The
-; plan, phase 7"):
-;
-;   CRUNCH         a line typed (BUF) to tokens (KBUF): the reserved words
-;                  (p2/ibmres.s), numbers through P1's $FIN as embedded
-;                  constants, line numbers after GOTO and the rest, &H and
-;                  &O, "?" for PRINT, ' for :REM', DATA's and REM's text
-;                  and strings kept as typed
-;   EDENT2         a numbered line put in the program, replacing one with
-;                  its number, or deleting it if empty; then CHEAD and FINI
-;   LINKER CHEAD   the links put right, from the start or a line
-;   SCNLIN LINSPC  a line range (LIST, DELETE); a line number or "."
-;   SCCPTR DEPTR   the line pointers in the text back to line numbers (DEPTR,
-;                  and DEL, a line taken out: entries for P4's CHAIN)
-;   SCCLIN         and line numbers to pointers, for RENUM (p3/gwmain.s
-;                  RESEQP): "Undefined line number 100 in 20" for one not there
-;                  (the manual's p. 293; the source's "Undefined line": 7g)
-;   ERRPRT ERRFIN  an error's message and " in 20" (and BIMISC.ASM's
-;   BRKMSG INPRT   "Break"); MATH1.ASM's INPRT
-;   ERREDT         after a Syntax error, its line to edit (SCNEDT.ASM)
-;   EDITP          EDIT n, the same way (SCNEDT.ASM's EDIT, reached by
-;                  p8/gwmain.s's stub)
-;
-; CRUNCH's text pointer is TXTPTR (the 8086's BX), as CHRGTR, LINGET and
-; $FIN want it; its deposit pointer and count are KDP and KCNT (DX, CX), and
-; what the 8086 pushes while it tries a word is in KSRC, KRP and KCH.
-;@@
 
 ; DEL (GWLIST.ASM 816): the line at CX taken out, BX the next: the rest of
 ; the program moved down; VARTAB, ARYTAB and STREND where it ends (the

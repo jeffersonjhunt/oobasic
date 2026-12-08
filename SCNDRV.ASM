@@ -1,4 +1,7 @@
-; SCNDRV.ASM @@HEADER@@ pieces: p6/scndrv.s
+; Derived from Microsoft GW-BASIC (1983).
+; Copyright (c) Microsoft Corporation. MIT licence, see LICENSE.
+;
+; SCNDRV.ASM: the screen editor's driver. Microsoft's SCNDRV.ASM, translated from the 8086 to the 65816.
 
 .include "OOBASIC.INC"
 
@@ -50,12 +53,6 @@
 
 .segment "CODEB"
 
-;@@ p6/scndrv.s
-; SCNDRV.ASM, translated, in block P6 (hw/oodos.md, "The plan, phase 7":
-; 7d1, the text screen): GW-BASIC's own screen driver and full-screen
-; editor, on the OEM's text routines (p6/oem.s: SCROUT, SCRINP, CLREOL,
-; SCROLL, CLRSCN, SETCSR), which keep a row of the card's text in P6's RAM.
-;
 ;   SCNIPL8 SCNBRK  start-up's and a break's resets
 ;   SCNSWI          the screen's width and height (A, X)
 ;   SCNCLR          the terminators cleared, the cursor home, the key line
@@ -63,23 +60,14 @@
 ;   SCNRDT SCNWTT   a line's terminator read (C EOL, Z LF), written
 ;   SCNOUT          a character out at the cursor (A, xAH its first byte):
 ;                   control characters and the editor's functions done
-;   SCNMRK SCNRDL   the line's start marked for INLIN; the logical line read
-;                   back from the cells into BUF (p6/scnedt.s)
+;   SCNMRK SCNRDL   the line's start marked for INLIN; the logical line read back from the cells into BUF
+;                   (GWDATA.ASM)
 ;
-; Each line has a terminator (TTCOL, TTTRM: the 8086's LINTTB, two arrays
-; here, by line from 1): the column its data ends at, and how it ends: EOL
-; (the logical line's end), WRP (it goes on to the next line), NWP (a null
-; wrap), LF (a typed line feed); TRMNUL ($80) marks a line not to be taken
-; as typed (the $FF a message leaves). The routines keep the source's order
-; and labels, its registers in P6's bytes of their names (p6/p6.inc), its CF
-; in C and its ZF in Z where a caller tests them.
-;
-; OO-1: the function-key line (KEYSW, LABELK's ^T, KEYDSP's line: 7d2) is
-; the last line, LINCNT, always outside the scroll window; GRPINI (the graphics cursor) is
-; P5's, far called in a graphics mode only (7e1); the bell (CBEEP's BEEP) is P7's BELLP (7f); the PC's
-; two-byte (DBLCHR) characters aren't built (DBLCHR is 0 in the source
-; too).
-;@@
+; Each line has a terminator (TTCOL, TTTRM: the 8086's LINTTB, two arrays here, by line from 1): the column its
+; data ends at, and how it ends: EOL (the logical line's end), WRP (it goes on to the next line), NWP (a null
+; wrap), LF (a typed line feed); TRMNUL ($80) marks a line not to be taken as typed (the $FF a message leaves).
+; The routines keep the source's order and labels, its registers in the screen's bytes of their names
+; (OOBASIC.INC), its CF in C and its ZF in Z where a caller tests them.
 
 ; --- SCNIPL, SCNBRK, SCNSWI (SCNDRV.ASM 196) ----------------------------------------------
 
@@ -107,9 +95,9 @@ SCNSWI:         STA     CRTWID
 ; --- SCNCLR, SCNPOS (SCNDRV.ASM 251) ------------------------------------------------------
 
 SCNCLR:         JSR     TTBINI
-                LDA     GMOD           ; GRPINI, P5's: a graphics mode's (7e1); every
+                LDA     GMOD           ; GRPINI, the graphics': a graphics mode's; every
                 BEQ     :+             ; clear centres the graphics cursor (the IBM
-                JSR     GRPINI         ; spec's fix-up, A1: the source's, 7e1's F2 undone)
+                JSR     GRPINI         ; spec's fix-up, A1: the source's F2 undone)
 :               JSR     WHOME
                 MOVB    CSRY, xDL      ; SCNLOC
                 MOVB    CSRX, xDH
@@ -127,14 +115,12 @@ SCNPOS:         PHP
                 PLP
                 RTS
 
-; KEYDSP (GWSTS.ASM 1471): the key line, on the last line (LINCNT). KEYSW
-; off: the line cleared. On: FKYFMT's keys from its first, each its number
-; (key 10's 0) in the attribute, then its text's first 6 characters
-; reversed (XFGBG; blanks past its end), then a blank (KEYDCH: a CR shown as
-; 27, an LF as "<"). DX kept. OO-1: GETFMT's two-digit first key never
-; arises (the first is F1 or F6), so a number is one digit and KEYADV's
-; wrap (KADNRM) never comes; the cursor isn't turned off and on round it
-; (it is shown only in KEYSIN's wait, which hides it before any caller).
+; KEYDSP (GWSTS.ASM 1471): the key line, on the last line (LINCNT). KEYSW off: the line cleared. On: FKYFMT's
+; keys from its first, each its number (key 10's 0) in the attribute, then its text's first 6 characters
+; reversed (XFGBG; blanks past its end), then a blank (KEYDCH: a CR shown as 27, an LF as "<"). DX kept. OO-2:
+; GETFMT's two-digit first key never arises (the first is F1 or F6), so a number is one digit and KEYADV's wrap
+; (KADNRM) never comes; the cursor isn't turned off and on round it (it is shown only in KEYSIN's wait, which
+; hides it before any caller).
 KEYDSP:         PSH     xDH
                 PSH     xDL
                 LDA     #1
@@ -265,11 +251,10 @@ XCHGAC:         PHP
 ; SCNOUT: A (the 8086's AL) and xAH out at the cursor. A control character,
 ; ESC, or an editor function is done; anything else goes where CHWRAP says.
 SCNOUT:         STA     xAL
-; OO-1: PRINT's common case done at once, as CTLDSP, CHWRAP and SCROUT do it
-; (the 30,000-cycle gate for 80 characters, V6): a printable character, not
-; in the editor, no escape, no cursor shown, the place on an EOL-terminated
-; line. The terminator moved out to it, LSTPOS and FSTPOS as CHWRP9 moves
-; them, the cursor one on, the cell written in the row cache.
+; OO-2: PRINT's common case done at once, as CTLDSP, CHWRAP and SCROUT do it (the 30,000-cycle gate for 80
+; characters): a printable character, not in the editor, no escape, no cursor shown, the place on an
+; EOL-terminated line. The terminator moved out to it, LSTPOS and FSTPOS as CHWRP9 moves them, the cursor one
+; on, the cell written in the row cache.
                 LDX     F_EDIT
                 BNE     SCNSLO
                 LDX     ESCFLG
@@ -637,8 +622,8 @@ SCRLUD:         PSH     xCL
                 MOVB    xDL, WDOTOP
                 BRA     SCRLU1
 
-; SCRLUPN (OO-1): SCRLUP for MKRMNL alone, which keeps its own registers:
-; none kept here (the 13,944-cycle scroll's last trim, the owner's answer 4).
+; SCRLUPN (OO-2): SCRLUP for MKRMNL alone, which keeps its own registers: none kept here (the 13,944-cycle
+; scroll's last trim).
 SCRLUPN:        MOVB    xDL, WDOTOP
                 MOVB    xCL, WDOBOT
                 LDA     #1
@@ -1122,8 +1107,8 @@ CTLDSX:         CLC
 
 CTLGO:          JMP     (.loword(FUNTAB),X)
 
-; DOESC: the OEM's escape sequences; the OO-1 has none (SCROUT clears C),
-; so ESC is SCROUT's at the cursor, which doesn't move.
+; DOESC: the OEM's escape sequences; the OO-2 has none (SCROUT clears C), so ESC is SCROUT's at the cursor,
+; which doesn't move.
 DOESC:          LDA     xAL
                 JSR     SCROUT
                 STZ     ESCFLG
@@ -1336,9 +1321,8 @@ BCKWD8:         JSR     CSRUP
 
 ; --- Home, clear, erase, truncate (SCNDRV.ASM 1404) ---------------------------------------
 
-; CBEEP: the bell (7f: P7's BELLP, function 82's SN_BEEP, the OEM's BEEP:
-; the owner's answer 3), then SCNPOS.
-CBEEP:          JSR     BELLP          ; (CPU816, GW5: the sound group's SOP_BEEP, 816/snd.s)
+; CBEEP: the bell (BELLP, function 82's SN_BEEP, the OEM's BEEP), then SCNPOS.
+CBEEP:          JSR     BELLP          ; (the sound group's SOP_BEEP, OEMSND.ASM)
                 JMP     SCNPOS
 
 CCLRSN:         CLC

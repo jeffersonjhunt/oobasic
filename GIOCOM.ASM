@@ -1,4 +1,7 @@
-; GIOCOM.ASM @@HEADER@@ pieces: p4/giocom.s, p8/home.s
+; Derived from Microsoft GW-BASIC (1983).
+; Copyright (c) Microsoft Corporation. MIT licence, see LICENSE.
+;
+; GIOCOM.ASM: the COM ports as files. Microsoft's GIOCOM.ASM, translated from the 8086 to the 65816.
 
 .include "OOBASIC.INC"
 
@@ -21,10 +24,6 @@ ERRDIO          = 57                   ; Device I/O Error (ERRDPE, a parity erro
 
 .code
 
-;@@ p4/giocom.s
-; GIOCOM.ASM's communications device, translated, in block P4 (hw/oodos.md,
-; "The plan, phase 7": 7c, the devices as files): a file OPENed on "COM1:".
-;
 ;   COMDSP          its functions, by GIO86U's G_* (TBLDSP's table)
 ;   COMINI          its start (GIOINI's): no file open, no width
 ;   COMOPN PCOMOP   OPEN "COM1:[speed][,parity][,data][,stop][,RS][,CS[n]]
@@ -42,23 +41,9 @@ ERRDIO          = 57                   ; Device I/O Error (ERRDPE, a parity erro
 ;   COMSOT CMOUT1   a byte out: CRIFEL's CR LF at the width; LF eaten after
 ;   CMROUT          a CR, and sent after one with the LF option
 ;   CKCMER          an OEM routine's error made BASIC's
-;
-; OO-1 (7g's G1, on OODOS 0.23's TL16C552A and function 85): COM1 and COM2
-; are the serial card's two ports, through the OEM's INICOM, SNDCOM, RECCOM,
-; STACOM and TRMCOM (P7's p7/com.s since 7g's M7, far called, the DCB's
-; options handed over in the zero page): the options set the port's line
-; (the manual's defaults, 300 7-E-1, reach it), its data go through its
-; receive ring (255 bytes: LOC the bytes waiting, LOF the room left), the
-; modem lines' options (RS, CS, DS, CD) act as the manual says, and the
-; errors are P7's (raised there; CKCMER's 3 is SNDCOM's timeout). COM1 is
-; taken out of CON: while open. Each unit's DCB in turn at CM1DCB's place
-; (GCMDCB, at each function by the dispatch's COMJ and COM2J). ON COM(n)'s
-; trap is the home block's HPOLL (COMARM's bits, set here at OPEN and
-; CLOSE).
-;@@
 
-; COMINI (GIOCOM.ASM 108): at start-up: no width (255), no file open;
-; COMIN2 the same for COM2 (OO-1: DVINI's COM2 entry).
+; COMINI (GIOCOM.ASM 108): at start-up: no width (255), no file open; COMIN2 the same for COM2 (OO-2: DVINI's
+; COM2 entry).
 COMIN2:         LDA     #1
                 BRA     COMIN0
 
@@ -137,9 +122,9 @@ NORTSO:         LDA     CMSTOPB
                 BCC     STPNDF         ; 4 or 5 data bits
                 INC     CMSTOPB        ; 2
 STPNDF:         STZ     CMPOS          ; the column 0
-                LDX     #CMFLG - CMBAUD ; OO-1 (7g, M7): the DCB's CMBAUD to
-:               LDA     CMBAUD,X       ; CMFLG into RDL-RDI+1 for P7's INICOM
-                STA     RDL,X          ; (p7/com.s), which can't read P4's RAM
+                LDX     #CMFLG - CMBAUD ; OO-2: the DCB's CMBAUD to
+:               LDA     CMBAUD,X       ; CMFLG into RDL-RDI+1 for INICOM
+                STA     RDL,X          ; (OEMCOM.ASM), which can't read RAM
                 DEX
                 BPL     :-
                 LDX     CMDEV
@@ -155,7 +140,7 @@ STPNDF:         STZ     CMPOS          ; the column 0
                 BNE     NOTRND
                 LDA     #DATPSC        ; else 128, as the disk's
                 STA     CMCX
-NOTRND:         LDA     CMCX           ; CX: the FIELD buffer (OO-1: FALLOC's;
+NOTRND:         LDA     CMCX           ; CX: the FIELD buffer (OO-2: FALLOC's;
                 STA     RCL            ; the 8086 adds the FDB's own part)
                 LDA     CMCX+1
                 STA     RCH
@@ -179,7 +164,7 @@ NTRND:          LDA     FDBP           ; the DCB's FDB
                 STA     CMFDB
                 LDA     FDBP+1
                 STA     CMFDB+1
-                LDA     #CA_OPEN | CA_FRESH | CA_LOOK ; OO-1 (7g): open, for ON
+                LDA     #CA_OPEN | CA_FRESH | CA_LOOK ; OO-2: open, for ON
                 LDX     CMDEV          ; COM(n)'s poll, its count afresh
                 BEQ     :+
                 LDA     #2 * (CA_OPEN | CA_FRESH) | CA_LOOK
@@ -193,47 +178,15 @@ CMOPNX:         RTS
 
 ERIFN1:         JMP     DERIFN
 
-;@@ p8/home.s
-; The home block, P8 (hw/oodos.md, "The plan, phase 7": 7c's home block):
-; its entries, and IBMRES.ASM's statement table.
-;
-; The home block holds code that no banked block calls: the statements the
-; resident NEWSTT dispatches and the main loop. Start-up far calls it once
-; (res/home.s) and never returns to the caller, so W3 holds it whenever the
-; statement loop runs, and FARCALL puts it back after each far call. Code
-; the blocks call stays resident. The build keeps the rule: a block links
-; with the resident core's exports alone, and only the resident core and
-; this block see the home block's entries (homent.inc, tools/gwgen.py).
-;
-; Resident code that ends in the main loop, from wherever W3 is (an error,
-; a ^C, P2's FINI), first sets the 6502's stack back to its base, HOMSTK,
-; below the outermost far call, then far calls one of these:
-;
-;   HREADY   READY: TOPS, STKINI's stack top, is the S it finds, the same
-;            at every entry (the base less the far call's frame)
-;   HGONE4   GONE4 (resident), ON ERROR's routine started from its line
-;   HFINI    FINI: the program changed, its variables cleared, then MAIN
-;
-; STMDSP is at a fixed address, HOMTAB (gwbasic.inc), right after the
-; header (home.cfg), so the resident GONE2 reads it there, in W3; STMDSX,
-; the extended statements', follows it, for the resident GONE4.
-;@@
-
-; HPOLL (OO-1, 7g: ON COM(n), the source's POLCOM and POLCM1 on the OO-1's
-; ring; the plan's G1d, question 2, the owner's "as recommended"): NEWSTT's
-; poll far calls it when TRPTST, COMARM and the ports' receive counts no
-; longer sum to HSUM, or with COMARM's look bit. The test trigger first
-; (P3's TRPTSP); then each port: its count (EV_RXCNT, EV_RXCNT2) taken
-; afresh after OPEN or COM(n) OFF to ON (CA_FRESH), kept in step while no
-; file is open (POLCM1's test of the FDB), else, if it moved since the last
-; poll, COM(n)'s trap asked (P3's EVTRP: on, a GOSUB; stopped, remembered;
-; off, nothing). So a trap comes when bytes come in (the manual's p. 198:
-; the edge, not the source's level, which traps while any wait); a burst of
-; exactly 256 between two polls is missed (7g's review r1, R18). Then
-; COMARM's fresh and look bits cleared, and HSUM made as the poll makes its
-; sum.
+; HPOLL (OO-2: ON COM(n), the source's POLCOM and POLCM1 on the OO-2's ring): NEWSTT's poll calls it when TRPTST, COMARM and the ports' receive counts no longer sum to HSUM,
+; or with COMARM's look bit. Each port: its count (EV_RXCNT, EV_RXCNT2)
+; taken afresh after OPEN or COM(n) OFF to ON (CA_FRESH), kept in step while no file is open (POLCM1's test of
+; the FDB), else, if it moved since the last poll, COM(n)'s trap asked (EVTRP: on, a GOSUB; stopped, remembered;
+; off, nothing). So a trap comes when bytes come in (the manual's p. 198: the edge, not the source's level,
+; which traps while any wait); a burst of exactly 256 between two polls is missed. Then COMARM's fresh and look
+; bits cleared, and HSUM made as the poll makes its sum.
 HPOLL:          LDX     #1             ; COM2, then COM1
-@p:             LDA     RXCNT,X        ; (GW5: res/oem.s's, 816/sio.s's DEVPOL keeps COM2's)
+@p:             LDA     RXCNT,X        ; (GIOKYB.ASM's, OEMCOM.ASM DEVPOL keeps COM2's)
                 TAY
                 LDA     COMARM
                 AND     CS HFRESH,X
@@ -259,7 +212,7 @@ HPOLL:          LDX     #1             ; COM2, then COM1
                 LDA     COMARM         ; the fresh and look bits done
                 AND     #CA_OPEN * 3
                 STA     COMARM
-                CLC                    ; (a plain sum, as the gate's: review A1)
+                CLC                    ; (a plain sum, as the gate's:)
                 ADC     RXLAST
                 CLC
                 ADC     RXLAST+1
@@ -484,10 +437,9 @@ GETPR2:         ORA     #0             ; Z: the end
 GETPRX:         CLC
                 RTS
 
-; VALGET (550): a decimal number in DX, of at most 5 digits (more: Bad file
-; name); X back at its last digit, for GETPRM. OO-1 (7g's G6, F10; the
-; manual's pp. 227-228): past 65,535 Bad file name too, where the 8086's
-; wraps (a carry out of each step).
+; VALGET (550): a decimal number in DX, of at most 5 digits (more: Bad file name); X back at its last digit, for
+; GETPRM. OO-2 (the manual's pp. 227-228): past 65,535 Bad file name too, where the 8086's wraps (a carry
+; out of each step).
 VALGET:         STZ     RDL
                 STZ     RDH
                 LDA     #6
@@ -506,7 +458,7 @@ VALLOP:         JSR     GETPRI
                 ROL     RBH
                 ASL     RBL            ; * 4
                 ROL     RBH
-                BCS     VALOV          ; (7g: past 65,535)
+                BCS     VALOV          ; (past 65,535)
                 CLC                    ; * 5
                 LDA     RBL
                 ADC     RDL
@@ -532,7 +484,7 @@ VALLOP:         JSR     GETPRI
                 BNE     VALLOP
                 JMP     DERIFN         ; too many digits
 
-VALOV:          PLA                    ; (7g) past 65,535: Bad file name
+VALOV:          PLA                    ;  past 65,535: Bad file name
 VALOV1:         JMP     DERIFN
 
 VALXIT:         DEX                    ; for GETPRM
@@ -595,12 +547,12 @@ COMLOF:         JSR     COMLOC
 ; error not looked at); then TRMCOM and its error.
 COMCLS:         STZ     CMFDB
                 STZ     CMFDB+1
-                LDA     #CA_OPEN       ; OO-1 (7g): no longer open, for ON
+                LDA     #CA_OPEN       ; OO-2: no longer open, for ON
                 LDX     CMDEV          ; COM(n)'s poll
                 BEQ     :+
                 ASL     A
 :               TRB     COMARM
-                LDA     #CA_LOOK       ; and the poll to look (review A2: the
+                LDA     #CA_LOOK       ; and the poll to look (the
                 TSB     COMARM         ; open bit's fall can meet the other's count's rise)
                 LDY     #F_CODE
                 LDA     (FDBP),Y
@@ -622,11 +574,9 @@ COMSWD:         LDA     RDL
                 STA     CMWID
                 RTS
 
-; COMRND (680): A 0 GET, 1 PUT (the record's length, FD_SIZ, of bytes), 2
-; GET, 3 PUT DX bytes; between the port and the FIELD buffer. OO-1: a count
-; of 0 or past the record's length is Bad record number: the 8086's LOOP
-; with CX 0 takes 65,536 bytes, and any count past FD_SIZ runs past the
-; FIELD buffer, into the strings.
+; COMRND (680): A 0 GET, 1 PUT (the record's length, FD_SIZ, of bytes), 2 GET, 3 PUT DX bytes; between the port
+; and the FIELD buffer. OO-2: a count of 0 or past the record's length is Bad record number: the 8086's LOOP
+; with CX 0 takes 65,536 bytes, and any count past FD_SIZ runs past the FIELD buffer, into the strings.
 COMRND:         CMP     #2
                 BCS     CMRND1         ; a count given
                 PHA
@@ -638,7 +588,7 @@ COMRND:         CMP     #2
                 STA     RDH
                 PLA
 CMRND1:         PHA
-                LDA     RDL            ; OO-1: 1 to FD_SIZ
+                LDA     RDL            ; OO-2: 1 to FD_SIZ
                 ORA     RDH
                 BEQ     ERBRN
                 LDY     #FD_SIZ
@@ -686,9 +636,8 @@ RNDNXT:         INC     RBL
 
 ; --- COMSIN, COMSOT (GIOCOM.ASM 718) ------------------------------------------------------
 
-; COMSIN: the next byte in A, waited for: RECCOM, and while none waits the
-; keys polled (POLKEY: ^C breaks). ^Z is an ASCII file's end: C set; else C
-; clear. (RECCOM's error: CKCMER's, never on the OO-1.)
+; COMSIN: the next byte in A, waited for: RECCOM, and while none waits the keys polled (POLKEY: ^C breaks). ^Z
+; is an ASCII file's end: C set; else C clear. (RECCOM's error: CKCMER's, never on the OO-2.)
 COMSIN:
 CSWAIT:         LDX     CMDEV
                 JSL     B_RECCOM         ; C: a byte in A
@@ -772,10 +721,9 @@ CMROUT:         PHA
                 PLA
                 RTS
 
-; GCMDCB (GIOCOM.ASM 845): unit A's DCB (0 COM1, 1 COM2) made the one at
-; CM1DCB's fixed place, P4's code using those fields by name: the other
-; unit's kept in CM2SAV and the two swapped when the unit changes (OO-1:
-; the 8086 points DI at the unit's). X, Y used; A kept.
+; GCMDCB (GIOCOM.ASM 845): unit A's DCB (0 COM1, 1 COM2) made the one at CM1DCB's fixed place, the file code's
+; code using those fields by name: the other unit's kept in CM2SAV and the two swapped when the unit changes
+; (OO-2: the 8086 points DI at the unit's). X, Y used; A kept.
 GCMDCB:         CMP     CMDEV
                 BEQ     @x
                 PHA
@@ -825,10 +773,10 @@ HOPEN:          .byte   CA_OPEN, CA_OPEN * 2
 
 .data
 
-; CM1DCB (GWRAM.ASM): COM1's device control block, the source's fields in
-; its order (OO-1: COM1's alone, 17 of CDCBSZ's 24 bytes).
+; CM1DCB (GWRAM.ASM): COM1's device control block, the source's fields in its order (OO-2: COM1's alone, 17 of
+; CDCBSZ's 24 bytes).
 CMDEV:          .res    1              ; _DEVID: the unit, 0
-CMBAUD:         .res    2              ; _BAUDR: the speed asked for (OO-1: kept, not set)
+CMBAUD:         .res    2              ; _BAUDR: the speed asked for (OO-2: kept, not set)
 CMBYTSZ:        .res    1              ; _BYTSZ: the data bits, 4-8
 CMPARIT:        .res    1              ; _PARIT: 0-4, none, odd, even, mark, space
 CMSTOPB:        .res    1              ; _STOPB: 0-2, 1, 1.5, 2 stop bits
@@ -848,4 +796,4 @@ VALAH:          .res    1              ; VALGET's digits allowed
 
 HSUM:           .byte   0
 
-RXLAST:         .res    2              ; 7g: each port's count at the last poll
+RXLAST:         .res    2              ; each port's count at the last poll

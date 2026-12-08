@@ -1,4 +1,9 @@
-; GWMAIN.ASM @@HEADER@@ pieces: p1/fin.s, p1/gwmain.s, p1/peek.s, p1/strfn.s, p1/trans.s, p2/gwmain.s, p3/gwmain.s, p3/poke.s, p8/gwmain.s, res/bistrs.s, res/far3.s(own), res/gwmain.s, res/home.s(own), res/todo.s(own)
+; Partly derived from Microsoft GW-BASIC (1983).
+; Copyright (c) Microsoft Corporation. MIT licence, see LICENSE.
+;
+; GWMAIN.ASM: the interpreter: the main loop, program entry, and most of the statements. Microsoft's GWMAIN.ASM,
+; translated from the 8086 to the 65816, but for what is this project's own: GOGON4, GOREADY, NOTSPK and the
+; changes marked OO-2.
 
 .include "OOBASIC.INC"
 
@@ -28,7 +33,7 @@ ERRLBO          = 23                   ; Line buffer overflow
 ERRUE           = 21                   ; Unprintable error
 NONDSK          = 30                   ; the last of the errors before the disk's
 DSKERR          = 49                   ; less one than the first disk error
-LSTERR          = 77                   ; one past the last (OO-1: 75 and 76 added, p2/gwdata.s)
+LSTERR          = 77                   ; one past the last (OO-2: 75 and 76 added, GWDATA.ASM)
 DSKER1          = DSKERR - NONDSK
 ERRUE1          = ERRUE + DSKER1
 F_TRPO          = T_ON                 ; GWMAIN.ASM 2172: after a trap's GOSUB, the trap
@@ -51,24 +56,9 @@ ERRMO           = 22
 
 .code
 
-;@@ res/home.s
-; The way back into the home block (the project's own; hw/oodos.md, "The
-; plan, phase 7": 7c's home block, p8/home.s). Start-up (INITSA) keeps the
-; 6502's S in HOMSTK just before its far call into the home block, which
-; never returns. Resident code that ends in the main loop, wherever W3 is
-; (an error raised in a block, a ^C, P2's line entry), comes here: S set
-; back to HOMSTK, which drops every far call's frame, then the far call
-; again. So the stack under the home block is the same far call frame at
-; every entry, never one more (SAVSTK would leave one at each).
-;
 ;   GOREADY   READY (ERROR's message, ENDCON's end, ^C, start-up)
 ;   GOGON4    GONE4: ON ERROR's routine, TXTPTR at its line
-;   FINI      P2's way to FINI, its name kept: P2's lines entered and
-;             deleted end there
-;
-; ONTOK: ON's GOTO or GOSUB token, from P3's ONGOTOP to its home stub
-; (p8/far3.s), zero otherwise.
-;@@
+;   FINI      The editor's way to FINI, its name kept: the editor's lines entered and deleted end there
 
 GOREADY:        LDX     HOMSTK
                 TXSS
@@ -80,53 +70,22 @@ FINI:           LDX     HOMSTK
                 TXSS
                 JSR     HFINI
 
-;@@ res/todo.s
-; Stand-ins, the project's own: what the translated code calls but 7a hasn't
-; translated yet, so it links and runs (the spike's stubs.s, at first). Each
-; goes as its routine is translated; what is left at 7a's end is listed in the
-; ledger (ledger.txt) as later sub-phases' work. (The errors, END, OUTDO,
-; EVALX, OCTCNS, NEWSTX, ISMID and CHKINT went at step I1; PRINT and
-; STROUI at step I2.)
-;
-;   NOTSPK        Illegal function call, for a function not translated yet
-;
-; (USR and FN went at 7b's step b: res/far3.s; GOTRP at step e: p3/bimisc.s.)
-;@@
-
 ; The untranslated routines.
 NOTSPK:         JMP     FCERR
 
-;@@ p8/gwmain.s
-; GWMAIN.ASM, translated: the home block's part of the interpreter's frame
-; (hw/oodos.md, "The plan, phase 7": 7c's home block). The statement loop
-; (NEWSTT, CHRGTR, GONE) is resident; these are the statements and the
-; main loop it reaches only with the home block in W3, which no banked
-; block calls:
-;
 ;   FNDFOR             a FOR entry on the BASIC stack
-;   FOR                FOR, its NEXT found (NXTSCN) and run once (NEXTS,
-;                      p8/next86.s)
-;   NXTSCN WNDSCN      the matching NEXT, or WEND (WHILE: p8/fiveo.s)
-;   RETURN             RETURN [line] (GOSUB is resident: GOSUB2 shares it)
+;   FOR                FOR, its NEXT found (NXTSCN) and run once (NEXTS, NEXT86.ASM)
+;   NXTSCN WNDSCN      the matching NEXT, or WEND (WHILE: FIVEO.ASM)
+;   RETURN             RETURN [line] (GOSUB: GOSUB2 shares it)
 ;   DEFSTR DEFINT      DEFSTR DEFINT DEFSNG DEFDBL: DEFTBL, for PTRGET
 ;   DEFREA DEFDBL
-;   READY MAIN         "Ok" (READY's far call, FTSITE, resident), a line
-;                      read, then run at once or crunched into the program;
-;                      FINI clears and goes round again
-;   LIST LLIST ...     P2's statements' stubs: LIST, LLIST, DELETE, EDIT
-;   PRINT LPRINT ...   P1's statements' stubs: PRINT, LPRINT, INPUT, LINE
-;                      INPUT, READ
-;   CONT TON TOFF      CONT, TRON, TROFF (BIMISC.ASM's; 7e3's S1)
-;
-; Resident code reaches READY, GONE4 and FINI only through res/home.s, which
-; sets the 6502's stack back to its base and far calls the home block, so W3
-; holds the home block whenever this code runs.
-;@@
+;   READY MAIN         "Ok", a line read, then run at once or crunched into the
+;                      program; FINI clears and goes round again
 
 ; --- The BASIC stack's entries (GWMAIN.ASM 300, 1430, 2035; FIVEO.ASM 46) -------------
 ;
 ; FOR, GOSUB and WHILE leave an entry on the BASIC stack (the 8086's own
-; stack: the spike's advice, so nothing walks page 1). Each is laid out as
+; stack). Each is laid out as
 ; the 8086's, which keeps each an even length: a pad byte, then the token
 ; (the high byte of the 8086's word), then the rest, from the low address
 ; (SSP) up. FNDFOR and FNDWND walk them from SSP; the zero word STKINI puts
@@ -138,8 +97,8 @@ NOTSPK:         JMP     FCERR
 ;          limit (an integer's at +14), +16 the FOR's line, +18 the text at
 ;          the FOR statement's end: 20 bytes (the 8086's FORSZC is 19, the
 ;          pad not counted)
-;   GOSUB  +1 GOSUB_TK, +2 an event's flag (0: a GOSUB; ON ... GOSUB is
-;          7b's), +4 the line, +6 the text after its line number: 8 bytes
+;   GOSUB  +1 GOSUB_TK, +2 an event's flag (0: a GOSUB; ON ... GOSUB is), +4 the line, +6 the text after its
+;          line number: 8 bytes
 ;   WHILE  +1 WHILE_TK, +2 the text after its WEND, +4 the text after the
 ;          WHILE, +6 its line: 8 bytes
 
@@ -206,51 +165,28 @@ FORSSP:         LDA     FORPTR
                 STA     SAVSTK+2
                 RTS
 
-;@@ res/gwmain.s
-; GWMAIN.ASM, translated: the resident part of the interpreter's frame.
-;
-;   ERROR SNERR ...    the errors' entry: the stacks reset, the message (P2's
-;                      ERRPRT), then READY, or ON ERROR's trap (NTMDCN); the
-;                      xxERR labels the code jumps to
-;   FTSITE             READY's far call, timed by test_gwbasic_core
+;   ERROR SNERR ...    the errors' entry: the stacks reset, the message (ERRPRT), then READY, or ON ERROR's trap
+;                      (NTMDCN); the xxERR labels the code jumps to
 ;   BAKSP              back over spaces after a number
 ;   PRGEND             the end of the program, or of a direct line
-;   RUN                RUN and RUN line (RUN "file" is 7c's)
-;   NEWSTT GONE        the statement fetcher and dispatch (STMDSP is the home
-;                      block's, at HOMTAB)
-;   TRPOLL GOSUB2      OO-1: the event traps' poll, NEWSTT's while a trap is
-;                      on (7b step e); an event's GOSUB
+;   RUN                RUN and RUN line (RUN "file" is)
+;   NEWSTT GONE        the statement fetcher and dispatch (STMDSP: IBMRES.ASM)
+;   TRPOLL GOSUB2      OO-2: the event traps' poll, NEWSTT's while a trap is on; an event's GOSUB
 ;   CHRGTR CHRCON      the next character, and embedded constants
 ;   CONFC1             an embedded constant to the FAC
 ;   FNDLIN LOOP        find a line
 ;   LINGET             read a line number
 ;   GOTO               with the line number turned into a pointer (CONCH2)
 ;   DATA REM ELSES     skip a statement or the line
-;   LET                (a string's copy: LETSTR, res/bistrs.s)
+;   LET                (a string's copy: LETSTR, GWMAIN.ASM)
 ;   IFS                IF ... THEN ... ELSE
 ;   INTIDX             a subscript: a formula, a positive integer
 ;   GOSUB              GOSUB (GOSPSH: GOSUB2's too)
-;
-; The home block, P8 (7c, hw/oodos.md, "The plan, phase 7"), holds the rest
-; of GWMAIN.ASM's frame that no banked block calls: FOR and NEXT, RETURN,
-; the DEF types, READY and MAIN, and the statements' stubs (p8/gwmain.s).
-; Start-up far calls it and never comes back, so W3 holds it whenever
-; NEWSTT runs; NEWSTT dispatches into it by STMDSP, there too.
 ;
 ; Statements dispatch as in the 8086: NEWSTT is pushed as the return
 ; address, then the statement's (from STMDSP, less one) for CHRGTR's RTS to
 ; go to, so a statement starts with its first character in A and CHRGTR's
 ; flags: C set for a digit, Z for the end (":" or zero).
-;
-; The two stacks. SAVSTK holds both at a statement's start: the 6502's S,
-; then the BASIC stack's SSP. An error (ERESET), a ^C (the OEM's ITSCTC)
-; and RUN, NEW and CLEAR (STKINI, res/bimisc.s) set them back, which drops
-; any far call's frame: so the main loop is never left inside a block. A
-; block that would end at READY or MAIN (LIST, ERREDT) returns instead, and
-; its caller goes on. An error or a ^C may come with a banked block in W3:
-; READY and ON ERROR's GONE4 are reached from them by res/home.s, which
-; sets S to the base and far calls the home block again.
-;@@
 
 ; --- PRGEND (GWMAIN.ASM 384) ----------------------------------------------------------
 
@@ -301,13 +237,11 @@ TMERR:          LDA     #ERRTM
 
 FCERR:          LDA     #ERRFC         ; GWMAIN.ASM 1938 $FCERR
 
-; ERROR (GWMAIN.ASM 455): error A (the 8086's DL). Before start-up is done
-; (INITFG), P2's CMDERR says so and ends. Then ERL's line and the line for
-; EDIT and LIST, the stacks back as the statement began, the line and text
-; for CONT; then ON ERROR's trap (NTMDCN), or the message: "Syntax error
-; in 20", on a line of its own. ERRESM is the way in for an error forced
-; again (ON ERROR GOTO 0 in the handler, p3/gwmain.s RESTRP): ERRLIN and DOT
-; as they were.
+; ERROR (GWMAIN.ASM 455): error A (the 8086's DL). Before start-up is done (INITFG), CMDERR says so and ends.
+; Then ERL's line and the line for EDIT and LIST, the stacks back as the statement began, the line and text for
+; CONT; then ON ERROR's trap (NTMDCN), or the message: "Syntax error in 20", on a line of its own. ERRESM is the
+; way in for an error forced again (ON ERROR GOTO 0 in the handler, GWMAIN.ASM RESTRP): ERRLIN and DOT as they
+; were.
 ERROR:
 .ifdef TEST
                 LDX     ERRHOOK+1      ; the math harness takes it?
@@ -316,7 +250,7 @@ ERROR:
 :
 .endif
                 STA     RDL
-                STZ     NLONLY         ; files may be closed again (7c)
+                STZ     NLONLY         ; files may be closed again
                 LDA     INITFG
                 BNE     INITOK
                 JSR     CMDERR         ; never returns
@@ -324,7 +258,7 @@ INITOK:         LDA     CURLIN         ; ERRLIN, for ERL
                 STA     ERRLIN
                 LDA     CURLIN+1
                 STA     ERRLIN+1
-                STZ     MRGFLG         ; no CHAIN goes on (7c)
+                STZ     MRGFLG         ; no CHAIN goes on
                 STZ     CHNFLG
                 AND     CURLIN
                 CMP     #$FF
@@ -386,42 +320,31 @@ NTMDCN:         LDA     ONELIN
                 STA     TXTPTR
                 LDA     ONELIN+1
                 STA     TXTPTR+1
-                JMP     GOGON4         ; GONE4, with the home block back in W3
+                JMP     GOGON4         ; GONE4, with the statements back
 
 NOTRAP:         STZ     ONEFLG
                 JSR     CRDONZ
                 LDA     RDL
-                JSR     ERRPRT         ; the message, " in " ERRLIN, P2's
-                JMP     GOREADY        ; READY, in the home block (res/home.s)
+                JSR     ERRPRT         ; the message, " in " ERRLIN, the editor's
+                JMP     GOREADY        ; READY (GWMAIN.ASM)
 
-;@@ p2/gwmain.s
-; GWMAIN.ASM's program entry and errors, in block P2 (hw/oodos.md, "The
-; plan, phase 7"):
-;
-;   CRUNCH         a line typed (BUF) to tokens (KBUF): the reserved words
-;                  (p2/ibmres.s), numbers through P1's $FIN as embedded
-;                  constants, line numbers after GOTO and the rest, &H and
-;                  &O, "?" for PRINT, ' for :REM', DATA's and REM's text
-;                  and strings kept as typed
+;   CRUNCH         a line typed (BUF) to tokens (KBUF): the reserved words (IBMRES.ASM), numbers through the
+;                  math's $FIN as embedded constants, line numbers after GOTO and the rest, &H and &O, "?" for
+;                  PRINT, ' for:REM', DATA's and REM's text and strings kept as typed
 ;   EDENT2         a numbered line put in the program, replacing one with
 ;                  its number, or deleting it if empty; then CHEAD and FINI
 ;   LINKER CHEAD   the links put right, from the start or a line
 ;   SCNLIN LINSPC  a line range (LIST, DELETE); a line number or "."
-;   SCCPTR DEPTR   the line pointers in the text back to line numbers (DEPTR,
-;                  and DEL, a line taken out: entries for P4's CHAIN)
-;   SCCLIN         and line numbers to pointers, for RENUM (p3/gwmain.s
-;                  RESEQP): "Undefined line number 100 in 20" for one not there
-;                  (the manual's p. 293; the source's "Undefined line": 7g)
+;   SCCPTR DEPTR   the line pointers in the text back to line numbers (DEPTR, and DEL, a line taken out: entries
+;                  for CHAIN)
+;   SCCLIN         and line numbers to pointers, for RENUM (GWMAIN.ASM RESEQP): "Undefined line number 100 in
+;                  20" for one not there (the manual's p. 293; the source's "Undefined line")
 ;   ERRPRT ERRFIN  an error's message and " in 20" (and BIMISC.ASM's
 ;   BRKMSG INPRT   "Break"); MATH1.ASM's INPRT
-;   ERREDT         after a Syntax error, its line to edit (SCNEDT.ASM)
-;   EDITP          EDIT n, the same way (SCNEDT.ASM's EDIT, reached by
-;                  p8/gwmain.s's stub)
 ;
 ; CRUNCH's text pointer is TXTPTR (the 8086's BX), as CHRGTR, LINGET and
 ; $FIN want it; its deposit pointer and count are KDP and KCNT (DX, CX), and
 ; what the 8086 pushes while it tries a word is in KSRC, KRP and KCH.
-;@@
 
 ; --- ERRPRT, ERRFIN (GWMAIN.ASM 511) -----------------------------------------------------
 
@@ -461,7 +384,7 @@ ERRFIN:         LDA     CPTR(PTR)
                 BRA     NTDER2
 
 ERRFN1:
-                LDA     RBL            ; (GW7: start-up's line: said on the console)
+                LDA     RBL            ; (start-up's line: said on the console)
                 CMP     #<65534
                 BNE     :+
                 LDA     RBH
@@ -499,11 +422,8 @@ BRKMSG:         LDA     #<BRKTXT
 
 ; --- READY, MAIN (GWMAIN.ASM 586) ----------------------------------------------------------
 
-; READY: "Ok". FTSITE's far call to P1's FARTST, which does nothing, is the
-; project's own: test_gwbasic_core times it, the built FARCALL's crossing
-; (FTSITE is resident, res/gwmain.s, so its site is the resident core's).
-; (The 8086's STPRDY pops the line ENDCON or LIST left on its stack; here
-; nothing is left there, so STPRDY is READY.)
+; READY: "Ok". (The 8086's
+; STPRDY pops the line ENDCON or LIST left on its stack; here nothing is left there, so STPRDY is READY.)
 READY:
                 JSR     FINLPT         ; LPT1 to its left margin
                 JSR     CRDONZ
@@ -517,20 +437,16 @@ REPINI:         LDA     ERRFLG         ; a Syntax error: its line to edit
                 BNE     MAIN
                 JSR     ERREDT
 
-; MAIN: a line from the console. A blank one is read again; one starting
-; with a number goes into the program; any other runs at once, from KBUF,
-; as the end of a program would (CRUNCH leaves three zeros after it). In
-; AUTO (AUTFLG), P3's MAINA offers the line's number first, and AUTAST
-; skips the "*" offered after it (p3/gwmain.s). (PINLIN never returns C set
-; on OODOS: a ^C breaks inside it, and CNTCCN ends AUTO, so the 8086's
-; AUTFLG reset on that way back isn't needed.) While PTRFIL is a file (7c:
-; LOAD or MERGE of a text file, file 0), the line is the file's, PINLIN's
-; DSKCHI: P4 reads it whole into BUF (DSKCHP, one far call a line), and at
-; the file's end, if the LOAD runs it, RUNC and NEWSTT, as INCHR's NOTCHN
-; does (a CHAIN's end, CHNFLG, CHNRET and NEWSTT, as its LDREOF does); a
-; direct statement in it is Direct statement in file (DIRDO), a
-; line number too big isn't Syntax error.
-MAIN:           STZ     RUNPND         ; (OO-1: an error on the way, no run)
+; MAIN: a line from the console. A blank one is read again; one starting with a number goes into the program;
+; any other runs at once, from KBUF, as the end of a program would (CRUNCH leaves three zeros after it). In AUTO
+; (AUTFLG), MAINA offers the line's number first, and AUTAST skips the "*" offered after it (GWMAIN.ASM).
+; (PINLIN never returns C set on OODOS: a ^C breaks inside it, and CNTCCN ends AUTO, so the 8086's AUTFLG reset
+; on that way back isn't needed.) While PTRFIL is a file (LOAD or MERGE of a text file, file 0), the line is the
+; file's, PINLIN's DSKCHI: the file code reads it whole into BUF (DSKCHP, one call a line), and at the file's
+; end, if the LOAD runs it, RUNC and NEWSTT, as INCHR's NOTCHN does (a CHAIN's end, CHNFLG, CHNRET and NEWSTT,
+; as its LDREOF does); a direct statement in it is Direct statement in file (DIRDO), a line number too big isn't
+; Syntax error.
+MAIN:           STZ     RUNPND         ; (OO-2: an error on the way, no run)
                 LDA     #$FF           ; CURLIN: direct
                 STA     CURLIN
                 STA     CURLIN+1
@@ -545,16 +461,16 @@ NTAUTO:         JSR     ISFLIO         ; PINLIN's DSKCHI: a line of a file
                 BEQ     @kbd           ; LOAD or MERGE reads as text
                 JSR     DSKCHP         ; TXTPTR at BUF-1; C set: its end, run
                 BCC     NTSTOP
-                LDA     CHNFLG         ; a CHAIN's end: LDREOF's CHNRET (p8/chain.s;
+                LDA     CHNFLG         ; a CHAIN's end: LDREOF's CHNRET (FIVEO.ASM;
                 BEQ     :+             ; TXTPTR where NEWSTT starts)
                 JSR     CHNRET
                 JMP     NEWSTT
-:               LDX     #0             ; OO-1: the file's last line, with no CR,
+:               LDX     #0             ; OO-2: the file's last line, with no CR,
 @w:             LDA     BUF,X          ; goes in first, as LOAD's does (the IBM
                 BEQ     @run           ; manual's p. 306, RUN filespec loads it);
                 INX                    ; FINIH then runs it. Only blanks and
                 CMP     #' '           ; tabs: nothing to put in, the run at
-                BEQ     @w             ; once (review round 1, F4)
+                BEQ     @w             ; once (F4)
                 CMP     #9
                 BEQ     @w
                 DEC     RUNPND
@@ -609,20 +525,15 @@ EDENT:          LDA     RDH            ; the line number, kept
 @dir:           JMP     GONE
 :               JSR     EDENT2         ; into the program; it ends at FINI
 ; FINI: after the program has changed, the variables cleared, and MAIN.
-FINIH:          JSR     RUNC           ; FINI (resident FINI, res/home.s, comes here)
-                BIT     RUNPND         ; OO-1: a text file's last line put in by
+FINIH:          JSR     RUNC           ; FINI (FINI, GWMAIN.ASM, comes here)
+                BIT     RUNPND         ; OO-2: a text file's last line put in by
                 BPL     :+             ; a run (MAIN): now NEWSTT, as INCHR's
                 JMP     NEWSTT         ; NOTCHN (RUNC done)
 :               JMP     MAIN
 
-;@@ p3/gwmain.s
-; GWMAIN.ASM's ON, RESUME and ERROR statements, in block P3 (hw/oodos.md,
-; "The plan, phase 7"), each reached by its resident stub (res/far3.s):
-;
-;   ONGOTOP   ON ERROR GOTO line (and GOTO 0, which in the handler forces
-;             the error again: RESTRP), ON n GOTO and ON n GOSUB (NTONGS,
-;             NTONG1, ISGOSU, LOOPON); ON event GOSUB (step e's: NTOERR,
-;             ONGSB0, RSTRAP, with p3/gwsts.s's ONGOTP and SETGSB)
+;   ONGOTOP   ON ERROR GOTO line (and GOTO 0, which in the handler forces the error again: RESTRP), ON n GOTO
+;             and ON n GOSUB (NTONGS, NTONG1, ISGOSU, LOOPON); ON event GOSUB (NTOERR, ONGSB0, RSTRAP, with
+;             GWSTS.ASM ONGOTP and SETGSB)
 ;   RESUME   RESUME, RESUME 0, RESUME NEXT, RESUME line
 ;   ERRORS   ERROR n
 ;
@@ -630,7 +541,7 @@ FINIH:          JSR     RUNC           ; FINI (resident FINI, res/home.s, comes 
 ;
 ;   OPTION   OPTION BASE 0 or 1
 ;   RANDOMP   RANDOMIZE n, and RANDOMIZE alone, which asks for the seed
-;   FRMQNT    a formula as 0..65535 in DX (CLEAR's GETMPM, p3/bimisc.s)
+;   FRMQNT    a formula as 0.65535 in DX (CLEAR's GETMPM, BIMISC.ASM)
 ;
 ; and step c's:
 ;
@@ -638,37 +549,21 @@ FINIH:          JSR     RUNC           ; FINI (resident FINI, res/home.s, comes 
 ;   MAINA     MAIN's AUTO part, before a line is read: the line number
 ;             offered, with "*" if the line exists
 ;   AUTAST    MAINBX's AUTO part: the "*" after the number skipped
-;   RESEQP    RENUM [new][, [old][, inc]] (SCCLIN and SCCPTR, P2's, turn
-;             the line numbers in the text into pointers and back)
+;   RESEQP    RENUM [new][, [old][, inc]] (SCCLIN and SCCPTR, turn the line numbers in the text
+;             into pointers and back)
 ;
 ; and step e's:
 ;
-;   RTNTRP    RETURN's part for an event's GOSUB entry (GWMAIN.ASM 2172):
-;             the stop taken off its trap (RSTTRP), if the trap is on; the
-;             home block's RETURN calls it, since the flag is in P3's TRPTBL
-;
-; The far call rule (translate-7b-common.md): ON's chosen GOTO or GOSUB is
-; the 8086's tail call, JMP GONE2, made by the home block's stub (p8/far3.s)
-; with the token ONGOTOP leaves in ONTOK: GONE2 reads STMDSP in the home
-; block, which isn't in W3 while P3 runs (7c's home block). RESUME's
-; JMP DATA is one too. RESTRP's JMP ERRESM and the errors reset both stacks.
-; RANDOMIZE returns C set for a ^C at its prompt (the 8086's JMP STPEND),
-; which the stub takes to STPEND, as INPUT's is. AUTO and RENUM return, and
-; their stubs drop NEWSTT's return and go to MAIN and READY, as the 8086's
-; POP CX / JMP MAIN and SCCALL's STPRDY do (a jump from here would leave
-; the far call's frame on the 6502's stack).
-;@@
+;   RTNTRP    RETURN's part for an event's GOSUB entry (GWMAIN.ASM 2172): the stop taken off its trap (RSTTRP),
+;             if the trap is on; RETURN calls it, since the flag is in TRPTBL
 
-; MAINA (GWMAIN.ASM 609, MAIN's AUTO part): with AUTFLG set, AUTLIN
-; offered as the line's start, then "*" if that line exists (FNDLIN's C)
-; or a space, and AUTFLG becomes that character, for AUTAST. OO-1: GW-BASIC
-; prints the number (LINPRT) and the character (OUTDO) on the screen, and
-; its screen editor reads them back with the line. On OODOS's console the
-; line comes from function 10, so they go in BUF as its preload instead
-; (PRELOD, as ERREDT's line does): function 10 shows them at once and they
-; begin the line read, as the screen's do; and they can be rubbed out,
-; which on the PC is moving the cursor over them. LINOUT gives the number's
-; digits (its blank left out, as LINPRT's isn't shown either).
+; MAINA (GWMAIN.ASM 609, MAIN's AUTO part): with AUTFLG set, AUTLIN offered as the line's start, then "*" if
+; that line exists (FNDLIN's C) or a space, and AUTFLG becomes that character, for AUTAST. OO-2: GW-BASIC prints
+; the number (LINPRT) and the character (OUTDO) on the screen, and its screen editor reads them back with the
+; line. On OODOS's console the line comes from function 10, so they go in BUF as its preload instead (PRELOD, as
+; ERREDT's line does): function 10 shows them at once and they begin the line read, as the screen's do; and they
+; can be rubbed out, which on the PC is moving the cursor over them. LINOUT gives the number's digits (its blank
+; left out, as LINPRT's isn't shown either).
 MAINA:          LDA     AUTLIN
                 STA     RBL
                 LDA     AUTLIN+1
@@ -698,13 +593,12 @@ MAINA:          LDA     AUTLIN
 AUTELN:         STA     BUF,X          ; OUTDO's character, into BUF
                 STZ     BUF+1,X
                 STA     AUTFLG         ; whether there is a "*"
-                LDA     #2             ; (7d1: 2, AUTO's: on the screen the cursor stays
+                LDA     #2             ; (2, AUTO's: on the screen the cursor stays
                 STA     PRELOD         ;   after it, where EDIT's 1 puts it at the start)
                 RTS
 
-; AUTAST (GWMAIN.ASM 644, MAINBX's AUTO part, the project's name): A
-; AUTFLG (nonzero: the resident MAIN tests it). With a "*" offered and the
-; line read having it after the number, it is skipped (INXHRT).
+; AUTAST (GWMAIN.ASM 644, MAINBX's AUTO part, the project's name): A AUTFLG (nonzero: MAIN tests it). With a "*"
+; offered and the line read having it after the number, it is skipped (INXHRT).
 AUTAST:         CMP     #'*'
                 BNE     @r             ; AUTO did not append an asterisk
                 CMP     (TXTPTR)
@@ -714,19 +608,15 @@ AUTAST:         CMP     #'*'
 
 ; --- EDENT2 (GWMAIN.ASM 665) -------------------------------------------------------------
 
-; A numbered line: DX its number, KCNT its length (CRUNCH's), TXTPTR at
-; KBUF-1. The line with that number is taken out, if there is one; a line
-; with nothing after the number deletes it (Undefined line number if there
-; is none), else it goes in its place. The strings are dropped, so REASON
-; doesn't count them; then CHEAD and FINI (resident: RUNC, MAIN). Out of
-; memory from BLTU fixes the links itself (OMERR). A protected program
-; takes no line (PROCHK). (CHAIN's CHNFLG is a later step's.)
+; A numbered line: DX its number, KCNT its length (CRUNCH's), TXTPTR at KBUF-1. The line with that number is
+; taken out, if there is one; a line with nothing after the number deletes it (Undefined line number if there is
+; none), else it goes in its place. The strings are dropped, so REASON doesn't count them; then CHEAD and FINI
+; (shared: RUNC, MAIN). Out of memory from BLTU fixes the links itself (OMERR). A protected program takes no
+; line (PROCHK). (CHAIN's CHNFLG is a later step's.)
 ;
-; AUTO's part (7b step c): every numbered line sets AUTO's next line,
-; AUTLIN, to its number plus AUTINC, as the 8086 does whether AUTO is on or
-; not; past 65529 (or a carry), AUTO ends (AUTRES). In AUTO, an empty line
-; (the number offered and nothing typed) neither deletes a line nor gives
-; Undefined line number: it goes straight to FINI.
+; AUTO's part: every numbered line sets AUTO's next line, AUTLIN, to its number plus AUTINC, as the 8086 does
+; whether AUTO is on or not; past 65529 (or a carry), AUTO ends (AUTRES). In AUTO, an empty line (the number
+; offered and nothing typed) neither deletes a line nor gives Undefined line number: it goes straight to FINI.
 EDENT2:         JSR     PROCHK         ; no change to a protected program
                 JSR     CHRGTR         ; the line empty? (KTRM 0)
                 STA     KTRM
@@ -805,7 +695,7 @@ NODEL:          LDA     RCL            ; DX: the place, for CHEAD too
                 LDA     KTRM
                 JEQ     FINI2          ; empty: deleted, done
                 LDA     CHNFLG         ; a CHAIN's load: FRETOP left, below
-                BNE     LEVFRE         ; the variables it keeps (7c)
+                BNE     LEVFRE         ; the variables it keeps
                 LDA     MEMSIZ         ; the strings dropped
                 STA     FRETOP
                 LDA     MEMSIZ+1
@@ -933,9 +823,8 @@ CZLIN:          INCW    TXTPTR         ; the next line
 
 ; --- SCNLIN, LINSPC (GWMAIN.ASM 842, 1950) -----------------------------------------------
 
-; SCNLIN: a range, at A (CHRGTR's) and TXTPTR: n, n-, -n, n-m or none (a
-; comma may end it: LIST's file, 7c). Returns RCL the first line in it (as
-; FNDLIN finds it), LSTMAX its last number, TEMP the text pointer.
+; SCNLIN: a range, at A (CHRGTR's) and TXTPTR: n, n-, -n, n-m or none (a comma may end it: LIST's file). Returns
+; RCL the first line in it (as FNDLIN finds it), LSTMAX its last number, TEMP the text pointer.
 SCNLIN:         STZ     KSRC           ; the first: 0, if none
                 STZ     KSRC+1
                 BEQ     ALLLST
@@ -1215,7 +1104,7 @@ LOPSKP:         LDA     KSRC           ; the next word
                 INCW    KRP            ; past the token
                 BRA     TRYAGA
 
-NOTRES:         JMP     CRUNCX         ; the extended words (p2/ibmres.s)
+NOTRES:         JMP     CRUNCX         ; the extended words (IBMRES.ASM)
 
 ; CHKRES: the text at TXTPTR against the word at A/X, to its zero: Z set if
 ; it is there (TXTPTR past it), Z clear if not (TXTPTR where it differs).
@@ -1694,28 +1583,19 @@ GISMD:          JSR     NEWSTX         ; an extended statement, or MID$ =
 
 GONLET:         JMP     LET
 
-; TRPOLL: OO-1, the event traps' poll (hw/oodos.md, "The plan, phase 7": 7b).
-; The 8086's sources raise a trap's request from an interrupt, and NEWSTT
-; tests ONGSBF each statement. Here NEWSTT tests TRPON alone (gwbasic.inc:
-; nonzero while any trap is on, which P3 keeps), and only then comes here:
-; the sources polled, then ONGSBF's test (which can be nonzero only while a
-; trap is on) and GOTRP (P3). GOTRP returns C set for a trap taken, its
-; entry made (GOSUB2's work, P3's since 7g: the far call rule, the 8086's
-; GOTRP jumping to GOSUB2 itself), and the poll goes on at GONE4; else back
-; to NEWST1. Most sources are polled elsewhere (7d-7f: the keys, the sticks
-; and PLAY in EVPOLL, TIMER by its tick hook); TRPTST, the test-only
-; trigger, stands in for any (p3/trptst.s).
-; 7g (G1, ON COM(n): the plan's R1): the poll's own source is the serial
-; ports' receive counts (the event area's EV_RXCNT, EV_RXCNT2). While the
-; trigger is clear and no COM file is open (COMARM 0) the poll costs 4
-; cycles more than 7f's; else their sum with COMARM and TRPTST, against the
-; home block's at its last poll (HSUM, in W3 as NEWSTT runs, read as GONE2
-; reads STMDSP), and a far call to its HPOLL only on a change, or with
-; COMARM's look bit (or the trigger's ops) in bit 7. HPOLL asks COM(n)'s
-; trap for each port whose count moved, and makes HSUM again.
-; (CPU816, GW5: the plan's section 5, the owner's answer 7: res/oem.s's TRPDEV, every 8th statement while a trap
-; is on, 816/sio.s's DEVPOL: ON TIMER's seconds, and COM2's count into RXCNT + 1, which stands for 1.x's EV_RXCNT2;
-; RXCNT, COM1's, 0.)
+; TRPOLL: OO-2, the event traps' poll. The 8086's sources raise a trap's request from an interrupt, and NEWSTT
+; tests ONGSBF each statement. Here NEWSTT tests TRPON alone (OOBASIC.INC: nonzero while any trap is on, which
+; the statements keep), and only then comes here: the sources polled, then ONGSBF's test (which can be nonzero
+; only while a trap is on) and GOTRP. GOTRP returns C set for a trap taken, its entry made
+; (GOSUB2's work, the statements': the call rule, the 8086's GOTRP jumping to GOSUB2 itself), and the poll goes
+; on at GONE4; else back to NEWST1. Most sources are polled elsewhere (the keys, the sticks and PLAY in
+; EVPOLL, TIMER by its tick hook). The poll's own source is the serial ports' receive counts (the event area's EV_RXCNT, EV_RXCNT2).
+; While the trigger is clear and no COM file is open (COMARM 0) the poll costs 4 cycles more than; else their
+; sum with COMARM and TRPTST, against the statements' at its last poll (HSUM, as NEWSTT runs, read as
+; GONE2 reads STMDSP), and a call to its HPOLL only on a change, or with COMARM's look bit (or the trigger's
+; ops) in bit 7. HPOLL asks COM(n)'s trap for each port whose count moved, and makes HSUM again. (GIOKYB.ASM
+; TRPDEV, every 8th statement while a trap is on, OEMCOM.ASM DEVPOL: ON TIMER's seconds, and COM2's count into
+; RXCNT + 1, which stands for OODOS 1.x's EV_RXCNT2; RXCNT, COM1's, 0.)
 TRPOLL:         JSR     TRPDEV
                 LDA     COMARM         ; a COM file open?
                 BEQ     TRPOL1
@@ -1733,7 +1613,7 @@ TRPOL1:         LDA     ONGSBF         ; NEWSTT's own test: an event's GOSUB?
                 BCC     NEWST1         ; none taken
                 JMP     GONE4          ; continue with the subroutine
 
-NEWSTT:         LDA     TRPON          ; OO-1: any trap on? (5 cycles, none)
+NEWSTT:         LDA     TRPON          ; OO-2: any trap on? (5 cycles, none)
                 BNE     TRPOLL
 NEWST1:         TSX                    ; SAVSTK: both stacks
                 STX     SAVSTK
@@ -2072,8 +1952,8 @@ POPHSR:         TXA
 
 ; --- RUN (GWMAIN.ASM 2018) -------------------------------------------------------------
 
-; RUN: from the start (RUNC, which returns to NEWSTT at TXTTAB-1); RUN line:
-; cleared, then GOTO it with NEWSTT to return to; RUN "file": LRUN (res/far4.s).
+; RUN: from the start (RUNC, which returns to NEWSTT at TXTTAB-1); RUN line: cleared, then GOTO it with NEWSTT
+; to return to; RUN "file": LRUN (DSKCOM.ASM).
 RUN:            BNE     :+
                 JMP     RUNC
 :               CMP     #LINCON
@@ -2088,10 +1968,9 @@ CONRUN:         JSR     CLEARC         ; TXTPTR kept
 
 ; --- GOSUB, RETURN (GWMAIN.ASM 2049, 2154) -------------------------------------------
 
-; GOSUB line: the entry (CURLIN, and the text after the line number, for
-; RETURN; no event's flag, CX 0), then GOTO's search. GOSPSH makes the entry
-; from CX and TXTPTR, for GOSUB and for an event's GOSUB (GOSUB2, P3's since
-; 7g: p3/bimisc.s).
+; GOSUB line: the entry (CURLIN, and the text after the line number, for RETURN; no event's flag, CX 0), then
+; GOTO's search. GOSPSH makes the entry from CX and TXTPTR, for GOSUB and for an event's GOSUB (GOSUB2, the
+; statements': BIMISC.ASM).
 GOSUB:          LDA     #3
                 JSR     GETSTK
                 JSR     LINGET
@@ -2189,13 +2068,11 @@ GOTO2:          LDA     CONSAV
 USERR:          LDA     #ERRUS
                 JMP     ERROR
 
-; RETURN [line]: every FOR and WHILE above the GOSUB's entry dropped (FNDFOR
-; with a variable no entry has), then its line and text back, and the rest
-; of the GOSUB statement skipped; RETURN line goes there instead, from here.
-; With no GOSUB entry, RETURN without GOSUB, the stack cut at what stopped
-; the walk. (The 8086 leaves SAVSTK just past the GOSUB's token: so here.)
-; An event's GOSUB entry (GOSUB2's, its trap's flag address not 0) has P3
-; take the stop off its trap (RTNTRP: RSTTRP, if the trap is on).
+; RETURN [line]: every FOR and WHILE above the GOSUB's entry dropped (FNDFOR with a variable no entry has), then
+; its line and text back, and the rest of the GOSUB statement skipped; RETURN line goes there instead, from
+; here. With no GOSUB entry, RETURN without GOSUB, the stack cut at what stopped the walk. (The 8086 leaves
+; SAVSTK just past the GOSUB's token: so here.) An event's GOSUB entry (GOSUB2's, its trap's flag address not 0)
+; has the statements take the stop off its trap (RTNTRP: RSTTRP, if the trap is on).
 RETURN:         LDA     TXTPTR
                 STA     RTNTXT
                 LDA     TXTPTR+1
@@ -2216,7 +2093,7 @@ RTRNOK:         LDA     #2             ; past the token
                 LDY     #1
                 ORA     (FORPTR),Y
                 BEQ     NOTEVT         ; not ON event GOSUB's
-                JSR     RTNTRP         ; its stop taken off (P3: RSTTRP)
+                JSR     RTNTRP         ; its stop taken off (the statements: RSTTRP)
 NOTEVT:         LDY     #2             ; the GOSUB's line in CX,
                 LDA     (FORPTR),Y     ; its text in DX
                 STA     RCL
@@ -2326,48 +2203,6 @@ COPNUM:         JSR     VMOVE
                 STA     RDH
                 RTS
 
-;@@ res/bistrs.s
-; BISTRS.ASM, translated: the string core, resident (hw/oodos.md, "The plan,
-; phase 7"). With GWMAIN.ASM's LET of a string (LETSTR, the string half of
-; LETCN6) and MATH1.ASM's GETBCD:
-;
-;   STRCMP                     compare, for DOCMP
-;   STRCPY STRINI STRAD2       a copy; space and DSCTMP for a result
-;   STRLIT STRLTI STRLT2       a literal's descriptor (in the text: no copy)
-;   PUTNEW PUTTMP              DSCTMP to a temporary, the FAC at it
-;   STROUI DSOUT STRPRT        print a zero-ended text, or the FAC's string
-;   GETSPA GARBAG GARBA2 DVARS space in the string space, collecting it
-;   CAT MOVINS MOVSTR          concatenation
-;   FRESTR FREFAC FRETMP FRETMS temporaries freed (and their space, if lowest)
-;   LEN ASC CHR$ SPACE$        the functions, as LEFT$ RIGHT$ MID$ INSTR FRE
-;
-; A string is its descriptor: the length, then the address of the data. The
-; FAC holds the address of a descriptor (FACLO), VALTYP 3. A descriptor is in
-; a variable, an array, or one of the NUMTMP temporaries at TEMPST, which a
-; function's result goes into (PUTNEW) and its user frees (FRETMP), last
-; first. The data is in the program's text (a literal), in a buffer below
-; TXTTAB, or in the string space: down from MEMSIZ, FRETOP the highest free
-; byte. GETSPA takes from FRETOP; when it can't, the collector (GARBA2) moves
-; every string still named by a descriptor to the top, the highest first, and
-; GETSPA tries once more: then Out of string space.
-;
-; Registers as the 8086's: BX (RBL), DX (RDL) and CX (RCL) are pointers when
-; the 8086's are, used as (RBL),Y. Where the 8086 keeps a descriptor on its
-; stack across an evaluation, here it is the BASIC stack; across GETSPA,
-; whose collection moves data (never descriptors), it is S1 and S2, which the
-; collector doesn't touch.
-;
-; STR$ VAL HEX$ OCT$ are in P1 (p1/strfn.s), through the F_ stubs here.
-; MID$ as a statement (LHSMID) and STRING$ are P3's (7b step a2), with
-; their stubs in res/far3.s; MIDRST is LHSMID's too. PRINT USING's entry
-; (LEFTUS, p3/bistrs.s, 7b step d) jumps to LEFT2. The collector walks DEF FN's parameter blocks too
-; (7b step b): PARM1, the active function's, and those of the functions it
-; was called from, on the BASIC stack (p3/gweval.s FNDOER), chained from
-; PRMSTK; their state (PRMSTK, PRMLEN, PARM1, PRMLN2, FUNACT) is here, after
-; DSCTMP, as GWDATA.ASM has it: a descriptor at DSCTMP or above isn't a
-; temporary (LETSTR, FNDOER's NOCPRS).
-;@@
-
 ; --- LET of a string (GWMAIN.ASM 2305, LETCN6's string half) -----------------
 
 ; From LET, PTR at the variable's descriptor, the FAC a string. A new copy
@@ -2468,12 +2303,10 @@ RESTRP:         LDA     RDL
                 STA     RDL
                 JMP     ERRESM
 
-; NTOERR (GWMAIN.ASM 2384): ON event GOSUB line (ONGOTP, p3/gwsts.s: C
-; clear, CH the event's id, CL the line numbers it takes, 1): each line's
-; link set as its event's GOSUB line (SETGSB), line 0 clearing it; a line not
-; there is Undefined line number, more lines than CL Syntax error. The 8086
-; keeps CX and its count on its stack round LINGET and FNDLN1: ONGCX and
-; ONGCNT here. Not an event (C set): ON's numeric form, NTONGS.
+; NTOERR (GWMAIN.ASM 2384): ON event GOSUB line (ONGOTP, GWSTS.ASM: C clear, CH the event's id, CL the line
+; numbers it takes, 1): each line's link set as its event's GOSUB line (SETGSB), line 0 clearing it; a line not
+; there is Undefined line number, more lines than CL Syntax error. The 8086 keeps CX and its count on its stack
+; round LINGET and FNDLN1: ONGCX and ONGCNT here. Not an event (C set): ON's numeric form, NTONGS.
 NTOERR:         JSR     ONGOTP         ; ON event GOSUB?
                 BCS     NTONGS         ; not an event trap
                 LDA     RCL            ; save the event's id (CH) and the
@@ -2534,7 +2367,7 @@ ISGOSU:         LDA     RDL
 LOOPON:         DEC     RCL
                 BNE     :+
                 LDA     RCH            ; done: GOTO or GOSUB, for the home
-                STA     ONTOK          ; block's stub to start (p8/far3.s)
+                STA     ONTOK          ; block's stub to start (BIMISC.ASM)
                 RTS
 :               JSR     LINGT2         ; past a line number
                 CMP     #','
@@ -2543,10 +2376,9 @@ LOOPON:         DEC     RCL
 
 ; --- RETURN's event part (GWMAIN.ASM 2172) ----------------------------------------------
 
-; RTNTRP: from the home block's RETURN (p8/gwmain.s RTRNOK), FORPTR at the
-; GOSUB entry's flag address, which isn't 0 (an ON event GOSUB's: GOSUB2).
-; The 8086's POP BX, and if the trap is on (F_TRPO), RSTTRP: the stop GOTRP
-; put on it taken off, so a request kept meanwhile is taken now.
+; RTNTRP: from RETURN (GWMAIN.ASM RTRNOK), FORPTR at the GOSUB entry's flag address, which isn't 0 (an ON event
+; GOSUB's: GOSUB2). The 8086's POP BX, and if the trap is on (F_TRPO), RSTTRP: the stop GOTRP put on it taken
+; off, so a request kept meanwhile is taken now.
 RTNTRP:         LDA     (FORPTR)       ; BX: the trap's flag
                 STA     RBL
                 LDY     #1
@@ -2633,13 +2465,11 @@ GOERR:          JMP     ERROR          ; GWMAIN.ASM 2535 GOERR
 
 ; --- AUTO (GWMAIN.ASM 2546) ------------------------------------------------------------------
 
-; AUTO: the first line 10 unless given (LINSPC: n, or "." for DOT), the
-; increment 10 unless given after a comma; a comma alone, AUTINC's old one.
-; An increment of 0 is Illegal function call; anything after it, Syntax
-; error. Then AUTINC, AUTFLG (the increment's two bytes ORed, nonzero, as
-; the 8086's AL) and AUTLIN, and back: the stub drops NEWSTT's return and
-; goes to MAIN. Z on entry is CHRGTR's: the statement's end. The first line
-; is kept in AUFST (P3's), where the 8086 keeps it on its stack.
+; AUTO: the first line 10 unless given (LINSPC: n, or "." for DOT), the increment 10 unless given after a comma;
+; a comma alone, AUTINC's old one. An increment of 0 is Illegal function call; anything after it, Syntax error.
+; Then AUTINC, AUTFLG (the increment's two bytes ORed, nonzero, as the 8086's AL) and AUTLIN, and back: the stub
+; drops NEWSTT's return and goes to MAIN. Z on entry is CHRGTR's: the statement's end. The first line is kept in
+; AUFST, where the 8086 keeps it on its stack.
 AUTOP:          PHP                    ; (the flags kept round the moves)
                 LDX     #10            ; DX = 10
                 STX     RDL
@@ -2735,10 +2565,6 @@ SKPMRF:         JSR     DATA
                 BNE     SKPMRF
                 BRA     DOCOND
 
-;@@ p1/gwmain.s
-; GWMAIN.ASM's LINE INPUT, INPUT and READ, translated, in block P1
-; (hw/oodos.md, "The plan, phase 7"):
-;
 ;   LINEP           LINE INPUT [;]["prompt";]v$: the line as it was typed
 ;   INPUTP          INPUT [;]["prompt";|,]v[,v...]: a line typed, checked
 ;                   whole first (pass 1: each value's type and the count,
@@ -2749,30 +2575,15 @@ SKPMRF:         JSR     DATA
 ;   QTINP           the prompt
 ;   SCNVAL          a value from the data: a string (quoted, or to a comma,
 ;                   or to a colon in DATA) or a number ($FIN)
-;
-; The home block's INPUT, LINE and READ stubs (p8/gwmain.s) far call these.
-; The 8086 holds two text pointers, the variable list's and the data's (the
-; line typed, or the DATA statements), swapping them with XTHL; every
-; routine reads at TXTPTR, so here XTHL swaps TXTPTR with OTHPTR. What the
-; 8086 keeps on its stack is in this block's RAM: the list's start
-; (VLSTRT; pass 2's data starts at BUFMIN), the variable (INPVAR), the
-; value's type (INPTYP). A return with C set is INPUT's ^C (STPEND, the
-; resident caller's). The graphics LINE is 7e's: Advanced Feature.
-;
-; A file's (7c): INPUT # (FILSTI) has P4's FILINP set PTRFIL to the file,
-; then goes on as INPUT's pass 2 with BUFMIN's comma for its data, and each
-; value is P4's FILIND (SCNVAL's ISFLIO), an item read from the file into
-; BUF in one far call. LINE INPUT # is P4's DLINE, whole.
-;@@
 
 ; --- LINE INPUT (GWMAIN.ASM 2636) ------------------------------------------------
 
-LINEP:          CMP     #INPUT_TK      ; LINE alone: GLINE, the graphics' (7e)
+LINEP:          CMP     #INPUT_TK      ; LINE alone: GLINE, the graphics'
                 BEQ     :+
                 JMP     ADVERR
 :               JSR     SYNCHR
                 .byte   INPUT_TK
-                CMP     #'#'           ; DLINE, a file's (P4's)
+                CMP     #'#'           ; DLINE, a file's
                 BNE     :+
                 JSR     DLINE
                 CLC
@@ -2809,10 +2620,9 @@ XTHLC:          JSR     XTHL
 
 ; --- INPUT (GWMAIN.ASM 2713) -----------------------------------------------------
 
-; FILSTI (GWMAIN.ASM 2709): INPUT #: the file set up for input (P4's FILINP,
-; past its comma), the variable list kept, and BUFMIN's comma as the data,
-; at INPCN3, as pass 2 (a file's values are read one at a time, each when
-; its variable wants it: SCNVAL's FILIND).
+; FILSTI (GWMAIN.ASM 2709): INPUT #: the file set up for input (FILINP, past its comma), the variable list kept,
+; and BUFMIN's comma as the data, at INPCN3, as pass 2 (a file's values are read one at a time, each when its
+; variable wants it: SCNVAL's FILIND).
 FILSTI:         JSR     FILINP
                 LDA     TXTPTR         ; PUSH BX: the variable list
                 STA     VLSTRT
@@ -3084,15 +2894,12 @@ XTHL:           LDA     TXTPTR
 
 ; --- SCNVAL (GWMAIN.ASM 2916) ----------------------------------------------------
 
-; A value at TXTPTR+1 for the variable PTRGET (or PTRGTN) last found,
-; VALTYP its type. A string: quoted, to its quote; else to a comma, or, in
-; DATA, a colon, its trailing spaces dropped (STRLT2 with CH ","). Unquoted
-; it may be all digits: only the variable's type decides. A number: $FIN
-; ($FINDB for a double). DOASIG: in pass 2 (INPPAS not 0), assigned to
-; INPVAR as LET assigns (INPCOM). A file's value is P4's FILIND (DSKCOM.ASM),
-; which reads it from the file and makes it, TXTPTR kept; the variable's
-; type, which FILIND's GETYPR gives the 8086's DOASIG on its stack, is in
-; INPTYP first (VALTYP changes as the value is made).
+; A value at TXTPTR+1 for the variable PTRGET (or PTRGTN) last found, VALTYP its type. A string: quoted, to its
+; quote; else to a comma, or, in DATA, a colon, its trailing spaces dropped (STRLT2 with CH ","). Unquoted it
+; may be all digits: only the variable's type decides. A number: $FIN ($FINDB for a double). DOASIG: in pass 2
+; (INPPAS not 0), assigned to INPVAR as LET assigns (INPCOM). A file's value is FILIND (DSKCOM.ASM), which reads
+; it from the file and makes it, TXTPTR kept; the variable's type, which FILIND's GETYPR gives the 8086's DOASIG
+; on its stack, is in INPTYP first (VALTYP changes as the value is made).
 SCNVAL:         STZ     INPPAS         ; pass 1: scanned only
 SCNVL1:         JSR     ISFLIO
                 BEQ     :+
@@ -3138,28 +2945,18 @@ DOASIG:         LDA     INPPAS
                 ADC     #3
                 JMP     INPCOM
 
-;@@ p1/peek.s
-; GWMAIN.ASM's PEEK, in block P1 (hw/oodos.md, "The plan, phase 7": 7c's
-; tail), beside FRQINT (p1/strfn.s), reached from FUNDSP by the resident
-; PEEK (res/bistrs.s), back through LABBCK:
-;
 ;   PEEK     PEEK(address): the byte at DEF SEG's segment x 16 + the
 ;             address, as an integer
 ;
-; The 8086 loads ES from SAVSEG and asks the OEM's PEKFLT first. Here the
-; byte comes straight from the CPU's own address when the segment is 0 and
-; the address is below $C000 (the program's blocks 0-2: VARPTR's results);
-; any other comes from P5's DSBYTE, the OEM's router (p5/seed.s), one far
-; call more: blocks 0-2 by another segment, an allocated block or banks 9-B
-; by GX_BLOCK, the rest by function 83; bank 8 the screen page in screen
-; mode (7d3: the active page, up to its reach), else Illegal function call.
-; IBM's BASVAR words, which PEKFLT gave in place of some of BASIC's own, aren't
-; given (the owner, 2026-11-18: ledger.txt): VARPTR serves.
-;@@
+; The 8086 loads ES from SAVSEG and asks the OEM's PEKFLT first. Here the byte comes straight from the CPU's own
+; address when the segment is 0 and the address is below $C000 (the program's blocks 0-2: VARPTR's results); any
+; other comes from DSBYTE, the OEM's router (OEMGFX.ASM), one call more: blocks 0-2 by another segment, an
+; allocated block or banks 9-B by GX_BLOCK, the rest by function 83; bank 8 the screen page in screen mode (the
+; active page, up to its reach), else Illegal function call. IBM's BASVAR words, which PEKFLT gave in place of
+; some of BASIC's own, aren't given: VARPTR serves.
 
-; PEEK: the FAC (PARCHK's) the address; FRQINT: -32768..65535, unsigned.
-; PRODIR inline: a protected program's direct line is Illegal function
-; call (GIODSK.ASM's; P3 has it, P1 not).
+; PEEK: the FAC (PARCHK's) the address; FRQINT: -32768.65535, unsigned. PRODIR inline: a protected program's
+; direct line is Illegal function call (GIODSK.ASM's; the statements have it, the math not).
 PEEK:          JSR     FRQINT         ; BX
                 LDA     CURLIN         ; PRODIR: direct (CURLIN $FFFF)
                 AND     CURLIN+1
@@ -3184,19 +2981,12 @@ PEEK:          JSR     FRQINT         ; BX
                 JSL     B_DSBYTE
                 JMP     SNGFLT
 
-;@@ p3/poke.s
-; GWMAIN.ASM's POKE, in block P3 (hw/oodos.md, "The plan, phase 7": 7c's
-; tail), reached by its home block stub (p8/far3.s):
-;
 ;   POKE     POKE address, byte: the byte to DEF SEG's segment x 16 + the
 ;             address
 ;
-; As PEEK (p1/peek.s): straight to the CPU's own address under segment 0
-; below $C000, else by P5's DSBYTE (p5/seed.s), the OEM's POKFLT's place;
-; there a byte OODOS's function 83 won't write, and bank 8 outside the
-; screen page (7d3: in screen mode the active page, up to its reach), are
-; Illegal function call.
-;@@
+; As PEEK (GWMAIN.ASM): straight to the CPU's own address under segment 0 below $C000, else by DSBYTE
+; (OEMGFX.ASM), the OEM's POKFLT's place; there a byte OODOS's function 83 won't write, and bank 8 outside the
+; screen page (in screen mode the active page, up to its reach), are Illegal function call.
 
 ; POKE (GWMAIN.ASM 3062): the address (FRMQNT: DX), kept on the 6502's
 ; stack as the 8086 keeps it on its own; PRODIR; ","; the byte (GETBYT).
@@ -3228,8 +3018,8 @@ POKE:          JSR     FRMQNT
 
 ; --- FRMQNT (GWMAIN.ASM 3076) -------------------------------------------------------------
 
-; A formula, then FRQINT (P1's: 32768..65535 taken as such), the value in
-; DX: FRCINT's BX, which the 8086 exchanges into DX.
+; A formula, then FRQINT (32768.65535 taken as such), the value in DX: FRCINT's BX, which the 8086
+; exchanges into DX.
 FRMQNT:         JSR     FRMEVL
                 JSR     FRQINT
                 LDA     RBL
@@ -3237,20 +3027,6 @@ FRMQNT:         JSR     FRMEVL
                 LDA     RBH
                 STA     RDH
                 RTS
-
-;@@ p1/strfn.s
-; BISTRS.ASM's string functions that need P1's number conversions, in block
-; P1 (hw/oodos.md, "The plan, phase 7"), with GWMAIN.ASM's FRQINT:
-;
-;   STR$ (STR) OCT$ (STRO) HEX$ (STRH)   a number to text, the text a string
-;   VAL                                   a string's number, by $FINDB
-;   FRQINT                                OCT$ and HEX$'s -32768..65535, and
-;                                         an entry for P3's FRMQNT (CLEAR's)
-;
-; FUNDSP reaches them through the resident core's F_ stubs (res/bistrs.s),
-; back through LABBCK, which puts the text pointer back: so they may move
-; TXTPTR, as the 8086's do BX. They call the resident string core by JSR.
-;@@
 
 ; FRQINT (GWMAIN.ASM 3084): the FAC to an integer, 32768..65535 taken as
 ; that less 65536.
@@ -3273,18 +3049,14 @@ FRQINT:         JSR     GETYP
 
 ; --- RENUM (GWMAIN.ASM 3108 RESEQ) ----------------------------------------------------------
 
-; RESEQP: RENUM [new][, [old][, inc]]: the lines from old on (0, all of
-; them, if not given) numbered from new (10) by inc (10). "." for new or
-; old is DOT (LINSPC). Illegal function call for an increment of 0, for a
-; new number at or below a line kept (the first line numbered new or more
-; would come before the first line renumbered), and for a last number past
-; 65529; all checked before anything changes. Then SCCLIN turns each line
-; number in the text into a pointer to its line (saying "Undefined line"
-; for one not there, which keeps its number), the lines get their new
-; numbers, and SCCPTR turns the pointers back into the lines' numbers, the
-; new ones (SCCALL). The 8086 keeps new, the increment and the first line
-; on its stack; here they are RSNN, RSINC and RSPTR (P3's), and new is CX,
-; old DX, while the arguments are read.
+; RESEQP: RENUM [new][, [old][, inc]]: the lines from old on (0, all of them, if not given) numbered from new
+; (10) by inc (10). "." for new or old is DOT (LINSPC). Illegal function call for an increment of 0, for a new
+; number at or below a line kept (the first line numbered new or more would come before the first line
+; renumbered), and for a last number past 65529; all checked before anything changes. Then SCCLIN turns each
+; line number in the text into a pointer to its line (saying "Undefined line" for one not there, which keeps its
+; number), the lines get their new numbers, and SCCPTR turns the pointers back into the lines' numbers, the new
+; ones (SCCALL). The 8086 keeps new, the increment and the first line on its stack; here they are RSNN, RSINC
+; and RSPTR, and new is CX, old DX, while the arguments are read.
 RESEQP:         PHP                    ; Z: CHRGTR's, the statement's end
                 LDX     #10            ; CX = 10: new, and the increment
                 STX     RCL
@@ -3437,15 +3209,12 @@ SCCALL:         JSR     SCCPTR
 
 ; --- DEPTR, SCCPTR (GWMAIN.ASM 3316, 3221) -----------------------------------------------
 
-; DEPTR: if GOTO and the rest have turned line numbers into pointers
-; (PTRFLG), back to numbers, before the program moves. SCCPTR: each PTRCON
-; becomes LINCON and its line's number. SCCLIN (7b step c), the other way,
-; for RENUM: PTRFLG set, and each LINCON becomes PTRCON and a pointer to
-; the zero before its line; one to a line not there is left as it is, with
-; "Undefined line number 100 in 20" (CRDONZ first; " in" the scanned line's
-; number, SCNLN). The one special case: ON ERROR GOTO 0's 0 stays a
-; LINCON, so RENUM doesn't change it. (The 8086 enters SCCLIN by skipping
-; SCCPTR's XOR AL,AL, so AL is nonzero: here PTRCON, as GOTO2 sets it.)
+; DEPTR: if GOTO and the rest have turned line numbers into pointers (PTRFLG), back to numbers, before the
+; program moves. SCCPTR: each PTRCON becomes LINCON and its line's number. SCCLIN, the other way, for RENUM:
+; PTRFLG set, and each LINCON becomes PTRCON and a pointer to the zero before its line; one to a line not there
+; is left as it is, with "Undefined line number 100 in 20" (CRDONZ first; " in" the scanned line's number,
+; SCNLN). The one special case: ON ERROR GOTO 0's 0 stays a LINCON, so RENUM doesn't change it. (The 8086 enters
+; SCCLIN by skipping SCCPTR's XOR AL,AL, so AL is nonzero: here PTRCON, as GOTO2 sets it.)
 DEPTR:          LDA     PTRFLG
                 BNE     SCCPTR
                 RTS
@@ -3558,12 +3327,10 @@ SCNPOP:         LDA     KSRC           ; on from the character after it
                 DECW    TXTPTR
 JSCNXT:         JMP     SCNEXT
 
-; CONDX: LINGT3's way (GWMAIN.ASM 1972): DX = CONLO, the constant CHRGTR has
-; just read, before CHRGTR goes past it (and may read the next constant into
-; CONLO: "GOTO 30 40"; review U2). Z and C as CHRGTR leaves them. OO-1:
-; CONTXT, the end of that constant, kept too (CNTXT2) for MAKPTR, so RENUM
-; changes the reference itself, not a constant after it (the IBM manual's
-; p. 293; the source writes at the last constant CHRGTR read).
+; CONDX: LINGT3's way (GWMAIN.ASM 1972): DX = CONLO, the constant CHRGTR has just read, before CHRGTR goes past
+; it (and may read the next constant into CONLO: "GOTO 30 40";. Z and C as CHRGTR leaves them. OO-2:
+; CONTXT, the end of that constant, kept too (CNTXT2) for MAKPTR, so RENUM changes the reference itself, not a
+; constant after it (the IBM manual's p. 293; the source writes at the last constant CHRGTR read).
 CONDX:          LDA     CONLO
                 STA     RDL
                 LDA     CONLO+1
@@ -3638,26 +3405,24 @@ OLDOPT:         JMP     CHRGTR         ; GWMAIN.ASM 3363: the terminator
 
 ; --- RANDOMIZE (GWMAIN.ASM 3383) ----------------------------------------------------------
 
-; RANDOMIZE n: n as an integer (-32768..32767) in RNDX+1 and RNDX+2 (OO-1:
-; past them, its single's bytes folded, FACLO's two and FACM1 with FACEXP),
-; then RNDMN2 (RND(1)'s step). RANDOMIZE alone: "Random Number Seed
-; (-32768 to 32767)? " and a line typed (QINLIN), read by $FIN; anything
-; after the number asks again. The text pointer is kept on the 6502's stack,
-; as the 8086 keeps BX on its own; C set back for a ^C (QINLIN's C: OODOS's
-; ^C breaks inside it, res/oem.s, so it comes back clear).
+; RANDOMIZE n: n as an integer (-32768.32767) in RNDX+1 and RNDX+2 (OO-2: past them, its single's bytes folded,
+; FACLO's two and FACM1 with FACEXP), then RNDMN2 (RND(1)'s step). RANDOMIZE alone: "Random Number Seed (-32768
+; to 32767)? " and a line typed (QINLIN), read by $FIN; anything after the number asks again. The text pointer
+; is kept on the 6502's stack, as the 8086 keeps BX on its own; C set back for a ^C (QINLIN's C: OODOS's ^C
+; breaks inside it, GIOKYB.ASM, so it comes back clear).
 RANDOMP:        BEQ     INPRG          ; no argument: ask
                 JSR     FRMEVL
                 LDA     TXTPTR+1
                 PHA
                 LDA     TXTPTR
                 PHA
-                JSR     GETYP          ; OO-1: a single or a double FRCINT would
+                JSR     GETYP          ; OO-2: a single or a double FRCINT would
                 BMI     @int           ; refuse (the IBM manual's p. 286 takes any
                 BEQ     @int           ; number) seeds from its single's bytes
                 LDA     FACEXP         ; folded, where the source's FRCINT gives
-                CMP     #$90           ; Overflow (a default, for the owner's
+                CMP     #$90           ; Overflow (a default, for
                 BCC     @lo            ; veto); what it takes, and a string, as
-                BNE     @fold          ; before. By the value (review round 1,
+                BNE     @fold          ; before. By the value (
                 LDA     FACM1          ; F6): 32,768 to 65,535.99: only -32768
                 CMP     #$80           ; to -32768.49 rounds into the integers
                 BNE     @fold          ; (the mantissa $800000-$80007F, negative)
@@ -3832,25 +3597,6 @@ TRMNXT:         PLX                    ; CURLIN back, A kept
                 STX     CURLIN+1
                 JMP     FORTRM
 
-;@@ p1/fin.s
-; Number input, in block P1 (hw/oodos.md, "The plan, phase 7"): the text at
-; TXTPTR to the FAC, for VAL, INPUT and READ, and for digits typed where
-; they weren't tokenised. From MATH1.ASM and MATH2.ASM:
-;
-;   $FIN $FINDB           the number, its own type or double (MATH1)
-;   $FIDIG                a digit more (MATH2)
-;   $FINEX                the exponent (MATH2)
-;   $FINE                 times 10^(exponent - digits past the point) (MATH1)
-;   $FIND $FINS           "#" and "!" (MATH2)
-;   $CHKEL                "E" of ELSE or EQV, not an exponent (MATH1)
-;   $CONI2                -32768 back to an integer (MATH1)
-;
-; and GWMAIN.ASM's $FLGOC (FINOVC), which $FIN returns through: OVCSTR says
-; whether an overflow was printed, for INPUT, and the overflow mode goes back
-; to normal. The 8086 keeps DI, CX, SI and DX through these; here they are
-; FINDI, FINCX, FINSI and FINDX in zero page (gwbasic.inc).
-;@@
-
 ; FINOVC (GWMAIN.ASM 3535, $FLGOC): whether an overflow was printed to
 ; OVCSTR, and the overflow mode back to normal ($CLROV). Keeps A and the
 ; flags.
@@ -3862,26 +3608,6 @@ FINOVC:         PHP
                 PLA
                 PLP
                 RTS
-
-;@@ p1/trans.s
-; The functions, in block P1 (hw/oodos.md, "The plan, phase 7"), from
-; MATH1.ASM and MATH2.ASM:
-;
-;   $SQR                    square root, a bit at a time (MATH1)
-;   $FPWR XTON              x^y, and x^n by squaring (MATH1)
-;   $EXP                    e^x by Hart 1302 (MATH1)
-;   $LOG                    by Hart 2524 (MATH2)
-;   $SIN $COS $TAN RR       by Hart 3341, reduced in double precision (MATH1)
-;   $ATAN                   by Hart 4940 (MATH1)
-;   $POLY $POLYX            Horner's rule, and x*P(x^2) (MATH2)
-;   $RND                    the linear congruential generator (MATH2)
-;
-; The resident core's FUNDSP reaches them through its stubs (res/mathfar.s),
-; ^ through FPWRQ. The 8086 keeps x and partial results on its stack; here
-; numbers go on the BASIC stack (PUSHF, POPR) and flags and return addresses
-; on the 6502's, in the 8086's order. $POLY's x and coefficient pointer are
-; in zero page (PX, PCP, PCN): it is never re-entered.
-;@@
 
 ; $CLROV (GWMAIN.ASM 3544): the overflow mode back to normal. A and the flags
 ; kept.
@@ -3895,9 +3621,9 @@ TRYAGN:         .byte   "?Redo from start", 13, 10, 0
 GOSTEX:         .byte   "GO ", 0       ; CHKRES's words
 TOTEX:          .byte   "TO", 0
 SUBTEX:         .byte   "UB", 0
-LINM:           .byte   "Undefined line number ", 0 ; GWMAIN.ASM 3286 (7g's G6, F9: the manual's p. 293 words)
+LINM:           .byte   "Undefined line number ", 0 ; GWMAIN.ASM 3286 (the manual's p. 293 words)
 
-RANMES:         .byte   "Random Number Seed (-32768 to 32767)", 0 ; GWMAIN.ASM 3412; OO-1: the IBM manual's case (pp. 286-287)
+RANMES:         .byte   "Random Number Seed (-32768 to 32767)", 0 ; GWMAIN.ASM 3412; OO-2: the IBM manual's case (pp. 286-287)
 
 .data
 
@@ -3913,7 +3639,7 @@ INPPAS:         .res    1              ; 0 pass 1, else pass 2
 INPQM:          .res    1              ; "? " after the prompt (the 8086's TEMPA+1)
 PARCNT:         .res    1              ; the brackets open (the 8086's CH)
 
-CNTXT2:         .res    2              ; CONDX's CONTXT (OO-1)
+CNTXT2:         .res    2              ; CONDX's CONTXT (OO-2)
 SCNLN:          .res    2              ; SCNPLN: the line being scanned (the 8086's DX)
 
 ONGCX:          .res    2              ; ON event GOSUB: CL, CH (the 8086 keeps CX on its stack)
@@ -3923,4 +3649,4 @@ RSINC:          .res    2              ; its increment (INC)
 RSPTR:          .res    2              ; the first line renumbered (old's)
 AUFST:          .res    2              ; AUTO: its first line, till the rest is read
 
-RUNPND:         .res    1              ; OO-1: bit 7, run once the line is in (MAIN, FINIH)
+RUNPND:         .res    1              ; OO-2: bit 7, run once the line is in (MAIN, FINIH)

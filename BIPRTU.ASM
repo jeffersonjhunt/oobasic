@@ -1,4 +1,7 @@
-; BIPRTU.ASM @@HEADER@@ pieces: p3/biprtu.s
+; Derived from Microsoft GW-BASIC (1983).
+; Copyright (c) Microsoft Corporation. MIT licence, see LICENSE.
+;
+; BIPRTU.ASM: PRINT USING. Microsoft's BIPRTU.ASM, translated from the 8086 to the 65816.
 
 .include "OOBASIC.INC"
 
@@ -11,35 +14,17 @@ CURNCY          = '$'                  ; the floating currency sign
 
 .code
 
-;@@ p3/biprtu.s
-; BIPRTU.ASM, PRINT USING's driver, in block P3 (hw/oodos.md, "The plan,
-; phase 7"), reached from P1's PRINT and LPRINT (p1/gio86.s JPRINU):
-;
 ;   PRINUS    PRINT USING f$; list: f$ scanned for its fields, each value of
 ;             the list printed in the next field, the text between fields
 ;             printed as it is; f$ used again from its start while values
 ;             are left
 ;   PLSPRT    a "+" that turned out to be no field's, printed
 ;
-; The fields: "!" a string's first character, "&" all of it, "\ \" its
-; first 2 + n characters (n the spaces between), "#" a digit's place, "." the
-; point, "+" a sign before or after, "-" a minus after, "**" leading "*"s,
-; "$$" a floating "$", "**$" both, "," commas every three digits, "^^^^"
-; E format; "_" prints the next character as it is. A number is formatted
-; by P1's PUFOUT (p1/fout.s): a nested far call.
-;
-; The 8086 keeps the scan in BX, CX and DX and swaps BX with the text
-; pointer: here the scan has its own zero page (USP, USCH, USCL, USDL, USDH:
-; the 8086's BX, CH, CL, DL, DH), which nothing else touches, so the 8086's
-; pushes of CX and DX round FRMEVL have no counterpart, and the text pointer
-; is TXTPTR throughout. What it keeps on its stack across the list is
-; P3's RAM: the format's descriptor (USDSC), and the flags it pushes, the
-; list ended (Z, USEND) and a line's end wanted (C, USCR).
-;
-; The far call rule: PRINUS ends by jumping to FINPRT, resident code whose
-; RTS returns through the far call to P1's PRINT; its errors (FCERR, SNERR,
-; FRMEVL's) reset the 6502's stack.
-;@@
+; The 8086 keeps the scan in BX, CX and DX and swaps BX with the text pointer: here the scan has its own zero
+; page (USP, USCH, USCL, USDL, USDH: the 8086's BX, CH, CL, DL, DH), which nothing else touches, so the 8086's
+; pushes of CX and DX round FRMEVL have no counterpart, and the text pointer is TXTPTR throughout. What it keeps
+; on its stack across the list is RAM: the format's descriptor (USDSC), and the flags it pushes, the list ended
+; (Z, USEND) and a line's end wanted (C, USCR).
 
 ; --- PRINUS (BIPRTU.ASM 44) ------------------------------------------------------------
 
@@ -277,12 +262,12 @@ ENDNUM:         LDA     USEND          ; POPF
                 BEQ     :+
                 JMP     FLDFIN
 :               JSR     FRMEVL         ; the value
-                LDA     USCL           ; at most 24 digits (OO-1: the point not
+                LDA     USCL           ; at most 24 digits (OO-2: the point not
                 BEQ     :+             ; counted, the IBM manual's p. 272; the
                 DEC     A              ; source counts it)
 :               CLC
                 ADC     USDL
-                TAX                    ; (review round 1, F8: a leading "+" and
+                TAX                    ; (F8: a leading "+" and
                 LDA     USDH           ; the floating "$" are places, not digits)
                 AND     #$0C
                 CMP     #$08           ; "+" before: bit 3 alone

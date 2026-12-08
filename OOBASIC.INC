@@ -1,11 +1,18 @@
 ; Derived from Microsoft GW-BASIC (1983).
 ; Copyright (c) Microsoft Corporation. MIT licence, see LICENSE.
 ;
-; GW-BASIC's zero page, tokens and shared names (hw/oodos.md, "The plan,
-; phase 7"), from the spike's (oodos/spike/gwbasic/). OODOS gives a program
-; $00-$EF at fixed addresses (hw/oodos.md, "Zero page"); this uses $00-$EF,
-; in the ranges below. Every module includes it, resident or banked: the
-; blocks share the resident core's zero page, so it is all equates here.
+; OOBASIC.INC: what every module shares: the zero page, the tokens, the macros, and OODOS.ASM's numbers. The names are
+; Microsoft's (GWDATA.ASM, GWRAM.ASM, OEM.H, IBMRES.ASM, BINTRP.H); the macros and the 65816's part are this project's
+; own.
+;
+; The program runs on the OO-2's 65816 in native mode, A, X and Y 8 bits but where a routine says. D is the direct page
+; ("zero page" in the comments, this file's equates). DBR is the workspace's bank: the interpreter's RAM at its foot,
+; from $0100, so no RAM address has a high byte of 0, which PTRFIL and the like keep for "none"; BASIC's program,
+; variables and strings above it ("the TPA"). The code and its tables are in two banks of their own (FARCALL.ASM), and
+; some RAM in another, reached by long addresses (the segment FARRAM).
+;
+; In the comments throughout, "the 8086" or "the source" is Microsoft's; a number after a Microsoft file's name is a line
+; there; "OO-2:" or "(OO-2)" marks where this differs from it; "the manual" is IBM's BASIC 3.0 manual.
 ;
 ; The 8086 source keeps the 8080's register pairs (HL in BX, DE in DX, BC in
 ; CX). Here they are zero page pseudo-registers in the 8086's byte order, so
@@ -26,8 +33,8 @@
 ; calls has no counterpart.
 ;
 ; Pointers. The 8086 passes addresses of numbers in BX, DI and SI, and they
-; may point at the FAC. OODOS's rule 2 forbids 16-bit pointers to zero page
-; (a 65C816's direct page can move), so here a number in zero page is named
+; may point at the FAC. A 16-bit pointer can't reach zero page here
+; (it is in bank 0, the RAM isn't), so here a number in zero page is named
 ; by its zero page address in X, and one in memory by PTR (or PTR2), used as
 ; (PTR),Y.
 ;
@@ -40,10 +47,10 @@
 ; Two stacks. The 8086 keeps BASIC's temporaries (the formula evaluator's
 ; operands and operators) on the CPU stack beside return addresses. Here the
 ; return addresses stay on the 6502's stack and the data go on the BASIC
-; stack at SSP (SPUSH and SPOP in bimisc.s), which grows down through the
+; stack at SSP (SPUSH and SPOP in BIMISC.ASM), which grows down through the
 ; TPA, so a deep formula costs page 1 only its return addresses.
 
-.setcpu "65816"                        ; OODOS 2.x's build (CPU816, below): 8-bit A, X and Y throughout
+.setcpu "65816"                        ; OODOS's build (below): 8-bit A, X and Y throughout
 .a8
 .i8
 
@@ -59,7 +66,7 @@ RCH             = $07
 RSI             = $08                  ; SI, 2 bytes
 RDI             = $0A                  ; DI, 2 bytes
 RBP             = $0C                  ; BP, 2 bytes
-PTR             = $F0                  ; CPU816: in the page's top 16 bytes (below), its bank byte after it
+PTR             = $F0                  ; In the page's top 16 bytes (below), its bank byte after it
 
 ; --- Math scratch and state ($10-$1F) ---------------------------------------
 T0              = $10                  ; T0-T7: one routine's work bytes
@@ -119,10 +126,10 @@ ERRFLG          = $83                  ; the last error's number
 ERRLIN          = $84                  ; its line
 ONELIN          = $86                  ; ON ERROR's line
 STKLOW          = $88                  ; how low the BASIC stack may grow
-SYNPTR          = $F3                  ; CPU816: SYNCHR's return address and its bank (below)
+SYNPTR          = $F3                  ; SYNCHR's return address and its bank (below)
 PTR2            = $8C                  ; a second pointer into memory
 
-; --- The rest of the math, in P1 ($90-$9F) ----------------------------------
+; --- The rest of the math ($90-$9F) -----------------------------------------------
 FINDI           = $90                  ; $FIN: the 8086's DI, digits past the point (XTON: N)
 FINCX           = $92                  ; its CX: $FFFF before a point, 0 after
 FINSI           = $94                  ; its SI: the exponent's sign, 0 or $FF
@@ -130,16 +137,14 @@ FINDX           = $95                  ; its DX: the exponent typed
 FINNEG          = $97                  ; the number's sign: $FF for a "-"
 FINDIG          = $98                  ; the digit $FIDIG adds
 PX              = $99                  ; $POLY's x, 4 bytes
-PCP             = $F9                  ; CPU816: $POLY's coefficient pointer and its bank (below)
-PCN             = $C4                  ; CPU816 (GW4): KRP's 1.x place, so GXP has $9D-$9F (below)
+PCP             = $F9                  ; $POLY's coefficient pointer and its bank (below)
+PCN             = $C4                  ; KRP's OODOS 1.x place, so GXP has $9D-$9F (below)
 
 ; --- Variables and strings ($A0-$BF): BIPTRG.ASM's and BISTRS.ASM's ----------
 ;
-; The workspace, from TXTTAB up: the program, the simple variables (VARTAB),
-; the arrays (ARYTAB) to STREND, free space, then the strings down from
-; MEMSIZ, the lowest at FRETOP+1. The pointers the search and the string
-; space use most are here; the rest (MEMSIZ, TEMPST, DSCTMP, NAMBUF, DEFTBL)
-; are fixed RAM (res/biptrg.s, res/bistrs.s).
+; The workspace, from TXTTAB up: the program, the simple variables (VARTAB), the arrays (ARYTAB) to STREND, free
+; space, then the strings down from MEMSIZ, the lowest at FRETOP+1. The pointers the search and the string space
+; use most are here; the rest (MEMSIZ, TEMPST, DSCTMP, NAMBUF, DEFTBL) are fixed RAM (BIPTRG.ASM, BISTRS.ASM).
 VARTAB          = $A0                  ; the simple variables
 ARYTAB          = $A2                  ; the arrays
 STREND          = $A4                  ; the first byte past them
@@ -160,15 +165,14 @@ S1              = $BB                  ; a string routine's descriptor (or point
 S2              = $BD                  ; and a second
 SLEN            = $BF                  ; and a length
 
-; --- Program entry, listing and the console ($C0-$D5): step I1's ------------
+; --- Program entry, listing and the console ($C0-$D5) -------------------------------
 ;
-; CRUNCH and BUFLIN (P2) keep in zero page what the 8086 keeps in DX, CX and
-; on its stack while they call CHRGTR, LINGET and $FIN, which use the
-; pseudo-registers; the console's column and device are here because every
-; character out tests them.
+; CRUNCH and BUFLIN keep in zero page what the 8086 keeps in DX, CX and on its stack while they
+; call CHRGTR, LINGET and $FIN, which use the pseudo-registers; the console's column and device are here because
+; every character out tests them.
 KDP             = $C0                  ; CRUNCH's and BUFLIN's deposit pointer (the 8086's DX; CX)
 KCNT            = $C2                  ; the bytes left there (CX; BUFLIN's DH); CRUNCH: then the count
-KRP             = $F6                  ; CPU816: the reserved word table's pointer and its bank (below)
+KRP             = $F6                  ; The reserved word table's pointer and its bank (below)
 KSRC            = $C6                  ; the text pointer saved while a word is tried
 DONUM           = $C8                  ; CRUNCH: 0 a number, 1 a line number, $FF in a name
 DORES           = $C9                  ; CRUNCH: crunching stopped (DATA); BUFLIN: quote, DATA, REM
@@ -184,137 +188,102 @@ LSTLIN          = $D4                  ; LIST: the line being listed
 BUFLEN          = 255                  ; OEM.H: a line's characters (BUF)
 KBFLEN          = BUFLEN + BUFLEN / 4  ; GWMAIN.ASM: the crunch buffer (KBUF), somewhat larger
 
-; --- The statements ($D8-$DF): step I2's -------------------------------------
+; --- The statements ($D8-$DF) -------------------------------------------------------
 ;
-; FNDFOR and FNDWND walk the BASIC stack's FOR, GOSUB and WHILE entries
-; (res/gwmain.s) with FORPTR, as the 8086 walks its own stack with BX.
+; FNDFOR and FNDWND walk the BASIC stack's FOR, GOSUB and WHILE entries (GWMAIN.ASM) with FORPTR, as the 8086
+; walks its own stack with BX.
 FORPTR          = $D8                  ; an entry on the BASIC stack
 
-; --- 7b step a2's ($1A) --------------------------------------------------------
+; --- OPTION BASE ($1A) ---------------------------------------------------------------------------
 ;
-; OPTION BASE's flag, which the resident CLEARC resets (GWDATA.ASM's OPTFLG).
+; OPTION BASE's flag, which CLEARC resets (GWDATA.ASM's OPTFLG).
 OPTFLG          = $1A                  ; nonzero once OPTION BASE has set a base
 
-; --- 7b step b's ($E2-$E5) -----------------------------------------------------
+; --- DEF FN ($E2-$E5) ------------------------------------------------------------------------
 ;
-; DEF FN's state that the resident PTRGET and GARBA2 test on their every pass
-; (GWDATA.ASM's; the rest, PARM1 and the counts, is fixed RAM: res/bistrs.s).
+; DEF FN's state, which PTRGET and GARBA2 test on their every pass (GWDATA.ASM's; the rest, PARM1 and the counts,
+; is fixed RAM: BISTRS.ASM).
 TEMP9           = $E2                  ; GARBA2: the parameter block being walked (a pointer)
 NOFUNS          = $E4                  ; zero if no user function is being evaluated
 PRMFLG          = $E5                  ; PTRGET: PARM1 still to search before the variables
 PRMSIZ          = 100                  ; GWDATA.ASM: the bytes for a function's parameters (PARM1, PARM2)
 
-; --- 7b step c's ($E6-$EA) -----------------------------------------------------
+; --- AUTO ($E6-$EA) ------------------------------------------------------------------------
 ;
-; AUTO's state (GWDATA.ASM's), which the resident MAIN, SCRTCH and CNTCCN
-; test or clear, P2's EDENT2 sets and P3's AUTO and MAIN part read.
+; AUTO's state (GWDATA.ASM's), which MAIN, SCRTCH and CNTCCN test or clear, EDENT2 sets and AUTO and MAIN part
+; read.
 AUTFLG          = $E6                  ; AUTO on: nonzero; in MAIN, "*" or " " as offered
 AUTLIN          = $E7                  ; the line AUTO offers next
 AUTINC          = $E9                  ; AUTO's increment
 
-; --- 7b step d's ($59-$5E) ---------------------------------------------------
+; --- PRINT USING ($59-$5E) ------------------------------------------------------------------------
 ;
-; PRINT USING's scan of its format (BIPRTU.ASM's BX, CH, CL, DL and DH; p3/
-; biprtu.s), kept across FRMEVL, LEFT$ and P1's PUFOUT: only PRINUS uses them.
+; PRINT USING's scan of its format (BIPRTU.ASM's BX, CH, CL, DL and DH), kept across FRMEVL, LEFT$
+; and PUFOUT: only PRINUS uses them.
 USP             = $59                  ; BX: the next character of the format
 USCH            = $5B                  ; CH: the format's characters left
 USCL            = $5C                  ; CL: places after the point, the point counted; a string's width
 USDL            = $5D                  ; DL: places before the point (BGSTRF: the count kept)
 USDH            = $5E                  ; DH: the field's flags (PUFOUT's A)
 
-; --- 7b step e's ($EC-$ED): the event traps ----------------------------------
+; --- The event traps ($EC-$ED) -------------------------------------------------------
 ;
-; OO-1: the 8086 tests ONGSBF at NEWSTT, which its interrupts' sources raise
-; through EVTRP. The OO-1's sources are polled, never raised in an interrupt
-; (hw/oodos.md, "The plan, phase 7": 7b), so NEWSTT tests TRPON alone, and only
-; while it is nonzero polls the sources and then ONGSBF (res/gwmain.s TRPOLL).
-; P3 keeps TRPON as the traps' T_ON bits change (p3/bimisc.s ONTRP, OFFTRP,
-; INITRP). Both bytes are exported (res/gwmain.s), for the label file that
-; test_gwbasic_stmts writes them by.
-TRPON           = $EC                  ; OO-1: nonzero while any event trap is on (T_ON)
+; OO-2: the 8086 tests ONGSBF at NEWSTT, which its interrupts' sources raise through EVTRP. The OO-2's sources
+; are polled, never raised in an interrupt, so NEWSTT tests TRPON alone, and only while it is nonzero polls the
+; sources and then ONGSBF (GWMAIN.ASM TRPOLL). BIMISC.ASM keeps TRPON as the traps' T_ON bits change
+; (BIMISC.ASM ONTRP, OFFTRP, INITRP).
+TRPON           = $EC                  ; OO-2: nonzero while any event trap is on (T_ON)
 
-; 7g (G1, ON COM(n)): COMARM, a LOWRAM byte (res/oem.s; no zero page byte is
-; free: 7g's review r1, R2), which NEWSTT's poll tests with TRPTST: bits 0-1
-; COM1 and COM2 open (P4's COMOPN sets them, COMCLS clears them), bits 2-3
-; their counts to be taken afresh, not trapped (P4 at OPEN, P3 as COM(n) goes
-; from OFF to ON: R13), bit 7 "look" with either (so the poll far calls the
-; home block's HPOLL at once, which clears 2-3 and 7).
+; (ON COM(n)): COMARM, a byte of RAM (GWDATA.ASM), which NEWSTT's poll tests with
+; TRPTST: bits 0-1 COM1 and COM2 open (COMOPN sets them, COMCLS clears them), bits 2-3 their counts to be taken
+; afresh, not trapped (the file code at OPEN, the statements as COM(n) goes from OFF to ON), bit 7 "look" with
+; either (so the poll calls HPOLL at once, which clears 2-3 and 7).
 CA_OPEN         = $01                  ; COM1's; COM2's the next bit up
 CA_FRESH        = $04                  ; COM1's; COM2's the next bit up
 CA_LOOK         = $80
 
-; --- 7c's, the file layer ($DA-$DD) ---------------------------------------------
+; --- the file layer ($DA-$DD) ------------------------------------------------------------------
 ;
-; The sequential files (block P4, hw/oodos.md, "The plan, phase 7": 7c, V1's
-; route (c)): every file's FDB, its FCB and its 128-byte buffer are in P4's
-; own RAM, and only P4's code touches them. PTRFIL (above) is a file's FDB
-; address there (in $C800-$F7FF, so its high byte is neither 0, the console,
-; nor $FF, LPT1). What resident code needs is these bytes: OUTDO sends a
-; file's bytes as a run (RUNBUF, res/oem.s), handed to P4 in one far call
-; when it is full and at FINPRT, and keeps the file's column as P4's DSKSOT
-; keeps F_POS, for PTRGPS (P1).
-FDBP            = $DA                  ; P4: an FDB (the 8086's SI in the file code)
+; Each file's FDB, its FCB and its 128-byte buffer are GIO86.ASM's (FDBTAB). PTRFIL (above) is the FDB's address: its high
+; byte is neither 0, the console, nor $FF, LPT1. OUTDO sends a file's bytes as a run (RUNBUF, GWDATA.ASM), handed over
+; when it is full and at FINPRT, and keeps the file's column as DSKSOT keeps F_POS, for PTRGPS.
+FDBP            = $DA                  ; The file code: an FDB (the 8086's SI in the file code)
 FILPOS          = $DC                  ; PTRFIL's file's column: F_POS, as OUTDO's run moves it
 RUNLEN          = $DD                  ; the bytes in RUNBUF not yet sent to PTRFIL's file
-RUNSIZ          = 32                   ; RUNBUF's size (res/oem.s)
+RUNSIZ          = 32                   ; RUNBUF's size (GIOKYB.ASM)
 
-; --- 7c's LOAD, SAVE and MERGE ($DE, $DF, $EB) ------------------------------------
+; --- LOAD, SAVE and MERGE ($DE, $DF, $EB) -----------------------------------------------------
 ;
-; What the resident core, the home block and the blocks test of a program
-; being loaded or saved (GWDATA.ASM's NLONLY and PROFLG), and (OO-1) whether
-; file 0, LOAD's, SAVE's and MERGE's own, is open, so the resident FINPRT
-; far calls P4 to close it only when it is. In zero page: no fixed RAM.
-; ($E0, free to the program, is the flat test harness's: test/harness.s.)
+; What is tested of a program being loaded or saved (GWDATA.ASM's NLONLY and PROFLG), and (OO-2) whether file 0, LOAD's,
+; SAVE's and MERGE's own, is open, so FINPRT closes it only when it is.
 NLONLY          = $DE                  ; bit 7: no file closed (LOAD ,R); bit 0: not file 0 (a load under way)
 PROFLG          = $DF                  ; nonzero: the program is protected (a SAVE ,P loaded)
-F0OPN           = $EB                  ; OO-1: nonzero while file 0 is open (p4/gio86.s FALLOC, FFREE; $EE until
-                                       ;   7c's tail, which wanted $EE-$EF whole for GXT)
+F0OPN           = $EB                  ; OO-2: nonzero while file 0 is open (GIO86.ASM FALLOC, FFREE; $EE until
+                                       ;   which wanted $EE-$EF whole for GXT)
 LBOERN          = 23                   ; GWDATA.ASM's Line buffer overflow
 ERRFDR          = 66                   ; and Direct statement in file
-; --- 7c's tail: OOLIB's gxmem in block P5 ($8E-$8F, $E0-$E1, $EE-$EF) -----------
+; --- The graphics and the sound ($9D-$9F, $E0-$E1, $EE-$EF, $5F) --------------------------------
 ;
-; P5's seed (hw/oodos.md, "The plan, phase 7": 7c's tail) links OOLIB's
-; gxmem.s, whose zero page is three words (lib/zpgxmem.s's GXP, GXQ, GXT).
-; GW-BASIC's zero page is all equates, so a .zeropage segment of the
-; library's would land on $00: they are here instead, and p5/seed.s exports
-; them to gxmem (.globalzp). Only P5 touches them. ($E0-$E1 is the flat test
-; harness's too, test/harness.s, but the flat image has no P5.)
-GXP             = $9D                  ; CPU816 (GW4): the graphics cursor's byte in the aperture, a long pointer
-                                       ;   ([GXP]: its bank byte at $9F, PCP's and PCN's 1.x places; p5/p5.inc's GXA)
+; GXQ and MUP share a word: the graphics and the sound never call each other.
+GXP             = $9D                  ; The graphics cursor's byte in the aperture, a long pointer
+                                       ;   ([GXP]: its bank byte at $9F, PCP's and PCN's OODOS 1.x places; OOBASIC.INC's GXA)
 GXQ             = $E0                  ; a second: DSADR's segment
 GXT             = $EE                  ; gxmem's scratch (GX_BLOCK's bit)
 
-; --- 7f's: OOLIB's music in block P7 ($E0-$E1) -------------------------------------
-;
-; P7 links OOLIB's mu.s (7f's plan; on sound card revision 3, the card's music
-; for SOUND and PLAY), whose zero page is one word, MUP (lib/zpmu.s's): an alias of
-; GXQ, exported by p7/sound.s (.globalzp, as p5/seed.s exports GXQ). The rule
-; that makes the sharing safe: P5 never calls P7, and P7 never holds MUP
-; across a far call (the library's calls make none), so neither block finds
-; the other's value there.
-MUP             = GXQ                  ; mu.s's block pointer (MU_BLOCK's; P7's APPEND)
+MUP             = GXQ                  ; mu.s's block pointer (MU_BLOCK's; APPEND)
 
-; 7f, BASIC's background music buffer (the manual's p. 253): 32 notes, the one
-; sounding with them; ON PLAY(n)'s n 1-32. P7's (p7/sound.s, p7/event.s).
+; BASIC's background music buffer (the manual's p. 253): 32 notes, the one sounding with them; ON PLAY(n)'s n 1-32.
 MUQMAX          = 32
 
-; 7f (the owner's answer 20): nonzero once this run has used sound (SOUND,
-; BEEP and the bell, PLAY, the driver's start: P7 sets it), so P3's INITRP
-; far calls P7's SNDINI at CLEARC only then, and a CHAIN or RUN with no
-; sound makes no crossing for it; SNDINI clears it. $5F is free: no
-; module's equate names it (PRINT USING's USP-USDH end at $5E), and no
-; image's code (the resident core, P1-P8 with OOLIB's modules linked in)
-; reaches it, by a scan of every zero page operand (7f's record).
+; Nonzero once this run has used sound, so INITRP calls SNDINI at CLEARC only then; SNDINI clears it.
 SNDUSE          = $5F
 
-; --- 7c's CHAIN ($D6, $D7) -------------------------------------------------------
+; --- CHAIN ($D6, $D7) -------------------------------------------------------------------------
 ;
-; A CHAIN under way (GWDATA.ASM's CHNFLG and MRGFLG, set by P4's CHAINP,
-; p4/fiveo.s): the resident REASON collects no strings while it is, CLEARC
-; leaves FRETOP (the variables kept lie just above it), and for CHAIN MERGE
-; the DEF types and the files; P2's line entry leaves FRETOP (LEVFRE); the
-; end of file 0's load goes to CHNRET; ERROR and start-up clear both. In
-; zero page: no fixed RAM.
+; A CHAIN under way (GWDATA.ASM's CHNFLG and MRGFLG, set by CHAINP, FIVEO.ASM): REASON collects no strings while
+; it is, CLEARC leaves FRETOP (the variables kept lie just above it), and for CHAIN MERGE the DEF types and the
+; files; line entry leaves FRETOP (LEVFRE); the end of file 0's load goes to CHNRET; ERROR and
+; start-up clear both.
 CHNFLG          = $D6                  ; nonzero: a CHAIN is under way
 MRGFLG          = $D7                  ; nonzero: a CHAIN MERGE
 
@@ -326,30 +295,28 @@ MD_APP          = 8                    ; append
 FC_ASC          = 0                    ; an ASCII file
 FC_BIN          = 1                    ; a binary one (BSAVE, a tokenised SAVE)
 FL_BKC          = $80                  ; F_BAKC holds the next input byte
-NMFILE          = 3                    ; OO-1: the files a program may open (1-3), and file 0 (P4's table)
-KYBQLN          = 32                   ; the keyboard queue's size, a power of 2 (res/oem.s's KYBQ)
+NMFILE          = 3                    ; OO-2: the files a program may open (1-3), and file 0 (the file code's table)
+KYBQLN          = 32                   ; the keyboard queue's size, a power of 2 (GWDATA.ASM KYBQ)
 
-; 7c's devices as files (GIOTBL.ASM's numbers, p4/giotbl.s): F_DEV and FILDEV
-; of a device are negative, its place in DEVTBL; a disk's are 0-16.
+; Devices as files (GIOTBL.ASM's numbers): F_DEV and FILDEV of a device are negative, its place in
+; DEVTBL; a disk's are 0-16.
 NDEV            = 8                    ; $_NDEV: the devices that aren't disks
 DEVKYB          = $FF                  ; $_KYBD: the keyboard (input)
 DEVSCN          = $FE                  ; $_SCRN: the screen (output)
 DEVCON          = $FD                  ; $_CONS: the console, raw (output)
-DEVLP1          = $FC                  ; $_LPT1 (LPT2 $FB, LPT3 $FA: no driver, OO-1)
-DEVCM1          = $F9                  ; $_COM1 (COM2 $F8: no driver, OO-1)
+DEVLP1          = $FC                  ; $_LPT1 (LPT2 $FB, LPT3 $FA: no driver, OO-2)
+DEVCM1          = $F9                  ; $_COM1 (COM2 $F8: no driver, OO-2)
 
-; The FDB (MSDOSU's file data block, its fields in their order), in P4's
-; RAM: OO-1, a CP/M FCB of 36 bytes where MS-DOS's of 38 is (DR, the name
-; and type, EX S1 S2 RC, the allocation, CR, R0-R2), and no F_NEXT (the
-; FDBs are a fixed table, not a chain in the string space), nor the unused
-; F_NULn. The random files' fields follow the buffer; their FIELD buffers
-; are in the TPA (the plan), so FD_DAT isn't here: p4/gio86.s's FDDAT holds
-; each one's address, by the file's number.
+; The FDB (MSDOSU's file data block, its fields in their order): OO-2, a CP/M FCB of 36 bytes where
+; MS-DOS's of 38 is (DR, the name and type, EX S1 S2 RC, the allocation, CR, R0-R2), and no F_NEXT (the FDBs are
+; a fixed table, not a chain in the string space), nor the unused F_NULn. The random files' fields follow the
+; buffer; their FIELD buffers are in the string space, so FD_DAT isn't here: GIO86.ASM FDDAT holds each one's
+; address, by the file's number.
 F_NUM           = 0                    ; the file number, 0-3
 F_MODE          = 1                    ; the mode (MD_*); 0: the FDB is free
 F_FCB           = 2                    ; the FCB, 36 bytes
 F_CLOC          = 38                   ; sequential: records read or written; random: the last + 1
-                                       ;   (OO-1, F3: its top byte F_CLOCH, past the random fields)
+                                       ;   (OO-2: its top byte F_CLOCH, past the random fields)
 F_ORCT          = 40                   ; the bytes in the buffer (input: when read; output: so far)
 F_BREM          = 41                   ; the bytes left to read in it
 F_CODE          = 42                   ; FC_ASC or FC_BIN
@@ -361,21 +328,21 @@ F_POS           = 47                   ; the column
 FDBSIZ          = 48                   ; the device-independent part's size
 DATOFS          = 48                   ; the record's buffer, 128 bytes (DATPSC)
 FD_SIZ          = DATOFS + 128         ; random: the record's length
-FD_LOGH         = FD_SIZ + 2           ; OO-1 (F3): the logical record's top byte (the source's FD_PHY,
+FD_LOGH         = FD_SIZ + 2           ; OO-2: the logical record's top byte (the source's FD_PHY,
                                        ;   the physical record in the buffer, which nothing set; its
                                        ;   second byte unused)
 FD_LOG          = FD_LOGH + 2          ; the logical record (its low 16 bits)
 FD_OPS          = FD_LOG + 2           ; the place in the record
-F_CLOCH         = FD_OPS + 2           ; OO-1 (F3, the owner's answer 4): F_CLOC's top byte, 24 bits
+F_CLOCH         = FD_OPS + 2           ; OO-2: F_CLOC's top byte, 24 bits
 FDBLEN          = F_CLOCH + 1          ; an FDB's bytes (185)
 DATPSC          = 128                  ; a record's bytes
 FCB_DV          = F_FCB + 0            ; the drive: 0 the current one, 1 A:
 FCB_FN          = F_FCB + 1            ; the name, 8 bytes, then the type, 3
-FCB_EX          = F_FCB + 12           ; OO-1: CP/M's EX, S1, S2, RC
+FCB_EX          = F_FCB + 12           ; OO-2: CP/M's EX, S1, S2, RC
 FCB_NR          = F_FCB + 32           ; CP/M's CR, the next record (MS-DOS's NR)
 FCB_RN          = F_FCB + 33           ; CP/M's R0-R2, the random record (MS-DOS's 4 bytes)
 
-; The disk device's functions (GIO86U's G_*: DSKDSP's entries, p4/giodsk.s).
+; The disk device's functions (GIO86U's G_*: DSKDSP's entries, GIODSK.ASM).
 G_EOF           = 0
 G_LOC           = 2
 G_LOF           = 4
@@ -392,31 +359,29 @@ G_GCW           = 24
 G_BIN           = 26
 G_BOT           = 28
 
-; The traps' flags (BIMISC.ASM; the routines shift them: don't change) and
-; TRPTBL's events (OEM.H, GWSTS.ASM): 3 bytes each, the flag and the GOSUB
-; line's pointer (its link), in event id order: the pen, the 20 keys (7f:
-; the manual's 14 and KEY 15-20's, contiguous: the owner's answer 9), the 2
-; COM ports, the 4 triggers, and (OO-1, 7f: the source has neither) PLAY and
-; TIMER.
+; The traps' flags (BIMISC.ASM; the routines shift them: don't change) and TRPTBL's events (OEM.H, GWSTS.ASM): 3
+; bytes each, the flag and the GOSUB line's pointer (its link), in event id order: the pen, the 20 keys (the
+; manual's 14 and KEY 15-20's, contiguous), the 2 COM ports, the 4 triggers, and (OO-2: the source has neither)
+; PLAY and TIMER.
 T_ON            = 1                    ; the trap is on
 T_STOP          = 2                    ; stopped: a request is remembered, not taken
 T_REQ           = 4                    ; requested: the event has happened
-NMKEYT          = 20                   ; OEM.H's 14 function key traps; 7f: KEY 15-20 too
+NMKEYT          = 20                   ; OEM.H's 14 function key traps; KEY 15-20 too
 NMCOMT          = 2                    ; the COM ports
 NMPENT          = 1                    ; the light pens
 NMSTRT          = 4                    ; the joystick triggers
-NMPLYT          = 1                    ; 7f: PLAY's
-NMTIMT          = 1                    ; 7f: TIMER's
+NMPLYT          = 1                    ; PLAY's
+NMTIMT          = 1                    ; TIMER's
 NUMTRP          = NMKEYT + NMCOMT + NMPENT + NMSTRT + NMPLYT + NMTIMT
 PENOFF          = 0                    ; GWSTS.ASM: each class's first event id
 KEYOFF          = PENOFF + NMPENT
 COMOFF          = KEYOFF + NMKEYT
 STROFF          = COMOFF + NMCOMT
-PLYOFF          = STROFF + NMSTRT      ; 7f
-TIMOFF          = PLYOFF + NMPLYT      ; 7f
+PLYOFF          = STROFF + NMSTRT
+TIMOFF          = PLYOFF + NMPLYT
 .assert NUMTRP <= 32, error, "TRPTST's operation holds an event id in 5 bits"
 NMKEYF          = 10                   ; GWSTS.ASM: the soft keys (KEY n,"text"), 1-10
-NMKEYD          = 6                    ; 7f: KEY 15-20, the keys a program defines
+NMKEYD          = 6                    ; KEY 15-20, the keys a program defines
 
 ; --- Value types ------------------------------------------------------------
 VT_INT          = 2
@@ -616,7 +581,7 @@ PMAP_XS         = $9E
 PALETTE_XS      = $9F
 LCOPY_XS        = $A0
 CALLS_XS        = $A1
-ERDEVS_XS       = $A2                  ; OO-1: ERDEV$, a token past the statements (a formula's only)
+ERDEVS_XS       = $A2                  ; OO-2: ERDEV$, a token past the statements (a formula's only)
 CVI_XF          = $81
 CVS_XF          = $82
 CVD_XF          = $83
@@ -641,7 +606,7 @@ TOPCON          = 2 * (ATN_FN - ONEFUN) + 2 ; ...ATN: these take a single
 DATCO           = DATA_TK - ':'        ; $DATCO and $REMCO, CRUNCH's
 REMCO           = REM_TK - ':'
 
-FDB_HI          = $01
+FDB_HI          = $01                  ; the lowest high byte of an FDB's address in PTRFIL
 
 ; --- 16-bit helpers ---------------------------------------------------------
 .macro  INCW    addr
@@ -689,69 +654,45 @@ FDB_HI          = $01
 :
 .endmacro
 
-; --- OODOS 2.x: the 65816 build (CPU816) -------------------------------------
+; --- The 65816 --------------------------------------------------------------------------------
 ;
-; hw/future/gwbasic2.md, section 1 (option (a), the owner's answer 1) and
-; section 2 (L1, answer 2): the same sources, assembled with -D CPU816, run on
-; the OO-2's 65816 in native mode with A, X and Y 8 bits, D the direct page
-; (this file's zero page equates) and DBR the workspace's bank, which holds
-; the interpreter's RAM at its foot (from $0100: no RAM address has a high
-; byte of 0, which PTRFIL and the like keep for "none") and BASIC's
-; workspace above it. The code and its tables are in two code banks: bank A
-; the resident core, P1-P4 and P8, linked as one; bank B P5-P7 (BANKB, from
-; -D BLOCK_p5 to _p7). Without CPU816 every name and macro below is 1.x's
-; own bytes (the gate: 1.x's images byte for byte as before).
-;
-;   CS        LDA CS TABLE,X: a table in code read by its address (the 8086's
-;             CS: override). 1.x's absolute; CPU816 a long address in the
-;             code's bank (DBR is the workspace's).
-;   CPTR(p)   LDA CPTR(KRP),Y: through a pointer that only ever points into
-;             code (the reserved words, POLY's coefficients, FOUT's powers):
-;             1.x's (p); CPU816 [p], its bank byte after it, set at start-up
-;             (816/start.s) to bank A, where every such table is.
-;   JMPI v    JMP (v) through a vector in RAM: native mode would read it from
-;             bank 0; here from the workspace, every register and flag kept.
-;   TABY o,t  o t,Y (o LDA, CMP, AND, ORA, EOR, ADC or SBC) on a table in code:
-;             the 65816 has no long,Y, so through X, every register and flag
-;             kept but N and Z, which are o's.
+;   CS        LDA CS TABLE,X: a table in code read by its address (the 8086's CS: override): a long address.
+;   CPTR(p)   LDA CPTR(KRP),Y: through a pointer that only ever points into code (the reserved words, POLY's
+;             coefficients, FOUT's powers): [p], its bank byte after it, set at start-up (START.ASM) to bank A, where
+;             every such table is.
+;   JMPI v    JMP (v) through a vector in RAM: native mode would read it from bank 0; here from the workspace, every
+;             register and flag kept.
+;   TABY o,t  o t,Y (o LDA, CMP, AND, ORA, EOR, ADC or SBC) on a table in code: the 65816 has no long,Y, so through X,
+;             every register and flag kept but N and Z, which are o's.
 ;   LDYX t    LDY t,X on a table in code (through A: A, X and C kept).
 ;   LDXY t    LDX t,Y on a table in code (through A: A, Y and C kept).
-;   BRAX t    BRA t, where CPU816's longer code puts t out of BRA's reach:
-;             BRL. BCSX t: BCS t, the same (BCC past a BRL).
-;   STROUTC   STROUT on a string in code (PTR at it): 1.x's STROUT; CPU816's
-;             STROUTC (res/math1.s), which reads it long, [PTR], in bank A.
-;   PTRCODE   after PTR is set at a constant in code (a single or a double)
-;             for a routine that takes RAM too (MOVAC, COMPM, PUCMP): CPU816
-;             copies its 8 bytes to RAM (PTRC8, res/math1.s) and points PTR
-;             there, every register and flag kept; 1.x nothing.
-;   EXIT      JMP WBOOT, the program's end: CPU816's P_TERMCPM to the BDOS,
-;             which 816/bdos.s makes OS_EXIT (OODOS 2.x has no warm boot at
-;             $0200).
-;   TPALO     LDA the TPA's top's low byte (TPAHI its high): 1.x's the base
-;             page's BDOS address (BDOS+1); CPU816's TPATOP, the workspace
-;             bank's last byte (BASIC's VAL zero under it, MEMSIZ under that).
-;   TXSS      TXS: S's high byte is STKHI's, set at start-up, so S stays in
-;             the page 1.x's 8-bit S kept it in (TSX gives its low byte, as
-;             1.x's). A is kept; N and Z are A's after.
+;   BCSX t    BCS t, where t is out of its reach.
+;   STROUTC   (a routine, BISTRS.ASM's) STROUT on a string in bank A's code, PTR at it.
+;   PTRCODE   after PTR is set at a constant in code (a single or a double) for a routine that takes RAM too (MOVAC,
+;             COMPM, PUCMP): copies its 8 bytes to RAM (PTRC8, MATH1.ASM) and points PTR there, every register and flag
+;             kept.
+;   EXIT      the program's end.
+;   TPALO     LDA the low byte of the workspace's last address, TPATOP (TPAHI its high byte).
+;   TXSS      TXS, S's high byte STKHI's, set at start-up: S stays in its page (TSX gives its low byte). A is kept; N and
+;             Z are A's after.
 ;
-; The direct page's top 16 bytes, 1.x's RSXs' ($F0-$FF), are the program's
-; under 2.x: the pointers read long, each with its bank byte, and the stack.
+; The direct page's top 16 bytes: the pointers read long, each with its bank byte, and the stack.
 PTRB            = PTR + 2              ; $F2: PTR's bank (bank A), for CPTR(PTR)
 SYNPTRB         = SYNPTR + 2           ; $F5: SYNCHR's return's bank, PHK's
 KRPB            = KRP + 2              ; $F8: bank A
 PCPB            = PCP + 2              ; $FB: bank A
 STKHI           = $FC                  ; S's high byte, for TXSS
 STKTMP          = $FD                  ; TXSS's A, TABY's X: a macro's byte, held across nothing
-RBPB            = RBP + 2              ; $0E (PTR's in 1.x): FOUT's powers' bank, bank A
+RBPB            = RBP + 2              ; $0E: FOUT's powers' bank, bank A
 .define CS      f:
 .define CPTR(p) [p]
 .global BDOS
-.global TPATOP                         ; the TPA's top: the link's (816a.cfg: TPATOP)
+.global TPATOP                         ; the workspace's last byte (OOBASIC.CFG)
 .global STROUTC, PTRC8
 .macro  PTRCODE
         JSR     PTRC8
 .endmacro
-.global WSEND                          ; the workspace's RAM's end (816/start.s): TXTTAB less 1
+.global WSEND                          ; the workspace's RAM's end (START.ASM): TXTTAB less 1
 .macro  EXIT
         LDY     #P_TERMCPM
         JMP     BDOS
@@ -800,9 +741,6 @@ RBPB            = RBP + 2              ; $0E (PTR's in 1.x): FOUT's powers' bank
         XBA
 .endmacro
 
-.macro  BRAX    t
-        BRL     t
-.endmacro
 .macro  BCSX    t
         BCC     :+
         BRL     t
@@ -824,7 +762,10 @@ RBPB            = RBP + 2              ; $0E (PTR's in 1.x): FOUT's powers' bank
         LDA     STKTMP
 .endmacro
 
-; --- The BDOS numbers (OODOS.ASM) ---
+; --- OODOS.ASM's functions --------------------------------------------------------------------
+;
+; JSR BDOS, the number in Y, A or A and X (high) its argument and result: CP/M's numbers, as OODOS 1.x had them, which
+; OODOS.ASM answers with OODOS 2.x's calls.
 P_TERMCPM       = 0
 C_WRITE         = 2
 L_WRITE         = 5
@@ -860,65 +801,36 @@ DM_VREAD        = 8
 DM_VCOPY        = 10
 CB_FIRE         = $10
 
-;@@ p5/p5.inc
-; Block P5's shared names for the graphics (hw/oodos.md, "The plan, phase
-; 7": 7e1): the project's own. p5/gfx.s sets the modes up (SCREEN 1 and 2,
-; the palette, COLOR, CLS); p5/gfxoem.s has the OEM's pixel routines, which
-; the 1983 source calls and leaves to the OEM (MAPXYC, SCALXY, SETC, READC,
-; the moves); p5/gengrp.s is GENGRP.ASM's statements, translated. Their
-; state is P5's own RAM (BRAM), and zero page only where the source's
-; registers are (the pseudo-registers) and GXP, gxmem's pointer, which is
-; also the graphics cursor's byte (C) while the aperture is in W1.
+; --- The graphics (OEMGFX.ASM, GENGRP.ASM, ADVGRP.ASM) ----------------------------------------
 ;
-; The modes (GMODEV): 0 text (SCREEN 0); 1 SCREEN 1, 320 x 200 in 4
-; colours, a frame of 8 x 8 4-bit tiles on layer 0 (tile n = column + 40 x
-; row, 1,000 tiles and a blank one, 1,000, for the rest of the 64 x 32 map),
-; each pixel shown 2 x 2; 2 SCREEN 2, 640 x 200 in 2, layer 0 mono 640 x
-; 480, graphics row y on rows 2y and 2y + 1, each pixel shown 1 x 2. Both
-; 400 lines, centred by VSCROLL; GW-BASIC's text over them on layer 1.
-; 7e5's SCREEN 10-12 and 7g's SCREEN 13 are the OO-1's (p5/gfx.s's tables).
-
-; p5/gfx.s
-; p5/gfxoem.s
-; p5/gengrp.s
+; The modes (GMODEV): 0 text (SCREEN 0); 1 SCREEN 1, 320 x 200 in 4 colours, a frame of 8 x 8 4-bit tiles on
+; layer 0 (tile n = column + 40 x row, 1,000 tiles and a blank one, 1,000, for the rest of the 64 x 32 map),
+; each pixel shown 2 x 2; 2 SCREEN 2, 640 x 200 in 2, layer 0 mono 640 x 480, graphics row y on rows 2y and 2y +
+; 1, each pixel shown 1 x 2. Both 400 lines, centred by VSCROLL; GW-BASIC's text over them on layer 1. SCREEN
+; 10-12 and SCREEN 13 are the OO-2's (OEMGFX.ASM's tables).
 
 GM_TEXT         = 0                    ; GMODEV: SCREEN 0
 GM_TILE         = 1                    ;   SCREEN 1: the tile frame
 GM_MONO         = 2                    ;   SCREEN 2: the doubled mono rows
-GM_M10          = 3                    ;   7e5, the OO-1's: SCREEN 10, bitmap 256
+GM_M10          = 3                    ;   the OO-2's: SCREEN 10, bitmap 256
 GM_M11          = 4                    ;   SCREEN 11, bitmap 512
-GM_M13          = 6                    ;   7g, the OO-1's: SCREEN 13, bitmap 640
+GM_M13          = 6                    ;   the OO-2's: SCREEN 13, bitmap 640
 TILES           = 1000                 ; SCREEN 1: the frame's tiles, then the blank one
-CSIZE           = 7                    ; C kept by FETCHC: CSAV, its 4 bytes then GXP's 3 (CPU816: its bank byte too)
-; GXA: the graphics cursor's byte, as an operand (LDA GXA, STA GXA,Y): 1.x's (GXP), in W1; OODOS 2.x's (CPU816,
-; GW4) [GXP], GXP a long pointer to the byte itself in the aperture (the mode's surface mapped: p5/gfxoem.s's MAPC),
-; so a move only carries into its bank byte (BANKUP, BANKDN) and no slot is ever moved.
+CSIZE           = 7                    ; C kept by FETCHC: CSAV, its 4 bytes then GXP's 3 (its bank byte too)
+; GXA: the graphics cursor's byte, as an operand (LDA GXA, STA GXA,Y): GXP is a long pointer to it in the aperture, where
+; the video card's memory is mapped.
 .define GXA () [GXP]
-G_CPU           = $4000                ; W1, where slot 1 is (vmem.inc's VM_SLOT_CPU)
-G_BANK          = $4000                ; a card bank (VM_BANK)
+G_CPU           = $4000                ; a bank's first address, as the bank arithmetic has it
+G_BANK          = $4000                ; and its size
 
-;@@ p6/p6.inc
-; Block P6's shared names (hw/oodos.md, "The plan, phase 7": 7d1, the text
-; screen): the project's own. P6 is GW-BASIC's screen: SCNDRV.ASM's driver
-; and editor (p6/scndrv.s), SCNEDT.ASM's INLIN (p6/scnedt.s), the OEM's text
-; routines on the card's port with a one-row cache (p6/oem.s), and the
-; keyboard from the event queue (p6/key.s). Its variables are its own RAM
-; (BRAM), never zero page: TXRUN runs from OUTDO, anywhere, so P6 touches no
-; byte of zero page the interpreter may be using.
+; --- The screen (SCNDRV.ASM, SCNEDT.ASM, OEMSCN.ASM) ------------------------------------------
 ;
-; The 8086's registers, where SCNDRV.ASM keeps its state in them, are bytes
-; of P6's RAM of the same names: xAL xAH (AX), xBL xBH, xCL xCH, xDL xDH (DL
-; the line, DH the column, both from 1, as the source's). A routine's
-; results are in them and in C (the 8086's CF) and Z (ZF) as the source
-; gives them; A, X and Y are the routine's own unless it says.
-
-
-; SCNDRV.ASM's state (GWRAM.ASM's DSEG names)
-
-; SCNDRV.ASM's routines the other modules call
-
-; The OEM's routines (p6/oem.s). (CPU816: P6's PGINIT and FLUSH are PGINIT6 and FLUSH6, since P5's PGINIT and
-; P7's FLUSH share bank B's link with them; 1.x's blocks are links of their own.)
+; OUTDO prints from anywhere, so the screen's variables are RAM, never zero page.
+;
+; The 8086's registers, where SCNDRV.ASM keeps its state in them, are bytes of RAM of the same names: xAL xAH
+; (AX), xBL xBH, xCL xCH, xDL xDH (DL the line, DH the column, both from 1, as the source's). A routine's
+; results are in them and in C (the 8086's CF) and Z (ZF) as the source gives them; A, X and Y are the routine's
+; own unless it says.
 
 NMLINE          = 30                   ; OEM.H's lines: the most rows (WIDTH n,30)
 TRMLNF          = 10                   ; SCNDRV.ASM's terminators
@@ -944,8 +856,9 @@ CHRDWN          = 31
 CHRDEL          = 127
 CHREDT          = 1
 
-; --- shared macros
-; OSB fn, blk: OS_CALL fn, A a block in this layer's far RAM, Y its bank (OSX: C and OSR the call's). 8 bits.
+; --- Macros several files use -----------------------------------------------------------------
+
+; OSB fn, blk: OS_CALL fn, A a block in the far RAM, Y its bank (OSX: C and OSR the call's). 8 bits.
 .macro  OSB     fn, blk
                 LDA     #<fn
                 STA     OSF

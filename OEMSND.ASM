@@ -1,4 +1,8 @@
-; OEMSND.ASM @@HEADER@@ pieces: 816/devram.s(own), 816/snd.s(own), p7/sound.s
+; Partly derived from Microsoft GW-BASIC (1983): SOUND, BEEP and the sound reset, from GWSTS.ASM.
+; Copyright (c) Microsoft Corporation. MIT licence, see LICENSE.
+;
+; OEMSND.ASM: sound on OODOS: notes, the music queue and the bell. The rest is this project's own code, what
+; Microsoft left to the maker of the machine.
 
 .include "OOBASIC.INC"
 .include "os.inc"
@@ -9,25 +13,15 @@
 .import A_BDOS, A_CHKINT, A_CHRGTR, A_FCERR, A_FMULS, A_FRCSNG, A_FRMEVL, A_GETIN2, A_OSX, A_SNERR, COMRST
 .import OSA, OSF, OSR, OSY, PLYN, SYNCHB, TIMOFP, TIMON
 
-PE_STATE        = 3                    ; OOLIB's (include/oolib.inc), as P7 tests them
+PE_STATE        = 3                    ; OOLIB's (include/oolib.inc), as the sound and clock code tests them
 PE_REFUSED      = 4
 PE_FULL         = 5
 
 .segment "CODEB"
 
-;@@ 816/snd.s
-; GW-BASIC's sound under OODOS 2.x (stage GW5: hw/future/gwbasic2.md, section 3, "Sound: SOUND, PLAY, BEEP, ON PLAY";
-; the owner's answer 10). The project's own.
-;
-; P7's SOUND, PLAY, BEEP and ON PLAY (p7/sound.s, p7/play.s, p7/event.s) are 1.x's: they build their own note blocks
-; for the sound card's music sequencer, one voice, the tone generator. On the OO-1 OOLIB's music (lib/mu.s, on
-; function 82) took them to the card; here the same calls, with mu.s's registers and returns, are made on 2.x's
-; sound group (group $11), so P7 is unchanged. The OO-2's card keeps revision 3's note block and its music
-; commands; what 2.x adds is holding the card, and handles where revision 3 had slots.
-;
 ;   SNHOLD    the card held: SND_OPEN, once. GW-BASIC holds it from its first SOUND, PLAY or BEEP until it ends
-;             (SYSTEM: OODOS gives it back), the owner's answer 10, so music plays on after END, for CONT. C set,
-;             and nothing held, if it is refused (no card: E_NODEV; another program holds it: E_BUSY)
+;             (SYSTEM: OODOS gives it back), so music plays on after END, for CONT. C set, and nothing held, if
+;             it is refused (no card: E_NODEV; another program holds it: E_BUSY)
 ;   MU_INIT   music begun (SNHOLD); PE_STATE if begun already, PE_REFUSED if the card can't be held
 ;   MU_QUIT   music stopped (MUSIC_STOP) and every block freed; begun no longer (the card still held)
 ;   MU_STOP   the same, music still begun (SOUND x,0, the break)
@@ -38,12 +32,13 @@ PE_FULL         = 5
 ;   MU_COUNT  A the notes waiting on voice 0 (MUSIC_STATUS's +2-3, held at 255), X music's state (0 stopped, 1
 ;             playing, 2 paused); A = X = 0 if the card can't be asked
 ;   MU_THRESH A n: SOP_MUSIC_THRESH, a MUSIC_COUNT event as the notes waiting fall from n to n - 1 (0 off)
-;   BEEP816   P7's BELLP (BEEP, and ^G on the screen): the card's tone generator, SOP_BEEP, 800 Hz for 250 ms at
-;             the card's own volume, as 1.x's function 82 SN_BEEP; the card held first (BEEP is a first sound too).
+;   BEEP816   BELLP (BEEP, and ^G on the screen): the card's tone generator, SOP_BEEP, 800 Hz for 250 ms at the
+;             card's own volume, as OODOS 1.x's function 82 SN_BEEP; the card held first (BEEP is a first sound too).
 ;             If it can't be held, OODOS's own bell (a BEL to the console: the card's 880 Hz, whoever holds it)
-;   SLEEP1    TM_SLEEP for 1 ms: P7's waits for room (WAITQ, FLUSH) between their looks at the card's count
-;   GPSTAT    IN_STATUS into ISB (816/devram.s): the game port's buttons now (ISB_GAME) and its four paddles
-;             (ISB_PADDLES), STICK's and STRIG's (P7's event.s; the plan's "STICK and STRIG"); 0s if refused
+;   SLEEP1    TM_SLEEP for 1 ms: the sound and clock code's waits for room (WAITQ, FLUSH) between their looks at
+;             the card's count
+;   GPSTAT    IN_STATUS into ISB (OEMSND.ASM): the game port's buttons now (ISB_GAME) and its four paddles
+;             (ISB_PADDLES), STICK's and STRIG's (GWSTS.ASM); 0s if refused
 ;
 ; Each MU_ returns as mu.s's: carry clear and A 0, or carry set and A an error (PE_). A, X and Y used.
 ;
@@ -52,7 +47,6 @@ PE_FULL         = 5
 ; the card's blocks live are the one playing and those queued behind it (+0 not stopped, +1 the queue), the newest
 ; of those loaded; the older ones are freed (SND_FREE) before each load. ROOM's rule (32 notes, each block one note
 ; at least) keeps the blocks live at 32 or fewer.
-;@@
 
 ; --- holding the card -----------------------------------------------------------------------------------------------
 
@@ -117,7 +111,7 @@ BEGUN:          LDA     f:SNON
 
 ; --- MU_BLOCK -------------------------------------------------------------------------------------------------------
 
-MU_BLOCK:       STA     MUP            ; (gwbasic.inc's MUP: the block's pointer)
+MU_BLOCK:       STA     MUP            ; (OOBASIC.INC's MUP: the block's pointer)
                 STX     MUP+1
                 JSR     BEGUN
                 BCS     QX
@@ -367,28 +361,14 @@ SNCMDR:         PHA
                 OSB     SND_CMD, SNCB
                 RTS
 
-;@@ p7/sound.s
-; Block P7 (hw/oodos.md, "The plan, phase 7": 7f, sound, input and events;
-; the space plan's answer 8: the eighth block, allocated at 7f). It links
-; OOLIB's music (../lib/mu.s and physof.s: the Makefile's LIB_p7), its zero
-; page word MUP gwbasic.inc's alias of GXQ, exported here. This file holds
-; GWSTS.ASM's SOUND, BEEP and the sound reset, and the OEM's DONOTE on sound
-; card revision 3's music sequencer: one voice, the card's tone generator,
-; as the PC's one speaker (branch C of the sound device's build):
-;
-;   SNDINI    CLEARC's (P3's INITRP far calls it: RUN, NEW, CLEAR) and
-;             SYSTEM's: PLAY's state to its defaults, then music quit (MU_QUIT,
-;             released) if it was started (the owner's answer 5: each program
-;             starts with the card's music free)
-;   SNDRST    the break's (the resident ITSCTC) and SOUND x,0's: music stopped
-;             and its queue emptied (MU_STOP), if it was started (SOUND x,0
-;             with nothing sounding starts nothing)
-;   SOUNDP    SOUND x,y (the home block's stub, screen mode: the owner's
-;             answer 4), TXTPTR at x
-;   BEEPP     BEEP, and ^G's bell (P6's CBEEP): function 82's SN_BEEP, 800
-;             Hz for 250 ms on the card's tone generator, no claim, in both
-;             modes (the owner's answer 3: the OEM's); BELLP the bell alone,
-;             for P6's CBEEP (^G in screen mode), which prints
+;   SNDINI    CLEARC's (INITRP calls it: RUN, NEW, CLEAR) and SYSTEM's: PLAY's state to its defaults, then music
+;             quit (MU_QUIT, released) if it was started (each program starts with the card's music free)
+;   SNDRST    the break's (ITSCTC) and SOUND x,0's: music stopped and its queue emptied (MU_STOP), if it was
+;             started (SOUND x,0 with nothing sounding starts nothing)
+;   SOUNDP    SOUND x,y (screen mode), TXTPTR at x
+;   BEEPP     BEEP, and ^G's bell (CBEEP): function 82's SN_BEEP, 800 Hz for 250 ms on the card's tone
+;             generator, no claim, in both modes (the OEM's); BELLP the bell alone, for CBEEP (^G in screen
+;             mode), which prints
 ;   DONOTE    the OEM's (GWSTS.ASM's EXTRN): a note (a frequency, or a rest)
 ;             NOTEL us long, gated NOTEG us, into the statement's block: music
 ;             started first (MU_INIT, at a run's first note), MF's or MB's room
@@ -396,32 +376,12 @@ SNCMDR:         PHA
 ;             the statement's end or as BASIC's 32 notes need room (FLUSH)
 ;   MSNOW     the millisecond counter, 32 bits: EVAREA's EV_MS read until two
 ;             reads agree (screen mode), else function 80's FT_COUNT
-;
-; CPU816 (GW5, hw/future/gwbasic2.md, "Sound"): mu.s's calls are 816/snd.s's, on
-; OODOS 2.x's sound group, the card held from the first sound; BELLP its
-; SOP_BEEP; the waits for room sleep a millisecond between looks (TM_SLEEP);
-; MSNOW TM_MS's in both modes (816/bdos.s's FRAME): there is no event area.
-;
-; And the resident core's and the home block's hand-offs (7f's U1; their code
-; is p7/event.s's):
-;
-;   EVP7      EVPOLL's: an event that isn't a key's, Y its slot's offset in
-;             the queue (EVAREA + EV_QUEUE + Y): EK_SOUND SNDEV's (ON
-;             PLAY(n)); EK_CTL STREV's (U6); the rest dropped
-;   TRPPOL    retired (an RTS, p7/event.s)
-;   JOYFP     PEN(n), STICK(n), STRIG(n) from FUNDSP (the resident JOYF)
-;   XFUNP     the home block's ERDEVP: PLAY(n) (p7/play.s PLAYN); DATE$,
-;             TIME$, TIMER (p7/time.s), A the token
-;   PLONP     PLAY ON's (p7/event.s): no remembered trap with the buffer empty
-;
-; The far call rule: each returns by RTS, or ends in an error.
-;@@
 
 ; --- SNDINI, SNDRST (GWSTS.ASM 822, 840) -----------------------------------------------------
 
-; SNDINI: BEATS 120, MSCALE 3 (MN), MMODE 0 (MF), NOTELN and NOTE1L 4,
-; OCTAVE 4; then the sound off (SNDRST's) and, OO-1, music quit.
-SNDINI:         JSR     COMRST         ; 7g: an OPEN ^C broke off, put back (R3)
+; SNDINI: BEATS 120, MSCALE 3 (MN), MMODE 0 (MF), NOTELN and NOTE1L 4, OCTAVE 4; then the sound off (SNDRST's)
+; and, OO-2, music quit.
+SNDINI:         JSR     COMRST         ; an OPEN ^C broke off, put back
                 LDA     #120
                 STA     BEATS
                 LDA     #3
@@ -432,13 +392,13 @@ SNDINI:         JSR     COMRST         ; 7g: an OPEN ^C broke off, put back (R3)
                 STA     NOTE1L
                 STA     OCTAVE
                 STZ     DRVON
-                STZ     SNDUSE         ; (the owner's answer 20)
-                STZ     GWC            ; (OO-1, sound card revision 3: the count, the block, the threshold)
+                STZ     SNDUSE
+                STZ     GWC            ; (OO-2, sound card revision 3: the count, the block, the threshold)
                 STZ     PLYST
                 JSR     BLKNEW
                 LDA     #$FF
                 STA     THNOW
-                LDA     TIMON          ; (7f: SYSTEM's too: ON TIMER's hook off)
+                LDA     TIMON          ; (SYSTEM's too: ON TIMER's hook off)
                 BEQ     :+
                 JSR     TIMOFP
 :               JMP     MU_QUIT        ; (MU_STOP's work with it; PE_STATE if not
@@ -447,39 +407,34 @@ SNDINI:         JSR     COMRST         ; 7g: an OPEN ^C broke off, put back (R3)
 ; SNDRST: DONOTE's AL 255, the background music off and the queue emptied:
 ; MU_STOP, if music was started (SOUND x,0 with nothing sounding starts
 ; nothing).
-SNDRST:         STZ     GWC            ; (OO-1: nothing waits now, the block dropped)
+SNDRST:         STZ     GWC            ; (OO-2: nothing waits now, the block dropped)
                 JSR     BLKNEW
                 LDA     #0             ; (PE_STATE if not started: nothing done)
                 JMP     MU_STOP
 
 ; --- BEEP, SOUND (GWSTS.ASM 856, 877) --------------------------------------------------------
 
-; BEEPS: 800 Hz for 1/4 s (OO-1: function 82's SN_BEEP, the OEM's, the
-; owner's answer 3), then POLKEY's look at the keys (CHKINT).
+; BEEPS: 800 Hz for 1/4 s (OO-2: function 82's SN_BEEP, the OEM's), then POLKEY's look at the keys (CHKINT).
 BEEPP:          JSR     BELLP
                 JMP     A_CHKINT
 
-BELLP:          LDA     #1             ; sound used this run (answer 20)
+BELLP:          LDA     #1             ; sound used this run
                 STA     SNDUSE
-                JMP     BEEP816        ; (GW5: the sound group's SOP_BEEP, 816/snd.s)
+                JMP     BEEP816        ; (the sound group's SOP_BEEP, OEMSND.ASM)
 
-; SOUNDS: SOUND x,y. x an integer, at least 37 (Illegal function call
-; below), y the duration in clock ticks (18.2 a second), a single: 0 the
-; sound stopped (SNDRST). OO-1 (the manual's p. 323: .0015 to 65,535; the
-; owner's answer 19 and branch C's answer 5): below .0015, past 65,535 and
-; negative are Illegal function call, where the source checks only 65,536
-; and would queue a negative's integer. A frequency past 20,000 Hz (32,767,
-; the manual's silence, among them) is a rest (branch C's answer 2: past the
-; tone generator's range). Then y x 54,925 us (the PC's tick, the sound
-; device's spec), rounded to the us, as one entry, legato: DONOTE.
-SOUNDP:         PHA                    ; sound used this run (the owner's answer 20)
+; SOUNDS: SOUND x,y. x an integer, at least 37 (Illegal function call below), y the duration in clock ticks
+; (18.2 a second), a single: 0 the sound stopped (SNDRST). OO-2 (the manual's p. 323: .0015 to 65,535): below .0015, past 65,535 and negative are Illegal function call, where the source checks only
+; 65,536 and would queue a negative's integer. A frequency past 20,000 Hz (32,767, the manual's silence, among
+; them) is a rest (past the tone generator's range). Then y x 54,925 us (the PC's tick, the
+; sound device's spec), rounded to the us, as one entry, legato: DONOTE.
+SOUNDP:         PHA                    ; sound used this run
                 LDA     #1
                 STA     SNDUSE
-                STZ     PLYST          ; (OO-1: SOUND's note a block of its own, sent at once)
+                STZ     PLYST          ; (OO-2: SOUND's note a block of its own, sent at once)
                 JSR     BLKNEW
                 PLA
                 JSR     A_GETIN2       ; DX: the frequency
-                LDA     RDH            ; (review round 1, C5: negative, past the
+                LDA     RDH            ; (C5: negative, past the
                 BMI     SNDFCE         ; manual's 32,767, Illegal function call too)
                 BNE     :+
                 LDA     RDL
@@ -501,7 +456,7 @@ SNDFCE:         JMP     A_FCERR        ; at least 37 Hz
                 PLA
                 JMP     SNDRST
 
-SOUNL4:         BIT     FACM1          ; OO-1: negative
+SOUNL4:         BIT     FACM1          ; OO-2: negative
                 BMI     SNDFCE
                 LDX     #0             ; below .0015
                 JSR     CMPF
@@ -601,8 +556,7 @@ USINT:          LDA     FACLO
 
 ; DOSND: PLAY's note, NOTEU its length in the source's 2.5 ms units (PPAUS2's),
 ; A the gate's scale (MSCALE's meaning: 1 all, 2 3/4, 3 7/8): the gate's
-; units by it (at least 1), then each x 2,500 us, exactly (branch C's answer
-; 4: the source's timing, not rounded to the ms), and SNDGO.
+; units by it (at least 1), then each x 2,500 us, exactly (the source's timing, not rounded to the ms), and SNDGO.
 DOSND:          STA     NOTESC
                 LDA     NOTEU
                 STA     T0
@@ -696,8 +650,8 @@ U2500:          STZ     T2
                 BNE     @b
                 RTS
 
-; EOSP7: the statement must end at TXTPTR, else Syntax error (GWSTS.ASM's
-; EOSCHK, P3's: here too, not worth a far call).
+; EOSP7: the statement must end at TXTPTR, else Syntax error (GWSTS.ASM's EOSCHK, the statements': here too,
+; not worth a call).
 EOSP7:          DECW    TXTPTR
                 JSR     A_CHRGTR
                 BEQ     :+
@@ -706,13 +660,10 @@ EOSP7:          DECW    TXTPTR
 
 ; --- DONOTE: the OEM's note on the card's music sequencer ----------------------------------
 
-; NOTEHZ the frequency (0 a rest), NOTEL its length and NOTEG its gate in us
-; (32 bits: one entry, however long), MMODE MF (0) or MB (1). Music started
-; if it isn't (MU_INIT: C set back if refused: no card, or music another
-; program's); then room under BASIC's rule (ROOM: MF one note deep, the
-; owner's answer 6; MB 32 notes), the entry into the statement's block
-; (APPEND), and for SOUND (PLYST 0) the block sent at once (FLUSH). C clear
-; back, or set (refused).
+; NOTEHZ the frequency (0 a rest), NOTEL its length and NOTEG its gate in us (32 bits: one entry, however long),
+; MMODE MF (0) or MB (1). Music started if it isn't (MU_INIT: C set back if refused: no card, or music another
+; program's); then room under BASIC's rule (ROOM: MF one note deep; MB 32 notes), the entry into the statement's
+; block (APPEND), and for SOUND (PLYST 0) the block sent at once (FLUSH). C clear back, or set (refused).
 DONOTE:         LDA     DRVON          ; started already this run
                 BNE     @on
                 LDA     #0             ; (MU_INIT's clock: nothing on the card depends on it)
@@ -737,12 +688,10 @@ DONOTE:         LDA     DRVON          ; started already this run
 @ok:            CLC
                 RTS
 
-; ROOM (OO-1, sound card revision 3): room for one more note under BASIC's
-; rule, WLIM waiting at most (MF's 0, MB's 31: 32 notes): the notes the card
-; has (GWC, an upper bound: it only falls on its own, so it is asked again
-; here, GWCNT, when it says there is none) and those in the statement's block
-; (BLKN). With none, the block sent (FLUSH) and WAITQ. Carry clear, or set
-; (the card refused).
+; ROOM (OO-2, sound card revision 3): room for one more note under BASIC's rule, WLIM waiting at most (MF's 0,
+; MB's 31: 32 notes): the notes the card has (GWC, an upper bound: it only falls on its own, so it is asked
+; again here, GWCNT, when it says there is none) and those in the statement's block (BLKN). With none, the block
+; sent (FLUSH) and WAITQ. Carry clear, or set (the card refused).
 ROOM:           JSR     FITS
                 BCS     @ok
                 JSR     GWCNT
@@ -766,24 +715,20 @@ FITS:           CLC
                 CMP     T4
                 RTS
 
-; WAITQ (OO-1; the owner's answer 7 to branch C's plan): until the card's
-; notes (GWCNT: its waiting, and the one sounding) are WLIM or fewer, the card
-; asked again after each look at the keys and the events (CHKINT, screen
-; mode's EVPOLL): its count is exact, so an event lost to a full queue can't
-; hang the wait. GWC the count found.
+; WAITQ (OO-2): until the card's notes (GWCNT: its waiting, and the one sounding) are WLIM
+; or fewer, the card asked again after each look at the keys and the events (CHKINT, screen mode's EVPOLL): its
+; count is exact, so an event lost to a full queue can't hang the wait. GWC the count found.
 WAITQ:          JSR     GWCNT
                 STA     GWC
                 LDA     WLIM
                 CMP     GWC
                 BCS     @x
-                JSR     SLEEP1         ; (GW5: a millisecond's sleep between looks, TM_SLEEP: 816/snd.s)
+                JSR     SLEEP1         ; (a millisecond's sleep between looks, TM_SLEEP: OEMSND.ASM)
                 JSR     A_CHKINT
                 BRA     WAITQ
 @x:             RTS
 
-; GWCNT: A = the card's notes: voice 0's waiting, and 1 more while music
-; plays or is paused (the one sounding: the owner's answer 1 to branch C's
-; plan). PLAY(n)'s, ROOM's and WAITQ's; GWC left.
+; GWCNT: A = the card's notes: voice 0's waiting, and 1 more while music plays or is paused (the one sounding). PLAY(n)'s, ROOM's and WAITQ's; GWC left.
 GWCNT:          LDA     #0
                 JSR     MU_COUNT
                 CPX     #0
@@ -911,7 +856,7 @@ FLUSH:          LDA     BLKN
                 CMP     #PE_FULL
                 SEC
                 BNE     @x
-                JSR     SLEEP1         ; (GW5: as WAITQ)
+                JSR     SLEEP1         ; (as WAITQ)
                 JSR     A_CHKINT
                 BRA     @try
 @sent:          CLC
@@ -944,7 +889,7 @@ MSNOW:
 .segment "RODATAB"
 
 BLKHDR:         .byte   1, $01, 0, 0, 0, 0, 0, 0 ; a note block: version 1, voice 0, the entries (+4)
-                .byte   2, 0, 0, 0, 0, 0, 128, 128 ; voice 0: the tone generator, at the beep's volume (branch C's answer 3)
+                .byte   2, 0, 0, 0, 0, 0, 128, 128 ; voice 0: the tone generator, at the beep's volume
 ; DLIM: SOUND's durations as singles (CMPF's order: the exponent, then the
 ; mantissa from its top): .0015 (one step below the single nearest it, $C49BA6,
 ; so .0015 as read is in range), and 65,535.
@@ -953,9 +898,8 @@ DLIM:           .byte   $77, $44, $9B, $A5
 
 .data
 
-; GWSTS.ASM's PLAY state (GWRAM.ASM's BEATS ... MMODE), SNDINI's defaults;
-; OO-1: in DATA with them, as the overlay loads it, since CLEARC calls SNDINI
-; only once a run has used sound (the owner's answer 20).
+; GWSTS.ASM's PLAY state (GWRAM.ASM's BEATS ... MMODE), SNDINI's defaults; OO-2: in DATA with them, as the
+; overlay loads it, since CLEARC calls SNDINI only once a run has used sound.
 BEATS:          .byte   120            ; T: quarter notes a minute
 MSCALE:         .byte   3              ; 1 ML, 2 MS, 3 MN
 MMODE:          .byte   0              ; 0 MF, 1 MB
@@ -963,9 +907,8 @@ NOTELN:         .byte   4              ; L: the length
 NOTE1L:         .byte   4              ; this note's
 OCTAVE:         .byte   4              ; O
 
-; FTCB: function 80's FT_COUNT block (console mode's ms). OO-1 (7g): the
-; block form fills +1-8 (the ms, then the frames), so 9 bytes: 7f's 5 let
-; the frames run over the 4 bytes after it (since 7g p7/com.s's, its port).
+; FTCB: function 80's FT_COUNT block (console mode's ms). OO-2: the block form fills +1-8 (the ms, then the
+; frames), so 9 bytes: 5 let the frames run over the 4 bytes after it (since OEMCOM.ASM's, its port).
 FTCB:           .byte   FT_COUNT, 0, 0, 0, 0, 0, 0, 0, 0
 
 ; DONOTE's
@@ -975,7 +918,7 @@ NOTESC:         .res    1              ; the gate's scale
 NOTEL:          .res    4              ; the entry's length, us
 NOTEG:          .res    4              ; and its gate, us (NOTEL + 4: U2500's, PUT4's)
 WLIM:           .res    1              ; ROOM's and WAITQ's: the notes waiting at most
-GWC:            .res    1              ; the card's notes, waiting and sounding, as last seen (OO-1)
+GWC:            .res    1              ; the card's notes, waiting and sounding, as last seen (OO-2)
 THNOW:          .res    1              ; MU_THRESH as last set ($FF: not known)
 PLYST:          .res    1              ; 1: in a PLAY statement (DONOTE's notes go into the block)
 BLKN:           .res    1              ; the block's notes
@@ -987,16 +930,7 @@ MSN:            .res    4              ; MSNOW's
 
 .segment "FARRAM"
 
-;@@ 816/devram.s
-; GW-BASIC's devices under OODOS 2.x, their far RAM (stage GW5: hw/future/gwbasic2.md, section 3, "Sound", "STICK
-; and STRIG", "COM1:, COM2:, LPT1:", "CALL, CALLS, USR"; section 5). The project's own.
-;
-; The 2.x OEM layer's RAM for the sound card, the game port, COM2 and ON TIMER (816/snd.s, 816/sio.s, P7's time.s
-; and event.s under CPU816: bank B's), and for INKEY$'s yield (816/bdos.s: bank A's), out of the
-; workspace as 816/scrram.s's is (816a.cfg's FARRAM), so FRE loses none of it; each reached by a long address.
-;@@
-
-; the sound card (816/snd.s)
+; the sound card (OEMSND.ASM)
 SNH:            .res    1              ; nonzero: GW-BASIC holds the card (SND_OPEN; OODOS closes it at the end)
 SNON:           .res    1              ; nonzero: music begun this run (MU_INIT's), till MU_QUIT
 HQ:             .res    2 * 32         ; the note blocks loaded, oldest first: their handles
@@ -1006,14 +940,14 @@ SNCB:           .res    16             ; SND_CMD's (SNC_SIZE)
 SNARG:          .res    8              ;   the arguments, SND_LOAD's and SND_CMD's
 SNST:           .res    24             ;   MUSIC_STATUS's reply (SNR_MSTATUS)
 SNLIVE:         .res    1              ;   the blocks the card still has (RECLAIM's)
-; the game port (P7's event.s)
+; the game port (the sound and clock code's event.s)
 ISB:            .res    20             ; IN_STATUS's block (ISB_SIZE)
-; ON TIMER (P7's time.s)
+; ON TIMER (the sound and clock code's time.s)
 TIMNXT:         .res    4              ; TM_MS's count at which the next second of ON TIMER's is counted
-; INKEY$ (816/bdos.s)
+; INKEY$ (OODOS.ASM)
 YLD:            .res    1              ; nonzero: group $04 has PROC_YIELD (interface 2 or later)
 OSVB:           .res    24             ; OS_VERSION's block: as far as group $04's version
-; COM2 (816/sio.s)
+; COM2 (OEMCOM.ASM)
 SIOCB:            .res    12             ; SIO_CONFIG's block (SCB_SIZE)
 SIORB:            .res    14             ; SIO_READ's and SIO_WRITE's (SRB_SIZE)
 SIOSB:            .res    10             ; SIO_STATUS's (SSB_SIZE)

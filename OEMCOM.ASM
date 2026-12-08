@@ -1,4 +1,5 @@
-; OEMCOM.ASM @@HEADER@@ pieces: 816/sio.s(own)
+; OEMCOM.ASM: the serial port COM2: on OODOS, and the event traps' polling. This project's own code; none of it
+; is Microsoft's.
 
 .include "OOBASIC.INC"
 .include "os.inc"
@@ -12,11 +13,11 @@ ERRDTO          = 24                   ; Device timeout
 P_CBO           = $01                  ; PEND's errors kept: Communication buffer overflow,
 P_DIO           = $02                  ;   Device I/O error,
 P_DFL           = $04                  ;   Device fault
-CMRTS           = $02                  ; the DCB's _CMFLG: RS (p4/giocom.s)
+CMRTS           = $02                  ; the DCB's _CMFLG: RS (GIOCOM.ASM)
 MSR_CTS         = $10                  ; SSB_MSR's lines: the UART's MSR
 MSR_DSR         = $20
 MSR_DCD         = $80
-; The DCB as INICOM takes it, in the zero page (p4/giocom.s's CMBAUD on), as p7/com.s's.
+; The DCB as INICOM takes it, in the zero page (GIOCOM.ASM CMBAUD on), as OEMCOM.ASM's.
 DCB             = RDL
 D_BAUD          = DCB + 0              ; the speed, 2 bytes
 D_BYTSZ         = DCB + 2              ; the data bits, 4-8
@@ -32,20 +33,12 @@ NSPEED          = 10
 
 .segment "CODEB"
 
-;@@ 816/sio.s
-; GW-BASIC's COM2: under OODOS 2.x, and the trap poll's devices (stage GW5: hw/future/gwbasic2.md, section 3, "COM1:,
-; COM2:, LPT1:"; section 5, the trap poll; the owner's answers 7 and 8). The project's own.
-;
-; The OEM's COM routines (GIOCOM.ASM's EXTRNs), which 1.x's p7/com.s makes on function 85, here on 2.x's serial
-; group (group $14), with p7/com.s's registers and returns, so P4's device (p4/giocom.s) is unchanged. A program has
-; the serial card's second port only (COM1 is the console's): COM2: is it, COM1: Device unavailable (answer 8 (a)).
-;
-;   INICOM  X the unit (0 COM1:, Device unavailable), the DCB in RDL-RDI+1 (p7/com.s's D_ below): the speed one of
-;           1.x's (75 to 19,200) that SIO_CONFIG takes, else A $FF, Bad file name (1800, which OODOS doesn't
-;           offer, among them); data bits 5-8 (4 Illegal function call); stop bits 1 or 2, 1.5 with 5 data bits
-;           only (the UART's two, with 5 bits; with more Illegal function call); the parity N, O, E, M, S;
-;           flow RTS/CTS while CS's time isn't 0, else none. RS taken and nothing more: OODOS keeps RTS up (it has
-;           no call for the modem lines). The port taken (SIO_OPEN: refused, held or not fitted, Device
+;   INICOM  X the unit (0 COM1:, Device unavailable), the DCB in RDL-RDI+1 (OEMCOM.ASM's D_ below): the speed
+;           one of OODOS 1.x's (75 to 19,200) that SIO_CONFIG takes, else A $FF, Bad file name (1800, which OODOS
+;           doesn't offer, among them); data bits 5-8 (4 Illegal function call); stop bits 1 or 2, 1.5 with 5
+;           data bits only (the UART's two, with 5 bits; with more Illegal function call); the parity N, O, E,
+;           M, S; flow RTS/CTS while CS's time isn't 0, else none. RS taken and nothing more: OODOS keeps RTS up
+;           (it has no call for the modem lines). The port taken (SIO_OPEN: refused, held or not fitted, Device
 ;           unavailable), configured (SIO_CONFIG), the watched lines then waited for (WAITLN: CTS by CS, DSR by
 ;           DS, DCD by CD, each its ms): one still down, the port given back and Device timeout. A 0
 ;   SNDCOM  A out: the watched lines first (one down past its time: A 3, Device timeout, nothing sent), then
@@ -56,13 +49,12 @@ NSPEED          = 10
 ;           them: LOF). A 0
 ;   TRMCOM  the port given back (SIO_CLOSE), if it was taken. A 0
 ;   COMRST  SNDINI's: the port given back if no file is open on it (an OPEN broken off by ^C in WAITLN)
-;   DEVPOL  the trap poll's (the resident TRPOLL's, every 8th statement while a trap is on): ON TIMER's seconds
-;           (P7's TIMPOL), then COM2's count for ON COM(2) (RXCNT + 1, the resident's: the bytes received, modulo
-;           256, as 1.x's EV_RXCNT2: those GW-BASIC has read, RDTOT, and those waiting, so it moves only as bytes
-;           come); the status's errors kept for the next read
+;   DEVPOL  the trap poll's (TRPOLL's, every 8th statement while a trap is on): ON TIMER's seconds (TIMPOL),
+;           then COM2's count for ON COM(2) (RXCNT + 1, its: the bytes received, modulo 256, as OODOS 1.x's
+;           EV_RXCNT2: those GW-BASIC has read, RDTOT, and those waiting, so it moves only as bytes come); the
+;           status's errors kept for the next read
 ;
-; The state is the 2.x OEM layer's far RAM (816/devram.s), out of the workspace.
-;@@
+; The state is the OODOS OEM layer's far RAM (OEMSND.ASM), out of the workspace.
 
 ; --- INICOM ---------------------------------------------------------------------------------------------------------
 
@@ -70,7 +62,7 @@ INICOM:         CPX     #1             ; COM1: the console's
                 BEQ     :+
 DNA:            LDA     #ERRDNA
                 JMP     A_ERROR
-:               LDY     #0             ; the speed: one of 1.x's that OODOS takes
+:               LDY     #0             ; the speed: one of OODOS 1.x's that OODOS takes
 @l:             TABY    LDA, SPEEDS
                 CMP     D_BAUD
                 BNE     @n
@@ -162,7 +154,7 @@ DNA:            LDA     #ERRDNA
                 STA     f:SIOOPN
 @cfg:           OSB     SIO_CONFIG, SIOCB
                 BCC     :+
-                LDX     #1             ; (refused: what 1.x's speeds and checks let through, OODOS takes)
+                LDX     #1             ; (refused: what OODOS 1.x's speeds and checks let through, OODOS takes)
                 JSR     TRMCOM
                 JMP     DNA
 :               LDA     #0             ; nothing pending, the count from now
@@ -292,7 +284,7 @@ XFER:           STA     f:SIORB + SRB_FLAGS
 
 ; STATUS: SIO_STATUS into SSB (0 waiting, the lines all down, if refused); its errors since the last (which it
 ; clears) kept in PEND: an overrun Communication buffer overflow; framing or a break Device I/O error; parity
-; ignored, as 1.x's.
+; ignored, as OODOS 1.x's.
 STATUS:         LDA     #SSB_SIZE
                 STA     f:SIOSB + SSB_LEN
                 LDA     #0

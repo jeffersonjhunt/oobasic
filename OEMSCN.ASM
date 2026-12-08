@@ -1,4 +1,8 @@
-; OEMSCN.ASM @@HEADER@@ pieces: 816/scr.s(own), 816/scrram.s(own), p6/oem.s(partly), p6/scpag.s(own)
+; Partly derived from Microsoft GW-BASIC (1983): PUTC, from GIOSCN.ASM.
+; Copyright (c) Microsoft Corporation. MIT licence, see LICENSE.
+;
+; OEMSCN.ASM: the text screen and the keyboard's events on the OO-2's video card and OODOS. The rest is this
+; project's own code, what Microsoft left to the maker of the machine.
 
 .include "OOBASIC.INC"
 .include "os.inc"
@@ -21,41 +25,32 @@ REPEAT          = $10                  ; ICB_REPEAT: after 500 ms ((1 + 1) x 250
 
 .segment "CODEB"
 
-;@@ 816/scr.s
-; GW-BASIC's own screen and keyboard under OODOS 2.x (stage GW3: hw/future/gwbasic2.md, section 3, "Start-up and the
-; two modes", "The text screen", "The keyboard", "DEF SEG"; section 5, the trap poll). The project's own.
+;   SCRSTR    start-up (GWINIT): VID_OPEN; the font (the console's 8x16, built in: (a)) on a surface of its own,
+;             copied in through the aperture and unmapped; SCREEN 0's eight pages each a surface (VFMT_I8, 160 x
+;             30: 80 x 30 cells; 40 columns use the first 2,400 bytes), each mapped into the aperture for good,
+;             so the screen writes their cells there; IN_OPEN of the keys with INO_TAKE (and, the game port and
+;             the sound card's events); the repeat at 500 ms and every 33 ms, and Caps Lock on where the card's
+;             firmware has it (IN_CONFIG). SCRMOD bit 7 set. Anything refused (no video card, the display or the
+;             keyboard held, no card memory): what was taken given back, SCRMOD 0, the console's mode
+;   DMV816    DMCALL: DMB's run (+1-3 the source, +4-6 the destination, +7-8 the length; the operation byte not
+;             looked at) moved by the CPU, ascending, so a run copied onto itself 2 bytes on repeats its first
+;             cell (FILL) and one copied up over itself is exact (its scroll)
+;   VSH816    VSHOW: A the layer's CONFIG (VLT_TEXT80 or VLT_TEXT40, with VCF_BLINK), X the visual page, Y the
+;             rows (25: centred, VSCROLL 440, as OODOS 1.x; else 30): VID_LAYER on layer 0 over the font; the border
+;             (BRDC, an index into the program's palette, the console's colours) by VID_DISPLAY
+;   EVP816    EVPOLL's: the input queue read an event at a time (IN_READ; with EVWAIT set the first read waits,
+;             so a wait for a key sleeps), each key pressed or repeated by the card to KEYEV. A $80 back for a
+;             break (^C), else 0. Other kinds to EVP7: the game port's buttons (STRIG) and the sound card's
+;             events (ON PLAY)
+;   INRDW     one event into EVB, waited for (KPAUSE, ^S); C set if the call failed
+;   KLED816   KLEDS: A's bit 1 Caps Lock's light; Num Lock's on (IN_CONFIG's ICB_LEDS)
+;   DSB816    DSBYTE (PEEK and POKE with DEF SEG): segment 0 the workspace's byte, any offset; a 20-bit address
+;             in &H80000-&H8FFFF (segments &H8000-&H8FFF, as OODOS 1.x), &HB8000-&HBFFFF or &HB0000-&HB7FFF (a PC's
+;             &HB800 and &HB000) the active page's byte at its offset there, below the page's reach (SCPAGP);
+;             anything else, and the page in the console's mode, Illegal function call
 ;
-; 1.x's text screen (P6) and keyboard (P6's key.s, the resident EVPOLL) are kept; what they stood on, OOLIB's event
-; area and function 83's port to the card, is replaced here by 2.x's video and input groups, in bank B with P6:
-;
-;   SCRSTR    start-up (P2's GWINIT): VID_OPEN; the font (the console's 8x16, built in: the owner's answer 5 (a)) on
-;             a surface of its own, copied in through the aperture and unmapped; SCREEN 0's eight pages each a
-;             surface (VFMT_I8, 160 x 30: 80 x 30 cells; 40 columns use the first 2,400 bytes), each mapped into
-;             the aperture for good, so P6 writes their cells there; IN_OPEN of the keys with INO_TAKE (and,
-;             GW5, the game port and the sound card's events); the repeat at 500 ms and every 33 ms, and Caps Lock
-;             on where the card's firmware has it (IN_CONFIG). SCRMOD bit 7 set. Anything refused (no video card,
-;             the display or the keyboard held, no card memory): what was taken given back, SCRMOD 0, the
-;             console's mode (GW2's)
-;   DMV816    P6's DMCALL: DMB's run (+1-3 the source, +4-6 the destination, +7-8 the length; the operation byte
-;             not looked at) moved by the CPU, ascending, so a run copied onto itself 2 bytes on repeats its first
-;             cell (P6's FILL) and one copied up over itself is exact (its scroll)
-;   VSH816    P6's VSHOW: A the layer's CONFIG (VLT_TEXT80 or VLT_TEXT40, with VCF_BLINK), X the visual page, Y the
-;             rows (25: centred, VSCROLL 440, as 1.x; else 30): VID_LAYER on layer 0 over the font; the border (P6's
-;             BRDC, an index into the program's palette, the console's colours) by VID_DISPLAY
-;   EVP816    the resident EVPOLL's: the input queue read an event at a time (IN_READ; with EVWAIT set the first
-;             read waits, so a wait for a key sleeps: the plan's section 5), each key pressed or repeated by the
-;             card to P6's KEYEV. A $80 back for a break (^C), else 0. (GW5) Other kinds to P7's EVP7: the game
-;             port's buttons (STRIG) and the sound card's events (ON PLAY)
-;   INRDW     one event into EVB, waited for (P6's KPAUSE, ^S); C set if the call failed
-;   KLED816   P6's KLEDS: A's bit 1 Caps Lock's light; Num Lock's on (IN_CONFIG's ICB_LEDS)
-;   DSB816    P5's DSBYTE (PEEK and POKE with DEF SEG, the owner's answer 14): segment 0 the workspace's byte, any
-;             offset; a 20-bit address in &H80000-&H8FFFF (segments &H8000-&H8FFF, as 1.x), &HB8000-&HBFFFF or
-;             &HB0000-&HB7FFF (a PC's &HB800 and &HB000) the active page's byte at its offset there, below the
-;             page's reach (P6's SCPAGP); anything else, and the page in the console's mode, Illegal function call
-;
-; The blocks the calls take are this layer's far RAM (816/scrram.s, out of the workspace); OSX (816/bdos.s) makes
+; The blocks the calls take are this layer's far RAM (OEMSCN.ASM, out of the workspace); OSX (OODOS.ASM) makes
 ; each call.
-;@@
 
 ; --- SCRSTR -------------------------------------------------------------------------------------------------------
 
@@ -142,7 +137,7 @@ SCRSTR:         STZ     SCRMOD
                 INX
                 CPX     #PAGES
                 BCC     @pg
-                JSR     INOPEN         ; the keys, kept from the console (GW5: and the game port, the sound card)
+                JSR     INOPEN         ; the keys, kept from the console (and the game port, the sound card)
                 BCS     SFAIL
                 LDA     #ICB_SIZE      ; the repeat, and Caps Lock on (ICW_CAPS, where the card's firmware has it);
                 LDX     #ICW_REPEAT | ICW_CAPS ; refused, the repeat alone
@@ -151,7 +146,7 @@ SCRSTR:         STZ     SCRMOD
                 LDA     #12
                 LDX     #ICW_REPEAT
                 JSR     ICFG
-:               JSR     G8CGA          ; (GW4) no graphics surfaces yet; the console's 16 colours, for their palettes
+:               JSR     G8CGA          ;  no graphics surfaces yet; the console's 16 colours, for their palettes
                 LDA     #$80           ; GW-BASIC's own screen
                 STA     SCRMOD
                 RTS
@@ -248,8 +243,8 @@ ICFG:           STA     f:ICB + ICB_LEN
 
 ; --- DMV816 -------------------------------------------------------------------------------------------------------
 
-; DMV816: DMB's run, by long pointers in GW-BASIC's direct page (PTR and T0-T2, kept: P6 runs from OUTDO, anywhere),
-; a word at a time, then the odd byte. A, X and Y not kept; 8 bits back.
+; DMV816: DMB's run, by long pointers in GW-BASIC's direct page (PTR and T0-T2, kept: the screen runs from
+; OUTDO, anywhere), a word at a time, then the odd byte. A, X and Y not kept; 8 bits back.
 DMV816:         SEP     #$30
                 LDX     #2
 :               LDA     PTR,X
@@ -315,7 +310,7 @@ VSH816:         STA     f:VBLK + VLB_CONFIG
                 LDA     f:FONTH + 1
                 STA     f:VBLK + VLB_TILE + 1
                 LDA     #0             ; 30 rows from the top; 25 centred, 40 lines above and below: VSCROLL 440, the
-                STA     f:VBLK + VLB_VSCROLL ; layer's rows 26-30 the bands (P6's BANDS)
+                STA     f:VBLK + VLB_VSCROLL ; layer's rows 26-30 the bands (BANDS)
                 STA     f:VBLK + VLB_VSCROLL + 1
                 CPY     #25
                 BNE     :+
@@ -332,8 +327,8 @@ VSH816:         STA     f:VBLK + VLB_CONFIG
                 STA     f:VBLK + VLB_MAP + 1
                 LDA     #VLW_ON | VLW_CONFIG | VLW_MAP | VLW_TILE | VLW_SCROLL | VLW_PALOFS
                 STA     f:VBLK + VLB_WHICH
-                LDA     GMOD           ; (GW4) a graphics mode: layer 1, over them, in their palette group (P5's
-                BEQ     :+             ; GGRP), as 1.x's TXMODE
+                LDA     GMOD           ;  a graphics mode: layer 1, over them, in their palette group (the graphics'
+                BEQ     :+             ; GGRP), as OODOS 1.x's TXMODE
                 LDA     #1
                 STA     f:VBLK + VLB_LAYER
                 LDA     GGRP
@@ -367,8 +362,8 @@ VSH816:         STA     f:VBLK + VLB_CONFIG
                 OSB     VID_DISPLAY, VBLK
                 RTS
 
-; INOPEN (GW5): IN_OPEN of the keys with INO_TAKE, the game port's buttons (STRIG's) and the sound card's events
-; (ON PLAY's) with them; refused, the keys alone (GW3's). C set if that is refused too.
+; INOPEN: IN_OPEN of the keys with INO_TAKE, the game port's buttons (STRIG's) and the sound card's events (ON
+; PLAY's) with them; refused, the keys alone. C set if that is refused too.
 INOPEN:         LDA     #<(INK_KEY | INK_GAME | INK_SOUND | INO_TAKE)
                 STA     OSA
                 LDA     #>(INK_KEY | INK_GAME | INK_SOUND | INO_TAKE)
@@ -393,7 +388,7 @@ EVP816:         JSR     INRD1
                 LDA     f:EVB + IE_KIND
                 CMP     #IEK_KEY
                 BEQ     :+
-                JSR     EVP7           ; (GW5) another kind: P7's, A the kind (the game port's, the sound card's)
+                JSR     EVP7           ;  another kind: the sound and clock code's, A the kind (the game port's, the sound card's)
                 BRA     EVP816
 :
                 LDA     f:EVB + IE_FLAGS
@@ -402,7 +397,7 @@ EVP816:         JSR     INRD1
                 LDA     f:EVB + IE_MODS
                 TAX
                 LDA     f:EVB + IE_CODE
-                JSR     KEYEV          ; (its $40, 1.x's own repeat, not wanted: the card repeats)
+                JSR     KEYEV          ; (its $40, OODOS 1.x's own repeat, not wanted: the card repeats)
                 ASL     A
                 BCC     EVP816
                 LDA     #$80           ; the break
@@ -494,7 +489,7 @@ DSB816:         STA     f:DSV
                 STA     f:DSO + 1
 @scr:           BIT     SCRMOD         ; the console's mode: no page
                 BPL     @fc
-                LDA     GMOD           ; (GW4) a graphics mode: its page (816/gfx.s)
+                LDA     GMOD           ;  a graphics mode: its page (OEMGFX.ASM)
                 BEQ     :+
                 JMP     G8DS
 :
@@ -541,42 +536,18 @@ DSB816:         STA     f:DSV
 @fc16:          SEP     #$20
 @fc:            JMP     A_FCERR
 
-;@@ p6/oem.s
-; Block P6's OEM layer (hw/oodos.md, "The plan, phase 7": 7d1, the text
-; screen; the owner's answer 3 of 2026-11-18): the text routines SCNDRV.ASM
-; calls, which the release leaves to the OEM, written for the OO-1's video
-; card, so the project's own; and the console's way to them (PUTC: GIOSCN.ASM's
-; SCNSOT and SCNOL1, Microsoft's, translated).
-;
-;   SCNIPL    start-up, from P2's GWINIT in screen mode: A/X the text pages'
-;             first card page (P5's GXSTRT allocated them); the cache's
-;             physical address (function 73), 80 x 25, the pages cleared,
-;             the layer shown (P5's TXMODE)
+;   SCNIPL    start-up, from GWINIT in screen mode: A/X the text pages' first card page (GXSTRT allocated them);
+;             the cache's physical address (function 73), 80 x 25, the pages cleared, the layer shown (TXMODE)
 ;   TXRUN     OUTDO's TXBUF (the console's bytes, LOWRAM) through PUTC
-;   LCPYP     LCOPY (GWSTS.ASM's LCPY, the OEM's; 7d2, the owner's answer
-;             9): the visual page's text to LST:
+;   LCPYP     LCOPY (GWSTS.ASM's LCPY, the OEM's): the visual page's text to LST:
 ;
-; GW-BASIC's text is layer 0, 80 or 40 cells a row, 30 rows (25 used, centred,
-; or 30: WIDTH n,30), a character and its attribute a cell: foreground bits
-; 3-0, background 6-4, blink 7 (CONFIG's BLINK), the PC's own attribute. The
-; pages (SCREEN 0's: 4 at 80 columns, 8 at 40) are the program's card memory
-; from PGBASE, PGSIZE card pages each. P6 never moves W1: it reaches the card
-; only by function 83's port operations (DM_VREAD, DM_VWRITE, DM_VCOPY), and
-; keeps one row of the active page in its RAM (CACHE): loaded on first touch,
-; the span written back by one DM_VWRITE (FLUSH) before another row, a
-; scroll, a clear, and every return from P6 (P6OUT), so nothing outside P6
-; ever sees a stale cell; it is kept across returns (only P6 writes the
-; text), and forgotten by a scroll, a clear and a change of page.
-;
-; The cursor (the owner's answer 9): the cell's attribute made inverse and
-; blinking while GW-BASIC waits for a key in the editor (CSRTYP 1 or 2);
-; LOCATE's user cursor (3) isn't shown.
-;@@
+; The cursor: the cell's attribute made inverse and blinking while GW-BASIC waits for a key in the editor
+; (CSRTYP 1 or 2); LOCATE's user cursor (3) isn't shown.
 
 ; --- SCNIPL, TXRUN ------------------------------------------------------------------------
 
 SCNIPL:
-                LDA     #<CACHE        ; (GW3: the cache's long address, the workspace's bank)
+                LDA     #<CACHE        ; (the cache's long address, the workspace's bank)
                 STA     CACHEP
                 LDA     #>CACHE
                 STA     CACHEP + 1
@@ -676,13 +647,10 @@ LCHAR:          CMP     #' '
 LSTOUT:         LDY     #L_WRITE
                 JMP     A_BDOS
 
-; P6IN: OUTDO's bytes waiting in TXBUF, out first (every entry of P6's
-; but TXRUN's own does this before anything else).
-; OO-1: a run of PRINT's characters goes straight into the cached row
-; (FASTRN), as PUTC and SCNOUT's own fast path would put them one by one,
-; while nothing needs more: not in the editor, no escape, insert or cursor,
-; the cursor's line EOL-terminated and the cursor on it (the 30,000-cycle
-; gate, V6).
+; P6IN: OUTDO's bytes waiting in TXBUF, out first (every entry of the screen's but TXRUN's own does this before
+; anything else). OO-2: a run of PRINT's characters goes straight into the cached row (FASTRN), as PUTC and
+; SCNOUT's own fast path would put them one by one, while nothing needs more: not in the editor, no escape,
+; insert or cursor, the cursor's line EOL-terminated and the cursor on it (the 30,000-cycle gate).
 P6IN:           LDX     #0
 @l:             CPX     TXLEN
                 BCS     @d
@@ -787,9 +755,9 @@ FASTRN:         LDA     CSRX
                 STZ     CSRTYP
                 RTS
 
-; P6OUT: before every return from P6: the cached row written back (it is
-; kept: only P6 writes the text pages, and a scroll, a clear or a page's
-; change forgets it), and TTYPOS (OUTDO's column) the cursor's, CSRX less 1.
+; P6OUT: before every return from the screen: the cached row written back (it is kept: only the screen writes
+; the text pages, and a scroll, a clear or a page's change forgets it), and TTYPOS (OUTDO's column) the
+; cursor's, CSRX less 1.
 P6OUT:          JSR     FLUSH6
                 LDA     CSRX
                 DEC     A
@@ -798,9 +766,8 @@ P6OUT:          JSR     FLUSH6
 
 ; --- PUTC (GIOSCN.ASM 191, SCNSOT and SCNOL1, the console's: no file) ----------------------
 
-; PUTC: A, a byte to the screen. In the editor a $FF starts a two-byte
-; function (TWOBYT); a CR is a CR and an LF, and an LF straight after a CR
-; is dropped (LSTCHR, shared with SCRN:, p4/gioscn.s).
+; PUTC: A, a byte to the screen. In the editor a $FF starts a two-byte function (TWOBYT); a CR is a CR and an
+; LF, and an LF straight after a CR is dropped (LSTCHR, shared with SCRN:, GIOSCN.ASM).
 PUTC:           LDX     TWOBYT
                 BEQ     @one
                 STZ     TWOBYT
@@ -968,8 +935,7 @@ FLUSH6:          LDA     CDHI
                 STZ     CDHI
 @x:             RTS
 
-; DMCALL: function 83 on DMB. (CPU816, GW3: the pages are in the aperture, and the CPU moves the run: 816/scr.s's
-; DMV816.)
+; DMCALL: function 83 on DMB. (the pages are in the aperture, and the CPU moves the run: OEMSCN.ASM DMV816.)
 DMCALL:
                 JMP     DMV816
 
@@ -1343,9 +1309,8 @@ FILL:           PHA                    ; the cached row written back first (FLUS
                 STA     DMB + 8
                 JMP     DMCALL
 
-; PGINIT6: for the width (CRTWID): the pages' size (20 card pages at 80
-; columns, 12 at 40) and count (4, 8), the stride, the rows' offsets, the
-; active page's address; and every page blank (the owner's answer 6).
+; PGINIT6: for the width (CRTWID): the pages' size (20 card pages at 80 columns, 12 at 40) and count (4, 8), the
+; stride, the rows' offsets, the active page's address; and every page blank.
 PGINIT6:         LDX     #20
                 LDY     #4
                 LDA     CRTWID
@@ -1371,7 +1336,7 @@ PGINIT6:         LDX     #20
                 CPX     #NMLINE + 1
                 BCC     @r
                 JSR     APGSET
-                LDA     #NMLINE        ; (GW3: every page a surface of its own: each one's 30 rows)
+                LDA     #NMLINE        ; (every page a surface of its own: each one's 30 rows)
                 STA     SCI
                 LDA     NPAGES
 @p8:            DEC     A
@@ -1404,7 +1369,7 @@ BANDS:          SEC
                 LDA     NPAGES
 @p:             DEC     A
                 PHA
-                JSR     PGADR          ; (GW3: A/X/Y the page's address)
+                JSR     PGADR          ; (A/X/Y the page's address)
                 STA     DMB + 4
                 STX     DMB + 5
                 STY     DMB + 6
@@ -1437,7 +1402,7 @@ PGSET:          JSR     PGADR
                 STZ     CROW
                 RTS
 
-; PGADR (GW3): A a page: A/X/Y its address in the aperture, low to bank (816/scr.s's SCRSTR mapped it).
+; PGADR: A a page: A/X/Y its address in the aperture, low to bank (OEMSCN.ASM SCRSTR mapped it).
 PGADR:          TAX
                 LDA     f:PGAB,X
                 TAY
@@ -1447,14 +1412,12 @@ PGADR:          TAX
                 PLX
                 RTS
 
-; VSHOW: the visual page on layer 0, through P5's TXMODE (OOLIB's GX_LAYER,
-; GX_SCROLL, GX_BORDER, GX_SHOW): A/X its card page, Y BLINK, 25 rows
-; centred (the owner's answer 10: VSCROLL 440, 40 lines above and below),
-; the border in bits 5-2, 40 columns in bit 0; in a graphics mode (7e1) on
-; layer 1, over the graphics, bit 1.
+; VSHOW: the visual page on layer 0, through TXMODE (OOLIB's GX_LAYER, GX_SCROLL, GX_BORDER, GX_SHOW): A/X its
+; card page, Y BLINK, 25 rows centred (VSCROLL 440, 40 lines above and below), the border in bits 5-2, 40
+; columns in bit 0; in a graphics mode on layer 1, over the graphics, bit 1.
 VSHOW:
-                LDA     #VLT_TEXT80 | VCF_BLINK ; (GW3: 816/scr.s's VSH816, layer 0 by VID_LAYER, the border by
-                LDX     CRTWID         ; VID_DISPLAY; GW4: in a graphics mode layer 1, over them, GMOD's)
+                LDA     #VLT_TEXT80 | VCF_BLINK ; (OEMSCN.ASM VSH816, layer 0 by VID_LAYER, the border by
+                LDX     CRTWID         ; VID_DISPLAY; in a graphics mode layer 1, over them, GMOD's)
                 CPX     #40
                 BNE     :+
                 LDA     #VLT_TEXT40 | VCF_BLINK
@@ -1475,9 +1438,8 @@ FKYFMT:         LDX     #10
                 LDA     FKYST
 @x:             RTS
 
-; FKYADV: Z set (the line off): its first keys, F1; A $FF (on). Z clear:
-; the next keys, at 40 columns F6-F10 after F1-F5, A $FF; past the last
-; (F6-F10, or any at 80 columns) A 0 (off).
+; FKYADV: Z set (the line off): its first keys; A $FF (on). Z clear: the next keys, at 40 columns F6-F10 after
+; F1-F5, A $FF; past the last (F6-F10, or any at 80 columns) A 0 (off).
 FKYADV:         BNE     @adv
                 LDA     #1
 @set:           STA     FKYST
@@ -1519,9 +1481,8 @@ SETCSR:         LDA     CSRTYP
                 JMP     CSRDSP
 @x:             RTS
 
-; CSRDSP: A the cursor's type at DX: the old cell's attribute put back;
-; then for 1 and 2 (the editor's) the cell inverse and blinking. 0 and 3
-; show none (the owner's answer 9).
+; CSRDSP: A the cursor's type at DX: the old cell's attribute put back; then for 1 and 2 the cell
+; inverse and blinking. 0 and 3 show none.
 CSRDSP:         PHA
                 LDA     CURON
                 BEQ     @show
@@ -1568,16 +1529,9 @@ CSRDSP:         PHA
                 STA     CURON
 @x:             RTS
 
-;@@ p6/scpag.s
-; Block P6's part of DEF SEG's screen page (7d3; the project's own), linked
-; last so that none of P6's timed paths moves.
-;@@
-
-; SCPAGP (7d3): DEF SEG's screen page, for P5's DSBYTE and DSRUN: TXBUF's
-; bytes out and the cached row written back (P6IN, P6OUT), and with C set
-; (P5 will write the page) the cache forgotten. A/X/Y the active page's card
-; address, GXT its reach in bytes: LINCNT rows, or the PC's page (4,096 at
-; 80 columns, 2,048 at 40) with 25.
+; SCPAGP: DEF SEG's screen page, for DSBYTE and DSRUN: TXBUF's bytes out and the cached row written back (P6IN,
+; P6OUT), and with C set (the graphics will write the page) the cache forgotten. A/X/Y the active page's card
+; address, GXT its reach in bytes: LINCNT rows, or the PC's page (4,096 at 80 columns, 2,048 at 40) with 25.
 SCPAGP:         PHP
                 JSR     P6IN
                 JSR     P6OUT
@@ -1602,17 +1556,15 @@ SCPAGP:         PHP
                 LDY     APG + 2
                 RTS
 
-; KEYDP (7e5: the space plan's M6): after the home block's KEY n,"text"
-; (p8/far6.s) has written the key's text (STRTAB), the key line drawn again
-; if it is on (GWSTS.ASM's KEY's end); else the last line as it is.
+; KEYDP : after KEY n,"text" (GIO86.ASM) has written the key's text (STRTAB), the key line drawn again if it is
+; on (GWSTS.ASM's KEY's end); else the last line as it is.
 KEYDP:          JSR     P6IN
                 LDA     KEYSW
                 BEQ     :+
                 JSR     KEYDSP
 :               JMP     P6OUT
 
-; LOCLIM (7e5: the owner's answer 13): for the home block's LOCATE (p8/far6.s),
-; A the last row a line may name: LINCNT, less 1 with the key line on (KEYSW
+; LOCLIM: for LOCATE (GIO86.ASM), A the last row a line may name: LINCNT, less 1 with the key line on (KEYSW
 ; $FF), as LOCATP checks it.
 LOCLIM:         LDA     LINCNT
                 CLC
@@ -1622,7 +1574,7 @@ LOCLIM:         LDA     LINCNT
 .segment "RODATAB"
 
 ; The console's font, IBM VGA 8x16 (oo2/font/vga8x16.bin, as BOOT.BIN carries it), CC BY-SA 4.0: its credit and
-; licence in oo2/font/README.md, named in this directory's LICENSE (the owner's answer 5 (a)).
+; licence in oo2/font/README.md, named in this directory's LICENSE ((a)).
 FONT:           .incbin "VGA8X16.BIN"
 .assert * - FONT = FONTSZ, error, "the font isn't 4,096 bytes"
 
@@ -1666,14 +1618,10 @@ TMP:            .res    160            ; SCROLL's: 80 characters, then their att
 
 .segment "FARRAM"
 
-;@@ 816/scrram.s
-; GW-BASIC's own screen under OODOS 2.x, its far RAM (stage GW3: hw/future/gwbasic2.md, section 3, "The text
-; screen" and "The keyboard"). The project's own.
-;
-; The 2.x OEM layer's own RAM for the screen and the keyboard (816/scr.s, bank B's), out of the workspace as
-; 816/dos.s's is (816a.cfg's FARRAM: GWBASIC.816's third segment), so FRE loses none of it: the surfaces' numbers
-; and their places in the aperture, and the blocks the video and input calls take, each reached by a long address.
-;@@
+; The OODOS OEM layer's own RAM for the screen and the keyboard (OEMSCN.ASM, bank B's), out of the workspace as
+; OODOS.ASM's is (816a.cfg's FARRAM: GWBASIC.816's third segment), so FRE loses none of it: the surfaces'
+; numbers and their places in the aperture, and the blocks the video and input calls take, each reached by a
+; long address.
 
 FONTH:          .res    2              ; the font's surface (VFMT_I8, 256 x 16: 4,096 bytes)
 PGH:            .res    2 * PAGES      ; each page's surface (80 x 30 cells, 4,800 bytes; 40 columns use 2,400)
@@ -1684,11 +1632,11 @@ VBLK:           .res    20             ; VID_ALLOC's, VID_LAYER's and VID_DISPLA
 IRB:            .res    12             ; IN_READ's
 EVB:            .res    16             ;   and the one event it reads
 ICB:            .res    14             ; IN_CONFIG's
-EVWAIT:         .res    1              ; nonzero: the next IN_READ waits for an event (816/scr.s's EVP816)
-DSV:            .res    1              ; DEF SEG's byte (816/scr.s's DSB816),
+EVWAIT:         .res    1              ; nonzero: the next IN_READ waits for an event (OEMSCN.ASM EVP816)
+DSV:            .res    1              ; DEF SEG's byte (OEMSCN.ASM DSB816),
 DSDIR:          .res    1              ;   bit 7 a POKE,
 DSO:            .res    3              ;   and the 20-bit address, then the offset in the page
-; GW4's (816/gfx.s): the graphics' surfaces, palettes and staging
+; (OEMGFX.ASM): the graphics' surfaces, palettes and staging
 GSH:            .res    2              ; the graphics mode's page (0: none)
 GSM:            .res    2              ;   and SCREEN 1's map
 CGA16:          .res    32             ; the console's entries 0-15, read at the start (G8CGA)
