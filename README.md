@@ -16,7 +16,8 @@ It needs cc65 2.19 (ca65 and ld65), make and Python 3:
 
 ```
 make                                     # build/OOBASIC.816, and a check of its code
-make test816 EMU=<ooe-6502>/components   # the tests (test/README.md)
+make test816 EMU=<ooe-6502>/components   # the quick tests (test/README.md)
+make test-oo2 OODOS=<oodos> OOE_6502_BUILD=<an ooe-6502 build>   # the whole program, under OODOS on the emulated OO-2
 ```
 
 ## The source

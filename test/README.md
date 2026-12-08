@@ -1,6 +1,6 @@
 # The tests
 
-    make test816 EMU=<ooe-6502>/components              # all of it, about a minute
+    make test816 EMU=<ooe-6502>/components              # all but the tests under OODOS, about a minute
     make test816 EMU=... CHECK="--seed 7 --count 1500"  # more arithmetic, from another seed
     make test816 EMU=... CHECK=--timing                 # cycle counts instead of the arithmetic
 
@@ -19,7 +19,31 @@ It needs a C++20 compiler and a checkout of the emulator, ooe-6502. `make` links
 | `test_ooap.py`, `ooap_data.py` | the answers for ooap, below |
 | `oracle322/` | a comparison with GW-BASIC 3.22, run by hand ([its README](oracle322/README.md)) |
 
-OODOS's own tests run OOBASIC whole, on its machine: the screen, the graphics, the files and the devices.
+## Under OODOS
+
+`oo2/` runs OOBASIC whole, started from OODOS's shell on the emulated OO-2: some minutes.
+
+    make test-oo2 OODOS=<oodos> OOE_6502_BUILD=<an ooe-6502 build>
+    make test-oo2 OODOS=... OOE_6502_BUILD=... ONLY=ob_dev                          # one suite
+    OODOS_CASE=beep make test-oo2 OODOS=... OOE_6502_BUILD=... ONLY=ob_dev          # its cases with "beep" in their names
+
+| Suite | What |
+|---|---|
+| `ob_console` | the start, the test programs, memory, the clock and files, in the console's mode |
+| `ob_screen` | the screen, the editor and the keyboard |
+| `ob_gfx` | the graphics, and BLOAD and BSAVE; `oo2/gfx/` has the programs it types, and PC-BASIC's output |
+| `ob_dev` | sound, the joysticks, COM2, the traps, CALL and USR |
+
+They use oodos's test rig (its card builder and `test/oo2/kernel_rig.h`), not a copy of it: `make` takes oodos at the
+Makefile's `OODOS_PIN`, the commit these are tested with, by `git archive` from the checkout `OODOS` names, and oodos's
+`test/oo2/CMakeLists.txt` includes `oo2/tests.cmake`. OOBASIC is this working tree's. `OODOS_PIN=<a commit>` tries another.
+
+It needs what oodos's own tests do: CMake, a C++ compiler, Docker, the repositories of oofs and oocc (`OOFS_REPO`,
+`OOCC_REPO`), and a build of ooe-6502 for `OOE_6502_BUILD`, its target `emu_test_api` made. oodos's README, "The OO-2's
+tests", has the commands.
+
+In the suites' comments, "the plan", its stages (GW2 to GW7), T2 and T3, and "the owner's answers" are those of oodos's
+`hw/future/gwbasic2.md`; 1.x is the OO-1's version.
 
 ## The programs
 
