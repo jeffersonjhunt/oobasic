@@ -1,0 +1,4 @@
+# oodos 03e2561 (2026-12-08): the files OOBASIC's build borrows, unchanged: its oodos2/include/os.inc and its tools/mk816.py.
+6492615fe137a416dc03a7511c82c304d5e275a1851866daead8bdc273a7c254  tools/oodos/oodos.inc
+68d191b530d5ebfa74b0d70ee002fb10d6ca8518a22c008dae524e4baef412fb  tools/oodos/os.inc
+5b152ef8acbfb79ed738ef54e8bee07c06cc49e78483fbe95d883b5390cc4413  tools/oodos/mk816.py

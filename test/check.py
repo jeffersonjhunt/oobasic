@@ -72,9 +72,7 @@ def check_tables():
     """p1/'s tables must be the model's, which come from MATH1.ASM and MATH2.ASM and from exact
     arithmetic, not from p1/: $FOTB, the powers of ten, $FODTB, HIDBL, $DHALF and each polynomial's
     coefficients. Returns the mismatches."""
-    src = []
-    for f in ("fout.s", "dmath.s", "trans.s"):
-        src += open(os.path.join(SRC, "p1", f)).read().split("\n")
+    src = open(os.path.join(SRC, "MATH1.ASM")).read().split("\n")
 
     def rows(label, n):
         i = [k for k, l in enumerate(src) if l.startswith(label + ":")][0]

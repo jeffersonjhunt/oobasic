@@ -52,9 +52,9 @@ def sign_on(image):
     for line in open(lbl):
         f = line.split()
         if len(f) == 3 and f[2] == ".OEMHED":
-            data = open(image, "rb").read()
-            at = int(f[1], 16) - 0x0300  # the flat image loads at $0300
-            return data[at:data.index(b"\0", at)].decode("ascii")
+            data = open(image + ".a", "rb").read()
+            at = int(f[1], 16) & 0xFFFF
+            return data[at:data.index(b"\0", at)].decode("ascii").split(",")[0]
     sys.exit("ooap_data: no OEMHED in %s" % lbl)
 
 

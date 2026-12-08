@@ -35,7 +35,7 @@
 ; stays $BF0 past the program, so a program's workspace is as it was; the
 ; vectors follow it, to $FE00, clear of the CPU's vectors.)
 
-.include "gwbasic.inc"
+.include "OOBASIC.INC"
 
 .import FADDS, FSUBS, FMULS, FDIVS, FCOMP, FLT, FRCINT, INT, FIXER, IADD
 .import ISUB, IMULT, IDIV, IMOD, ICOMP, INTDIV, FOUT, DMULT, DDIV, CSD
@@ -44,7 +44,7 @@
 .import CDS, FRCSNG, CHRGTR
 .import FOUTO, FOUTH, RNDX
 .import MEMSIZ, TEMPST, DEFTBL, OPTVAL, SUBFLG, INITFG, TOPS, TOPMEM, INITSA, HOMSTK
-.import GW816I
+.import RAMINI
 
 CTRL            = $CBF0
 OUTCNT          = $CBFE
@@ -61,7 +61,7 @@ HOUT            = $E8                  ; OUTCNT before the vector
 .segment "HARNESS"
 
 START:          CLD
-                JSR     GW816I         ; the start-up's own part first (816/start.s)
+                JSR     RAMINI         ; the start-up's own part first (START.ASM)
                 LDX     #$FF
                 TXSS
                 LDA     #<SSTOP        ; the BASIC stack, and the state
@@ -528,7 +528,7 @@ OPFOUT:         JSR     LDFAC          ; the text to +32
                 JSR     FOUT
                 JMP     TXTOUT
 
-.segment "BSS"
+.data
 
 SSTACK:         .res    1024           ; the BASIC stack
 SSTOP:
