@@ -1,4 +1,5 @@
-# OOBASIC for OODOS 2.x on the OO-2. Needs cc65 2.19 (ca65, ld65) and Python 3.
+# OOBASIC for OODOS 2.x on the OO-2. Needs oocc 1.0.0 (its ca65 and ld65) and Python 3. OOCC, which every command here
+# needs (set in the environment, or given to make), is oocc's directory, built: oodos's tools/toolchain/oocc.sh prints it.
 #
 #   make                                      # BUILD/OOBASIC.816, and the check that it is native-mode code
 #   make test816 EMU=<ooe-6502>/components    # the arithmetic and the test programs, on the emulator's 65816
@@ -8,7 +9,10 @@ EMU        ?= ../ooe-6502/components
 PYTHON      = python3 -I
 SRC         = $(sort $(wildcard *.ASM))
 HDR         = OOBASIC.INC tools/oodos/os.inc
-CA65        = ca65 -g -I . -I tools/oodos
+# oocc's tools share cc65's names, so they are called by full path.
+CA65        = $(OOCC)/bin/ca65 -g -I . -I tools/oodos
+LD65        = $(OOCC)/bin/ld65
+export OOCC
 
 # The objects: each source's, and MACLNG.ASM's second copy, PLAY's (it says why).
 OBJ         = $(SRC:%.ASM=$(BUILD)/%.o) $(BUILD)/MACLNGB.o
@@ -16,10 +20,17 @@ TOBJ        = $(SRC:%.ASM=$(BUILD)/test/%.o) $(BUILD)/test/MACLNGB.o $(BUILD)/te
 
 # A link: code bank A's base, code bank B's, the far RAM's, the workspace's end and its last byte. It writes NAME.a and
 # NAME.b, the two code banks. A link that warns fails.
-LINK        = ld65 -C OOBASIC.CFG -D BASEA=$(1) -D BASEB=$(2) -D BASEF=$(3) -D WSTOP=$(4) -D WSLAST=$(5)
+LINK        = $(LD65) -C OOBASIC.CFG -D BASEA=$(1) -D BASEB=$(2) -D BASEF=$(3) -D WSTOP=$(4) -D WSLAST=$(5)
 QUIET       = 2>$@.ld; s=$$?; cat $@.ld >&2; [ $$s = 0 ] && [ ! -s $@.ld ]
 
 all: $(BUILD)/OOBASIC.816
+
+# Which oocc: with another, or over cc65's objects, everything is assembled again.
+$(BUILD)/oocc.txt: FORCE
+	@test -x "$(OOCC)/bin/ld65" || { echo "OOCC names no built oocc (README.md, Building)" >&2; exit 1; }
+	@mkdir -p $(@D)
+	@echo '$(abspath $(OOCC))' | cmp -s - $@ || echo '$(abspath $(OOCC))' > $@
+$(OBJ) $(TOBJ): $(BUILD)/oocc.txt
 
 $(BUILD)/%.o: %.ASM $(HDR)
 	@mkdir -p $(@D)
@@ -29,12 +40,18 @@ $(BUILD)/MACLNGB.o $(BUILD)/test/MACLNGB.o: MACLNG.ASM $(HDR)
 	@mkdir -p $(@D)
 	$(CA65) -D BANKB $< -o $@
 
-# OOBASIC.816. mk816.py links it at seven sets of bases to find what OODOS must relocate. --stack: BASIC keeps S in its
-# top page, and OODOS's calls and interrupts push below a deep S, so two pages.
-$(BUILD)/OOBASIC.816: $(OBJ) OOBASIC.CFG tools/oodos/mk816.py $(BUILD)/native.ok
-	$(PYTHON) tools/oodos/mk816.py -o $@ --seg a=code,align=bank --seg b=code,align=bank --seg f=bss,bss=__FARRAM_SIZE__ \
-	    --link '$(call LINK,{a},{b},{f},0x10000,0xFFFF) $(OBJ) -o {dir}/oobasic -Ln {dir}/oobasic.lbl' \
-	    --file '{dir}/oobasic.{seg}' --syms '{dir}/oobasic.lbl' --entry START --dbr a --stack 512 --dp 256
+# OOBASIC.816 (O816.CFG). ramimg.bin, the RAM's initial values, is the end of bank B (DATA's load copy) in oobasic.a's
+# link, below. O816.CFG's link has the code in other banks: if DATA's bytes differ there, they hold a bank, which OODOS
+# would have to relocate and can't, so it fails.
+$(BUILD)/ramimg.o: $(BUILD)/oobasic.a
+	n=$$(sed -n 's/^al \([0-9A-F]*\) \.__DATA_SIZE__$$/\1/p' $(BUILD)/oobasic.lbl) && test -n "$$n" && \
+	    tail -c $$((0x$$n)) $(BUILD)/oobasic.b > $(BUILD)/ramimg.bin
+	printf '.segment "RAMIMG"\n.incbin "ramimg.bin"\n' > $(BUILD)/ramimg.s
+	$(CA65) $(BUILD)/ramimg.s -o $@
+$(BUILD)/OOBASIC.816: $(OBJ) $(BUILD)/ramimg.o O816.CFG $(BUILD)/native.ok
+	$(LD65) -C O816.CFG $(OBJ) $(BUILD)/ramimg.o -o $(BUILD)/link.816 -m $(BUILD)/link.map -Ln $(BUILD)/link.lbl $(QUIET)
+	cmp $(BUILD)/link.816.ws $(BUILD)/ramimg.bin
+	mv $(BUILD)/link.816 $@
 
 # The native-mode check (tools/native.py), on the link and on two with one code bank a page higher.
 $(BUILD)/oobasic.a:  BASES = 0x020000,0x030000
@@ -96,4 +113,6 @@ GW322_SHA256 ?= 4cf39e357c6e4e3aec22fc308071a9ad1236081c2b3b39fe558301ae59c84860
 oracle322:
 	GW322_SHA256=$(GW322_SHA256) sh test/oracle322/run322.sh $(BUILD)/oracle322 $(NAMES)
 
-.PHONY: all test816 test-oo2 ooap-data oracle322
+FORCE:
+
+.PHONY: all FORCE test816 test-oo2 ooap-data oracle322

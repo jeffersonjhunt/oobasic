@@ -12,9 +12,11 @@ The version for the OO-1 (a 65C02 computer, OODOS 1.x) is finished, at the tag *
 
 ## Building
 
-It needs cc65 2.19 (ca65 and ld65), make and Python 3:
+It needs make, Python 3 and oocc 1.0.0, the OO-2's C toolchain, whose ca65 and ld65
+assemble and link it. Build oocc, and set `OOCC` to its directory; or let oodos build it, at the commit oodos uses:
 
 ```
+export OOCC=$(sh <oodos>/tools/toolchain/oocc.sh)
 make                                     # build/OOBASIC.816, and a check of its code
 make test816 EMU=<ooe-6502>/components   # the quick tests (test/README.md)
 make test-oo2 OODOS=<oodos> OOE_6502_BUILD=<an ooe-6502 build>   # the whole program, under OODOS on the emulated OO-2
