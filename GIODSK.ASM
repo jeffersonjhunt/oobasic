@@ -324,9 +324,10 @@ DSKGCW:         RTS
 ; DSKOPN: file OPNNUM opened on a disk (A, FILDEV), FILMOD its mode, PATHA its path, CX a random file's length (0 the
 ; default, 128, or /S:'s if smaller: OO-2; past MAXREC, OO-2: Illegal function call), which is its FIELD buffer's
 ; (INIFDB's FALLOC). The FDB (INIFDB: every mode, width 255, column 0) is FREFDB's until the file is open, so an error
-; first frees it (FINPRT), and closes the handle if it has one. OUTPUT: not open already (CHKFOP), the old one deleted,
-; a new one made. INPUT, APPEND, random: opened; if it isn't there, APPEND and random make it, INPUT is File not found.
-; Then: random, its fields zero; APPEND, at the end (APPFIN); INPUT, its first 128 bytes read. FDBP returns at the FDB.
+; first frees it (FINPRT), and closes the handle if it has one. OUTPUT: not open already (CHKFOP) and not a folder, the
+; old one deleted, a new one made. INPUT, APPEND, random: opened; if it isn't there, APPEND and random make it, INPUT is
+; File not found. Then: random, its fields zero; APPEND, at the end (APPFIN); INPUT, its first 128 bytes read. FDBP
+; returns at the FDB.
 DSKOPN:         STA     ODEV           ; the device, till INIFDB
                 JSR     FLHELD         ; OO-2: what other files have waiting written
                 LDA     FILMOD
@@ -383,7 +384,12 @@ DSKOP2:         LDA     RCL            ; PUSH CX: the length asked for
 NTOAPP:         CMP     #MD_SQO
                 BNE     OPNFIL
                 JSR     CHKFOP
-                JSR     FSDEL
+                LDX     PFOUND         ; OO-2: a folder (SYSCHK's PSYS): FS_DELETE would take an empty one
+                CPX     #2
+                BNE     :+
+                LDA     #E_ISDIR
+                BRA     ER_OPN
+:               JSR     FSDEL
                 BCC     MAKFIL
                 CMP     #E_NOTFOUND
                 BNE     ER_OPN
