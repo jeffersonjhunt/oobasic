@@ -16,7 +16,8 @@
  *   - the line editor: BS, ^U and ^C;
  *   - files (the owner's answer 12 (a)): the OO-1's programs loaded from the CP/M image and run; SAVE and LOAD,
  *     tokenised and ASCII, on both volumes; a long name refused on CP/M; OPEN, PRINT #, INPUT #, APPEND and random
- *     access on both; File already open; CHDIR, MKDIR, RMDIR and FILES on folders, FILES's columns; KILL and NAME.
+ *     access on both; File already open; CHDIR, MKDIR, RMDIR and FILES on folders, FILES's columns; KILL and NAME;
+ *     a folder not replaced by a file.
  * The stack's depth (the header's stack, --stack in the Makefile) and OS_CALL's cost are measured here
  * and said, not pinned.
  */
@@ -582,6 +583,21 @@ TEST(files_chdir_mkdir_rmdir_and_files_on_folders_kill_and_name)
                                    "N07.DAT\r\nN08.DAT\r\nN09.DAT\r\nrenamed.dat\r\n"));
     CHECK(same(m.say("KILL \"*.DAT\""), ""));
     CHECK(same(m.files("\"OLD:\""), "OLD:\r\nOO1.BAS   OO1A.BAS\r\n"));
+}
+
+// Guards a folder deleted, and a file put in its place, by a statement that writes a file of its name.
+TEST(files_open_for_output_save_and_bsave_leave_an_empty_folder_of_the_name)
+{
+    GwFiles m;
+    CHECK(same(m.say("CHDIR \"GW:\""), ""));
+    CHECK(same(m.say("MKDIR \"SUB\""), ""));
+    for (const char *s : {"OPEN \"O\",#1,\"SUB\"", "OPEN \"SUB\" FOR OUTPUT AS #1", "SAVE \"SUB.\"", "SAVE \"SUB.\",A",
+                          "BSAVE \"SUB.\",0,100"})
+    {
+        CHECK(same(m.say(s), "Path/file access error\r\n"));
+        CHECK(same(m.say("CLOSE"), ""));
+        CHECK(same(m.files(), "GW:/\r\nSUB/\r\n"));
+    }
 }
 
 // ERDEV and ERDEV$ after a disk error (GW3, the ERDEV fix: oodos's hw/future/gwbasic2.md): a SAVE to a volume the shell
