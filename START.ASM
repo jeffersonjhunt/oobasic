@@ -15,7 +15,7 @@
 
 .export START, RAMINI, CMDTL
 .import FDB0, GWINIT, INITSA, YLDINI
-.import __DATA_LOAD__, __DATA_RUN__, __DATA_SIZE__
+.import __DATA_RUN__, __DATA_SIZE__
 
 CMDMAX          = 126                  ; the command line's characters kept
 CMDTL           = FDB0 + NMFILE * FDBLEN + DATOFS ; (file 3's buffer, 128 bytes, free till it is opened)
@@ -106,7 +106,7 @@ START:          REP     #$30           ; (16 bits already: said, for tools/nativ
 
 ; RAMINI: called with DBR the workspace's bank and D the direct page. Sets STKHI from S (TXSS keeps S in that page)
 ; and the long pointers' bank bytes (bank A, where every table read through them is); copies the RAM's initial values
-; into the workspace from code bank B (the DATA segment's load copy), and keeps the RAM's end in WSEND.
+; into the workspace from code bank B (RAMIMG, below), and keeps the RAM's end in WSEND.
 RAMINI:         REP     #$20           ; S's high byte
                 .a16
                 TSC
@@ -125,7 +125,7 @@ RAMINI:         REP     #$20           ; S's high byte
                 LDX     #0             ; DATA, from the code bank's copy
 @c:             CPX     #__DATA_SIZE__
                 BCS     @d
-                LDA     f:__DATA_LOAD__,X
+                LDA     f:RAMIMG,X
                 STA     __DATA_RUN__,X
                 INX
                 BRA     @c
@@ -137,6 +137,9 @@ RAMINI:         REP     #$20           ; S's high byte
 
 .rodata
 NOMEM:          .byte   "OOBASIC: not enough memory for its workspace (a bank of 64 KB)", 13, 10, 0
+
+.segment "RAMIMG"                      ; the RAM's initial values: DATA's load copy, which OOBASIC.CFG puts here, or in
+RAMIMG:                                ;   OOBASIC.816 its bytes (O816.CFG). Nothing else goes in this segment
 
 .data
 WSEND:          .res    2              ; the first byte past the interpreter's RAM: TXTTAB less 1
