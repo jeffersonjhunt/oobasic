@@ -86,3 +86,8 @@ is and whether it is Microsoft's, partly or not at all.
 
 `ide/` is the IDE, `BASIC.APP`, a separate program in C (`basic.c`, and `renum.c` its `RENUM`) with its own Makefile,
 and its help (`help.txt`, which `help.py` checks against OOBASIC's own tables). `demos/` has BASIC programs to try, `test/` the tests, `tools/` what the build runs, and `docs/` the font's licence.
+
+## Trademarks
+
+The One Off names and logos (OOBASIC, OODOS and the rest) are trademarks of One Off Endeavors, LLC, not under the
+licence: [TRADEMARKS.md](TRADEMARKS.md).
