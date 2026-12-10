@@ -282,6 +282,64 @@ segment 37,130 of 64 KB (the IDE's own 7,331, its menus most of it); and on the 
 windows' saved cells. The IDE stays loaded while OOBASIC runs, so its memory and OOBASIC's (about 182 KB **in use
 today**) are both in use then; on the video card the IDE's surfaces are freed before OOBASIC starts.
 
+### Milestone 3, as built
+
+`ide/renum.c` (ours, MIT: RENUM written from what it does, with `renum.h`) beside `ide/basic.c`. The brief for
+milestone 3 added the Edit and Search menus to the table's line tools. Where it differs from the sections above:
+
+- **Menus:** Edit (Undo Alt+Backspace, Cut Shift+Del, Copy Ctrl+Ins, Paste Shift+Ins, Delete Del; Ctrl+X, Ctrl+C
+  and Ctrl+V as well), Search (Find... Ctrl+F, Find next F3, Replace..., Go to line... Ctrl+G), and Run's Check lines
+  (F7), Renumber... and Auto numbers. Run keeps Run and Last error first, as milestone 2 had them, then Check lines,
+  then the two line tools. D-Flat shows each key beside its item, Ctrl+letter keys too.
+- **The clipboard, Undo, Find and Replace are D-Flat's own,** on its edit box: Undo puts back the last block deleted
+  or cut (not typing); Find and Replace are its "Search Text" and "Replace Text" dialogs (match case; replace every
+  match, or one at a time with a question). Their Help buttons have no help file until milestone 4.
+- **Check lines** makes section 3's checks alone: the first fault said and landed on, as Save and Run do; nothing is
+  sorted or left out; with none, "No faults in N lines".
+- **Renumber...** asks New start, From line and Step, each as it was last time (10, 0, 10 at first); a box left
+  empty is RENUM's own default (10, all the lines, 10). The lines are checked and sorted first, as for Save and Run.
+  It refuses what OOBASIC's RENUM refuses with Illegal function call, in words: a step of 0, new numbers that would
+  come before lines that keep theirs ("The new numbers would run into lines before"), and a last number past 65529.
+  What is a reference follows how OOBASIC reads a line in (`renum.c`'s first comment): a number after GOTO, GOSUB,
+  THEN, ELSE, RETURN, RESTORE, RESUME, RUN, ERL, LIST, LLIST, DELETE, EDIT, AUTO and RENUM, and after commas, "-",
+  "=" and the like that follow them, up to another word, a name or a ":"; a word only where no letter, digit or "."
+  follows it (GOTO20 is a name, as OOBASIC takes it); never in strings, REM, ' or DATA; ON ERROR GOTO 0's 0 left; a
+  number's digits may have blanks between them, and a digit past 65529 starts another number, as OOBASIC reads them.
+  A reference to a line that isn't there is left, the status bar says the first ("Undefined line number 999 in 120,
+  2 more"), the cursor goes to it, and COM1 has each. **One difference from OOBASIC:** its message names the line
+  by the number it had before renumbering, the IDE's by the number it has after, the one on the screen.
+- **Auto numbers** is a toggle, off at the start, with a check mark in the menu when on. Enter at the end of a
+  numbered line starts the next with the number plus RENUM's step (the last Renumber's, 10 at first) and a blank; if
+  the next numbered line below is no higher than that, half way to it; no number if there is none between, or past
+  65529. Enter elsewhere in a line is an ordinary Enter.
+- **Go to line** asks "BASIC line number:" and puts the cursor at that line's start, or says "Line 50 isn't in the
+  program".
+- **The status bar** has the message at the left and "Line 120  Col 5" at the right ("Line -" on a line with no
+  number). It is painted once no key has come for 0.1 s: painted at each key, it made the edit box take keys more
+  slowly than the tests type them, and keys were lost. It is painted only while the program has the focus, so a
+  menu's or a dialog's own words stay. Insert or overtype and the changed flag (section 5) aren't on it.
+- **GO TO and GO SUB** with blanks between are taken as GOTO and GOSUB. OOBASIC's own reading of them is uneven
+  (found here, not changed): "GO TO 10" is GOTO 10, but "GO TO10" stays text, and "GO SUB10" becomes GOSUB 0, the
+  character after SUB lost. That is OOBASIC's, for the owner.
+- **On COM1** it says `basic: renumbered N lines`, and `basic: undefined line R in L` for each missing line.
+- The port gap of milestone 2 (the sprites after `dfp_open`) keeps its workaround in the IDE.
+
+**The tests** (`ob_ide`, cases 8-13): Check lines landing on a fault with nothing sorted; Renumber against OOBASIC's
+own RENUM: three programs with every kind of reference (and references to missing lines: 999, `RESUME 0`, the 5 of
+`GOTO 20.5`, 65529), typed in the IDE, saved, renumbered four ways (RENUM's defaults; 1000 by 5; 500 from 1000 by 20,
+the lines before kept; 25 from 25 by 1) and saved again; then OOBASIC, at its prompt, LOADs each, RENUMs it the same
+way and SAVEs it with ,A. All four pairs of files are the same byte for byte (573, 653, 125 and 188 bytes), and the
+missing lines the same, in the same order; the IDE's text has its strings, REM and DATA as they were. Auto numbers,
+with the gap and the step; Find, Find next, Replace and Go to line; cut, copy, paste and Undo on the keys; and the
+status bar's line and column. The edit box takes about 50 characters a second as the tests type (554 in 11.0 s of the
+machine's time, printed, not checked), so the tests' `program()` waits for each line to show before typing the next.
+
+**Sizes:** `COMMAND.816` 317,455 bytes on the card (18,485 more). In the CPU's RAM while the IDE runs, **added** to
+what OODOS uses: code `CODE` 46,763 bytes (the IDE's own 26,268: `basic.c` 19,023 and `renum.c` 7,245; about 18 KB
+of the bank free), `LIBCODE` 32,260, D-Flat's `CODE2`-`CODE4` as in milestone 2 (its search and clipboard were
+linked already); the data segment 39,142 of 64 KB (the IDE's own 9,343); and on the heap the program's text, and
+during a Renumber a second copy of it.
+
 ## 10. Questions for the owner
 
 1. **The shape:** an IDE program, `BASIC.APP`, typed `BASIC`, its title "OOBASIC IDE", running OOBASIC with a small

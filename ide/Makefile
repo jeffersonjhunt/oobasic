@@ -7,8 +7,8 @@
 # The bundle: COMMAND.816 (the program), LICENSE.TXT (oobasic's LICENSE) and DFLAT.TXT (D-Flat's NOTICE, then oodos's
 # LICENSE, which the NOTICE names). The IDE writes RUN.BAS into it for each run.
 #
-# basic.c's code goes in CODE, beside the port's and fileopen.c's; D-Flat's own is in CODE2-CODE4 (D-Flat's
-# Makefile). Its warnings fail the build, but pointer-sign's, which D-Flat's menu macros make.
+# basic.c's code (and renum.c's, its RENUM) goes in CODE, beside the port's and fileopen.c's; D-Flat's own is in
+# CODE2-CODE4 (D-Flat's Makefile). Its warnings fail the build, but pointer-sign's, which D-Flat's menu macros make.
 
 OUT    ?= build
 OOCC   ?= $(shell sh $(OODOS_SRC)/tools/toolchain/oocc.sh)
@@ -30,14 +30,16 @@ $(DFLAT): check-src FORCE
 	$(MAKE) -s -C $(DFDIR) OOCC=$(OOCC) OUT=$(LIBOUT) OSLIB=$(abspath $(OSLIB)) $(DFLAT) \
 	    $(if $(filter $(LIBOUT)/os.lib,$(abspath $(OSLIB))),$(LIBOUT)/os.lib)
 
-$(OUT)/basic.o: basic.c $(DFLAT)
+OBJS    = $(OUT)/basic.o $(OUT)/renum.o
+
+$(OUT)/%.o: %.c renum.h $(DFLAT)
 	@mkdir -p $(OUT)
-	$(CL65) $(CFLAGS) -c -o $@ basic.c 2> $@.warn || { cat $@.warn; exit 1; }
+	$(CL65) $(CFLAGS) -c -o $@ $< 2> $@.warn || { cat $@.warn; exit 1; }
 	@if [ -s $@.warn ]; then cat $@.warn; rm -f $@; exit 1; fi
 
-$(APP)/COMMAND.816: $(OUT)/basic.o $(DFLAT)
+$(APP)/COMMAND.816: $(OBJS) $(DFLAT)
 	@mkdir -p $(APP)
-	$(CL65) -t oodos -m $(OUT)/BASIC.map -o $@ $(OUT)/basic.o $(DFLAT) $(abspath $(OSLIB))
+	$(CL65) -t oodos -m $(OUT)/BASIC.map -o $@ $(OBJS) $(DFLAT) $(abspath $(OSLIB))
 
 $(APP)/LICENSE.TXT: ../LICENSE
 	@mkdir -p $(APP)

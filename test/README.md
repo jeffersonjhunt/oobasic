@@ -33,7 +33,7 @@ It needs a C++20 compiler and a checkout of the emulator, ooe-6502. `make` links
 | `ob_screen` | the screen, the editor and the keyboard; the IDE's hook on the screen |
 | `ob_gfx` | the graphics, and BLOAD and BSAVE; `oo2/gfx/` has the programs it types, and PC-BASIC's output |
 | `ob_dev` | sound, the joysticks, COM2, the traps, CALL and USR |
-| `ob_ide` | the IDE, `BASIC.APP` (`ide/`): its start and menus, F5 and back, landing on an error, ^C, `STOP` and Pause, the line checks, Save's sorting and the saved file, on a card of its own (`idecard.img`); `OB_IDE_FRAMES=<folder>` writes a few frames there |
+| `ob_ide` | the IDE, `BASIC.APP` (`ide/`): its start and menus, F5 and back, landing on an error, ^C, `STOP` and Pause, the line checks, Save's sorting and the saved file; Check lines (F7), Renumber against OOBASIC's own `RENUM` (both files read back and compared), Auto numbers, cut, copy and paste, Find, Replace and Go to line, and the status bar's line and column; on a card of its own (`idecard.img`); `OB_IDE_FRAMES=<folder>` writes a few frames there |
 
 They use oodos's test rig (its card builder and `test/oo2/kernel_rig.h`), not a copy of it: `make` takes oodos at the
 Makefile's `OODOS_PIN`, the commit these are tested with, by `git archive` from the checkout `OODOS` names, and oodos's
