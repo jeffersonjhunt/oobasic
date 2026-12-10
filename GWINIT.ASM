@@ -103,10 +103,10 @@ NOSCRN:
 ; TBFLP to NXTBYT (GWINIT.ASM 196): the command line's file name, if there is one, to BUF with a quote before
 ; it, for INITSA's LRUN to take as a formula (the 8086's TEMP8 then BUF); else BUF a zero. The tail (OO-2:
 ; BP_DMA's, its length first, as CP/M's TBUFF) is moved down over its length and ended by a zero; leading spaces
-; skipped (CHRGTR); the name runs to the end or a "/", where the switches start (SCANSW). PTR2 is TEMP8. ((a):
-; "/" separates folders too, and the shell's Tab types it): only a "/", a character and a ":" start the switches
-; (ISSWT); the name's trailing spaces are dropped (Tab ends a file's name with one); and a name given in quotes
-; has them already.
+; skipped (CHRGTR); the name runs to the end or a switch, where the switches start (SCANSW). PTR2 is TEMP8. ((a):
+; "/" separates folders too, and the shell's Tab types it): only a "-" or "/", a character and a ":" start the
+; switches (ISSWT); the name's trailing spaces are dropped (Tab ends a file's name with one); and a name given in
+; quotes has them already.
                 LDX     CMDT           ; CH: the count
                 LDY     #0
                 CPX     #0
@@ -133,7 +133,7 @@ ENDCMD:         LDA     #0             ; the terminator, for CHRGTR
                 CMP     #0
                 JEQ     DONCMD
                 JSR     ISSWT
-                BEQ     FNDSLH
+                JEQ     FNDSLH
                 LDX     TXTPTR         ; (a quote there already: TEMP8 at it)
                 STX     PTR2
                 LDX     TXTPTR+1
@@ -159,18 +159,36 @@ NXSLH:          JSR     CHRGTR
                 JSR     TRIMSP
                 JMP     DONCMD
 
-; ISSWT: A (TXTPTR)'s character: Z set if a switch is there, "/", a character
-; and ":"; else Z clear, A kept.
+; ISSWT: A (TXTPTR)'s character: Z set if a switch is there; else Z clear, A kept. OO-2: a switch is a "-", a
+; character and a ":", the "-" at a word's start (the line's first character, or after a space), since OODOS's
+; switches start with "-" and a name may hold one ("MY-GAME.BAS", a volume "A-B:"). Or, as before, a "/", a
+; character and a ":" anywhere: OODOS 2.x's deprecated form, removed in 2.7's time. Neither is ever a path's, as no
+; name holds a ":" after a "/"; so "/GAMES/X.BAS" and "-X.BAS" are names.
 ISSWT:          CMP     #'/'
+                BEQ     @sw
+                CMP     #'-'
                 BNE     @x
-                LDY     #1
+                LDA     TXTPTR+1       ; the line's first character?
+                CMP     #>CMDT
+                BNE     @pv
+                LDA     TXTPTR
+                CMP     #<CMDT
+                BEQ     @sw
+@pv:            DECW    TXTPTR         ; else the one before it: a space?
+                LDA     (TXTPTR)
+                PHA
+                INCW    TXTPTR
+                PLA
+                CMP     #' '
+                BNE     @n
+@sw:            LDY     #1
                 LDA     (TXTPTR),Y
                 BEQ     @n             ; (the line's end: no switch)
                 INY
                 LDA     (TXTPTR),Y
                 CMP     #':'
                 BEQ     @x
-@n:             LDA     #'/'           ; (Z clear)
+@n:             LDA     (TXTPTR)       ; the "-" or "/" again (Z clear)
 @x:             RTS
 
 ; TRIMSP: the spaces before TXTPTR made zeros (the name's quote stops it).
@@ -194,14 +212,15 @@ TRIMSP:         LDA     TXTPTR
 FNDSW:          JSR     TRIMSP
 FNDSLH:         LDA     #0             ; the name ends at the "/"
                 STA     (TXTPTR)
-; SCANSW (GWINIT.ASM 237): the switches, each "/" and a letter, a colon and a number (GETVAL). /M: is the
+; SCANSW (GWINIT.ASM 237): the switches, each "/" and a letter, a colon and a number (GETVAL); OO-2: "-" for the
+; "/" (OODOS's form; "/" is deprecated, removed in OODOS 2.7's time), the two mixed as one likes. /M: is the
 ; memory's top (MSWSIZ, MSWFLG set); /F: is read and ignored, as the 8086's ("dynamic number of files": OO-2,
 ; the files are 3). /S: (OO-2-11-21, which narrows that decision to /F) is the most a random file's LEN may be,
 ; MAXREC, 1 to 32,767, as the IBM manual's OPEN has it (p. 221), 128 if it isn't given; 0 or past 32,767 is the
 ; command line's error (the source's WASS reads it and ignores it: "GIO has dynamic record size"). /C: is read
 ; and ignored (OO-2: COM1's buffer isn't sized, so CSWFLG and CSWSIZ aren't kept). Any other letter, or a switch
-; not followed by "/" or the end, is Syntax error, which before start-up is done is CMDERR's "Error detected in
-; command line".
+; not followed by "/", "-" or the end, is Syntax error, which before start-up is done is CMDERR's "Error detected
+; in command line".
 SCANSW:         JSR     CHRGTR         ; the letter after the "/"
 SCANS1:         JSR     MAKUPL
                 CMP     #'S'
@@ -223,8 +242,12 @@ SCANS1:         JSR     MAKUPL
 FOK:            DECW    TXTPTR         ; that character again
                 JSR     CHRGTR
                 BEQ     DONCMD         ; the end
-                JSR     SYNCHR
+                CMP     #'-'           ; OO-2: the next switch's "-"
+                BEQ     :+
+                JSR     SYNCHR         ; or its "/"
                 .byte   '/'
+                BRA     SCANS1
+:               JSR     CHRGTR
                 BRA     SCANS1
 
 WASS:           JSR     GETVAL         ; OO-2: MAXREC, 1 to 32,767

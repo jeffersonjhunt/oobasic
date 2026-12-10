@@ -8,6 +8,12 @@
 BASIC for the OO-2, a 65C816 computer, under its operating system, OODOS 2.x. The program is `OOBASIC.816`: type
 `OOBASIC` at OODOS's prompt.
 
+`OOBASIC [file] [-F:n] [-S:n] [-C:n] [-M:n]` runs a program and sets the start-up switches, described in OODOS's
+User's Guide, chapter 5. A switch is a `-`, a letter and a `:` at the start of a word; anything else is the file's
+name, so `OOBASIC /GAMES/MY-GAME.BAS -S:256` runs that file. **The `/` forms (`/F:n`, `/S:n`, `/C:n`, `/M:n`) are
+deprecated:** they work as before, anywhere on the line, and are removed in OODOS 2.7's time, where on OODOS a switch
+starts with `-` and `/` starts a path.
+
 The version for the OO-1 (a 65C02 computer, OODOS 1.x) is finished, at the tag **`oobasic-1.0`**.
 
 ## Building
