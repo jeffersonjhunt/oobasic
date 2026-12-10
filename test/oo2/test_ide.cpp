@@ -324,7 +324,7 @@ namespace
             const unsigned long t = now();
             command(*this, "BASIC");
             REQUIRE(until("basic: at text="));
-            REQUIRE(row_has(0, "OOBASIC IDE", 10000));
+            REQUIRE(row_has(0, "Basic 1.0", 10000));
             std::printf("  BASIC typed to its screen up: %lu ms of the machine's\n", now() - t);
         }
         /// The program typed into the edit box from its top, a line at a time (Enter after each but the last), each
@@ -427,7 +427,7 @@ namespace
             key(U_X);
             REQUIRE(until("basic: screen given up in ", 10000));
             REQUIRE(until("\r\n"));
-            REQUIRE(row_has(0, "OOBASIC IDE", 10000));
+            REQUIRE(row_has(0, "Basic 1.0", 10000));
             std::printf("  the key to the IDE's screen back: %lu ms of the machine's\n", now() - t);
             return result();
         }
@@ -500,7 +500,7 @@ namespace
     unsigned line_row(Ide &m, const std::string &start) { return m.find(start, EDIT_Y); }
 } // namespace
 
-// 1. BASIC starts: the title "OOBASIC IDE" in the application's top border, the menu bar's File and Run, an empty
+// 1. BASIC starts: the title "Basic 1.0" in the application's top border, the menu bar's File and Run, an empty
 // untitled program in the edit box, the cursor at its first cell. Alt+R pulls the Run menu down, its two items there.
 // Alt+X ends it with no question, and the shell's prompt is back. Guards the bundle being found and run by its name,
 // and the menus the milestone gives.
@@ -696,7 +696,7 @@ TEST(ctrl_c_and_stop_land_on_their_line_and_pause_stops_by_break)
     CHECK(pr.find("how 1 end none") != std::string::npos);
     if (pr.find("end none") == std::string::npos)
         std::printf("  %s\n", pr.c_str());
-    CHECK(m.row_has(0, "OOBASIC IDE", 10000));
+    CHECK(m.row_has(0, "Basic 1.0", 10000));
     CHECK(m.status_has("Stopped by Break"));
     CHECK(m.row_has(EDIT_Y + 1, "20 PRINT 2: GOTO 20"));
     CHECK(m.cursor_at(before.first, before.second));
@@ -1206,7 +1206,7 @@ TEST(f1_on_a_word_opens_its_page_and_elsewhere_the_contents)
     m.settle();
     m.frame("help-contents");
     m.key(U_ESC);
-    CHECK(m.row_has(0, "OOBASIC IDE"));
+    CHECK(m.row_has(0, "Basic 1.0"));
     m.key(U_RIGHT);
     m.key(U_RIGHT);
     m.key(U_RIGHT); // on the P of PRINT
@@ -1351,7 +1351,7 @@ TEST(the_index_lists_every_keyword)
     m.type("\r");
     m.find("ABS function");
     m.key(U_ESC);
-    CHECK(m.row_has(0, "OOBASIC IDE"));
+    CHECK(m.row_has(0, "Basic 1.0"));
 }
 
 // 16. A link followed, and Back: Help, Contents; Tab to its first link, The IDE, and Enter: that page; Alt+B, the
@@ -1376,7 +1376,7 @@ TEST(a_link_is_followed_and_back_returns)
     m.with(U_LALT, U_B);
     m.find("OOBASIC IDE help: contents");
     m.key(U_ESC);
-    CHECK(m.row_has(0, "OOBASIC IDE"));
+    CHECK(m.row_has(0, "Basic 1.0"));
 }
 
 // 17. The Help menu: its items, F1 beside the first; Keys, Errors and About. Keys lists the keys, Errors the errors
@@ -1406,12 +1406,12 @@ TEST(the_help_menu)
     m.with(U_LALT, U_H);
     m.find("Word at the cursor", 2);
     m.key(U_A);
-    m.find("OOBASIC IDE 0.4");
+    m.find("Basic 1.0 for OODOS");
     m.find("GW-BASIC");
     m.find("Dr. Dobb's Journal");
     m.frame("help-about");
     m.type("\r");
-    CHECK(m.row_has(0, "OOBASIC IDE"));
+    CHECK(m.row_has(0, "Basic 1.0"));
     CHECK(m.cursor_at(EDIT_X, EDIT_Y));
 }
 

@@ -41,8 +41,8 @@
 
 char DFlatApplication[] = "BASIC";
 
-#define TITLE       "OOBASIC IDE"
-#define IDE_VERSION "0.4"
+#define IDE_VERSION "1.0"
+#define TITLE       "Basic " IDE_VERSION   /* the window's title, as Edit's is "Edit 1.0" */
 #define OOBASIC     "SYSTEM:/System/Commands/OOBASIC.816"
 #define BUNDLE      "BASIC.APP"
 #define SYS_BUNDLE  "SYSTEM:/System/Commands/BASIC.APP"
@@ -1125,9 +1125,11 @@ static void help_word(void)
 
 static void about(void)
 {
-    MessageBox("About the OOBASIC IDE",
-               TITLE " " IDE_VERSION ": BASIC.APP, for OOBASIC\n"
-               "on the OO-2. Copyright (c) 2026 Jefferson J. Hunt,\n"
+    MessageBox("About Basic",
+               "        Basic " IDE_VERSION " for OODOS\n"
+               "\n"
+               "The OOBASIC IDE: BASIC.APP, for OOBASIC on\n"
+               "the OO-2. Copyright (c) 2026 Jefferson J. Hunt,\n"
                "MIT licence.\n\n"
                "OOBASIC is an altered version of Microsoft\n"
                "GW-BASIC (1983, MIT licence); Microsoft is not\n"
