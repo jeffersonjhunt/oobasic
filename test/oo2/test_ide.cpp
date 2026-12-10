@@ -1380,8 +1380,8 @@ TEST(a_link_is_followed_and_back_returns)
 }
 
 // 17. The Help menu: its items, F1 beside the first; Keys, Errors and About. Keys lists the keys, Errors the errors
-// from 1, About names the IDE's version, its copyright and the credits (OOBASIC's, D-Flat's). Guards each item's page
-// or box.
+// from 1, About names the IDE's version, its copyright, the trademarks and the credits (OOBASIC's, D-Flat's). Guards
+// each item's page or box.
 TEST(the_help_menu)
 {
     Ide m;
@@ -1410,6 +1410,8 @@ TEST(the_help_menu)
     m.find("Basic 1.0 for OODOS");
     m.find("Copyright (c) 2024-2026 Jefferson J. Hunt.");
     m.find("Released under the MIT License.");
+    m.find("OOBASIC, OODOS and OO-2 are trademarks of");
+    m.find("One Off Endeavors, LLC.");
     m.find("GW-BASIC");
     m.find("Dr. Dobb's Journal");
     m.frame("help-about");
