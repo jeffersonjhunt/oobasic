@@ -1,9 +1,11 @@
 /**
  * @file test_ide.cpp
- * @brief The BASIC IDE, BASIC.APP (docs/basic-ide.md, milestone 2): typed at the shell, a program typed in its edit
- * box on the USB keyboard, run by F5 through OOBASIC's hook, and the screen's cells checked: the IDE's, OOBASIC's
+ * @brief The BASIC IDE, BASIC.APP (docs/basic-ide.md, milestones 2 and 3): typed at the shell, a program typed in its
+ * edit box on the USB keyboard, run by F5 through OOBASIC's hook, and the screen's cells checked: the IDE's, OOBASIC's
  * while it runs, and the IDE's again, the cursor on the line and statement where the run stopped. The line checks on
- * Run and Save, and a program saved, opened again, and its file read back from the card by oofs.
+ * Run and Save, and a program saved, opened again, and its file read back from the card by oofs. Then the line
+ * tools: Check lines (F7), Renumber against OOBASIC's own RENUM, Auto numbers; the Edit menu's clipboard, the
+ * Search menu's Find, Replace and Go to line, and the status bar's line and column.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
  * The card is idecard.img (tests.cmake): the shell, OOBASIC.816 and BASIC.APP in SYSTEM:/System/Commands, and GWV.IMG,
@@ -11,8 +13,8 @@
  * text layer the card's registers name now), so the same calls read the IDE's screen and OOBASIC's. The text
  * cursor is the IDE's sprite 1 (D-Flat's port): its place in pixels gives its cell.
  *
- * OB_IDE_FRAMES=<a folder> writes a few frames there as PPM files (the editor, OOBASIC's output, an error landed on),
- * for a person to look at; nothing checks them.
+ * OB_IDE_FRAMES=<a folder> writes a few frames there as PPM files (the editor, OOBASIC's output, an error landed on,
+ * the line tools' dialogs and results), for a person to look at; nothing checks them.
  */
 
 #include "kernel_rig.h"
@@ -37,9 +39,11 @@ namespace
     const std::string IDECARD = OOBASIC_IDECARD, OOFS = OODOS_OOFS, SCRATCH = OODOS_SCRATCH;
     constexpr unsigned ROWS = 30, W = 640, H = 480;
     // USB HID usages
-    constexpr uint8_t U_A = 0x04, U_C = 0x06, U_N = 0x11, U_O = 0x12, U_S = 0x16, U_X = 0x1B, U_ENTER = 0x28,
-                      U_ESC = 0x29, U_BS = 0x2A, U_F5 = 0x3E, U_F8 = 0x41, U_PAUSE = 0x48, U_END = 0x4D,
-                      U_DOWN = 0x51, U_LCTRL = 0xE0, U_LALT = 0xE2;
+    constexpr uint8_t U_A = 0x04, U_C = 0x06, U_E = 0x08, U_F = 0x09, U_G = 0x0A, U_N = 0x11, U_O = 0x12,
+                      U_R = 0x15, U_S = 0x16, U_V = 0x19, U_X = 0x1B, U_ENTER = 0x28, U_ESC = 0x29, U_BS = 0x2A,
+                      U_TAB = 0x2B, U_F3 = 0x3C, U_F5 = 0x3E, U_F7 = 0x40, U_F8 = 0x41, U_PAUSE = 0x48, U_INS = 0x49,
+                      U_HOME = 0x4A, U_DEL = 0x4C, U_END = 0x4D, U_DOWN = 0x51, U_UP = 0x52, U_LCTRL = 0xE0,
+                      U_LSHIFT = 0xE1, U_LALT = 0xE2;
     constexpr unsigned EDIT_X = 2, EDIT_Y = 3; // the edit box's first cell: inside the application's border, the
                                                // menu bar and its own border
 
@@ -60,6 +64,13 @@ namespace
             else if (c >= 'A' && c <= 'Z')
                 c = static_cast<char>(c + 32);
         return text;
+    }
+
+    /// A row that is OOBASIC's prompt: "Ok", and nothing or the cursor's cell after it.
+    bool is_ok(const std::string &row)
+    {
+        return row.compare(0, 2, "OK") == 0 && row.find_first_not_of(' ', 3) == std::string::npos &&
+               !std::isalnum(static_cast<unsigned char>(row[2]));
     }
 
     struct Ide : Boot
@@ -97,6 +108,18 @@ namespace
             return r;
         }
         std::string row(unsigned y) { return rows()[y]; }
+        /// The edit box's row y empty within a moment; the screen said if not.
+        bool row_blank(unsigned y)
+        {
+            const bool got =
+                wait([&] { return row(y).substr(EDIT_X, 70).find_first_not_of(' ') == std::string::npos; }, 3000);
+            if (!got)
+            {
+                std::printf("  row %u never emptied:\n", y);
+                dump();
+            }
+            return got;
+        }
         void dump()
         {
             const auto r = rows();
@@ -190,6 +213,87 @@ namespace
             type(n + "\r");
         }
 
+        /// A dialog's box emptied (up to 8 characters) and `v` typed in it.
+        void field(const std::string &v)
+        {
+            key(U_END);
+            for (int i = 0; i < 8; ++i)
+                key(U_BS);
+            type(v);
+        }
+        /// File, Save as...: `path` (".BAS" added), and the IDE's COM1 line that it was saved.
+        void save_as(const std::string &path)
+        {
+            with(U_LALT, U_F);
+            key(U_A);
+            find("Save as", 0, 5000);
+            name(path);
+            REQUIRE(until("basic: saved " + path + ".BAS (", 10000));
+        }
+        /// File, Open...: `path`, and the IDE's COM1 line that it was opened.
+        void open_path(const std::string &path)
+        {
+            with(U_LCTRL, U_O);
+            find("Open", 0, 5000);
+            name(path);
+            REQUIRE(until("basic: opened " + path + " (", 10000));
+        }
+        /// Run, Renumber...: the dialog's new start, from line and step, OK, and the IDE's COM1 line that it was
+        /// done. The references to lines not there, as the IDE said them on COM1 ("999 in 130"), in order.
+        std::vector<std::string> renumber(const std::string &nw, const std::string &from, const std::string &step,
+                                          const char *frame_name = nullptr)
+        {
+            command_clear();
+            with(U_LALT, U_R);
+            key(U_N);
+            find("Renumber", 0, 5000);
+            field(nw);
+            key(U_TAB);
+            field(from);
+            key(U_TAB);
+            field(step);
+            if (frame_name)
+                frame(frame_name);
+            type("\r");
+            REQUIRE(until("basic: renumbered ", 10000));
+            std::vector<std::string> und;
+            const std::string u = "basic: undefined line ";
+            for (size_t at = out.find(u); at != std::string::npos; at = out.find(u, at + 1))
+                und.push_back(out.substr(at + u.size(), out.find("\r\n", at) - at - u.size()));
+            return und;
+        }
+        /// A line typed at OOBASIC's prompt and run: the rows it printed, from its own row (the last that starts
+        /// with it) to the next "Ok", REQUIREd within `limit_ms`.
+        std::vector<std::string> basic(const std::string &line, unsigned limit_ms = 20000)
+        {
+            type(line + "\r");
+            const std::string u = upper(line);
+            std::vector<std::string> said;
+            const bool got = wait([&] {
+                const auto r = rows();
+                int at = -1;
+                for (unsigned y = 0; y < ROWS; ++y)
+                    if (r[y].compare(0, u.size(), u) == 0)
+                        at = static_cast<int>(y);
+                if (at < 0)
+                    return false;
+                for (unsigned y = static_cast<unsigned>(at) + 1; y < ROWS; ++y)
+                    if (is_ok(r[y]))
+                    {
+                        said.assign(r.begin() + at + 1, r.begin() + y);
+                        return true;
+                    }
+                return false;
+            }, limit_ms);
+            if (!got)
+            {
+                std::printf("  OOBASIC never said Ok after %s:\n", line.c_str());
+                dump();
+            }
+            REQUIRE(got);
+            return said;
+        }
+
         /// BASIC typed at the prompt, and its screen up: the title, the menu bar, an empty program.
         void start()
         {
@@ -199,12 +303,23 @@ namespace
             REQUIRE(row_has(0, "OOBASIC IDE", 10000));
             std::printf("  BASIC typed to its screen up: %lu ms of the machine's\n", now() - t);
         }
-        /// The program typed into the edit box, a line at a time (Enter after each but the last).
+        /// The program typed into the edit box from its top, a line at a time (Enter after each but the last), each
+        /// seen on its row before the next is typed: the edit box takes keys more slowly than the USB keyboard can
+        /// send them, and its queue would overflow over a long program.
         void program(const std::vector<std::string> &lines)
         {
+            const unsigned long t = now();
+            size_t n = 0;
             for (size_t i = 0; i < lines.size(); ++i)
+            {
                 type(lines[i] + (i + 1 < lines.size() ? "\r" : ""));
+                n += lines[i].size() + 1;
+                if (!lines[i].empty() && i < 25)
+                    REQUIRE(row_has(EDIT_Y + static_cast<unsigned>(i), lines[i], 30000));
+            }
             rig.run_for(ms(200));
+            if (n > 200)
+                std::printf("  %zu characters typed in %lu ms of the machine's\n", n, now() - t);
         }
 
         /// Sprite 1, the text cursor: its cell (x, y), from the IDE's sprite table (the card's SPRTAB).
@@ -602,6 +717,381 @@ TEST(save_sorts_the_lines_and_the_file_reads_back)
     CHECK(std::string(got.begin(), got.end()) == want);
     if (std::string(got.begin(), got.end()) != want)
         std::printf("  the file: \"%s\"\n", std::string(got.begin(), got.end()).c_str());
+}
+
+// 8. Check lines (F7): Save's and Run's checks alone. A line with no number: F7 says so and lands on it, and nothing
+// is sorted, saved or run. Numbered, F7 again: "No faults in 5 lines", and the lines still in the order typed.
+// Guards F7 sharing the checks without their sorting.
+TEST(check_lines_lands_on_a_fault_and_changes_nothing)
+{
+    Ide m;
+    m.start();
+    m.program({"20 PRINT 2", "10 PRINT 1", "30 GOTO 10", "PRINT 4", "50 END"});
+    m.command_clear();
+    m.key(U_F7);
+    CHECK(m.status_has("Line number missing"));
+    const unsigned y = line_row(m, "PRINT 4");
+    CHECK(y == EDIT_Y + 3);
+    CHECK(m.cursor_at(EDIT_X, y));
+    CHECK(m.row_has(EDIT_Y, "20 PRINT 2"));
+    m.frame("check-fault");
+
+    m.type("40 ");
+    CHECK(m.row_has(EDIT_Y + 3, "40 PRINT 4"));
+    m.key(U_F7);
+    CHECK(m.status_has("No faults in 5 lines"));
+    CHECK(m.row_has(EDIT_Y, "20 PRINT 2"));
+    CHECK(m.row_has(EDIT_Y + 1, "10 PRINT 1"));
+    m.rig.run_for(ms(300));
+    m.out += m.rig.take_output();
+    CHECK(!m.said("basic: run"));
+    CHECK(!m.said("basic: saved"));
+}
+
+namespace
+{
+    // Renumber's programs: every kind of reference OOBASIC takes a line number after (GOTO, GOSUB, THEN, ELSE, ON ...
+    // GOTO and GOSUB lists, RESTORE, RESUME, ERL comparisons, RUN, RETURN, LIST, DELETE, LLIST and EDIT ranges),
+    // with ON ERROR GOTO 0, words inside names (FNGOTO, GOTO20), references in strings, REM, ' and DATA, and
+    // references to lines that aren't there (999; RESUME 0; the 5 of 20.5; 65529). Written as OOBASIC lists them, so
+    // the IDE's text and OOBASIC's SAVE ,A can be compared byte for byte.
+    const std::vector<std::string> R1 = {
+        "10 REM A program with every kind of reference",
+        "20 ON ERROR GOTO 900",
+        "30 GOSUB 500: GOTO 60",
+        "40 PRINT \"GOTO 40 and GOSUB 500\": REM GOTO 10",
+        "50 DATA 10, 20, \"30:GOTO 40\": GOTO 70",
+        "60 IF X THEN 70 ELSE 80",
+        "70 ON X GOTO 10,20,30: ON X GOSUB 500,510",
+        "80 IF ERL = 30 THEN RESUME 60 ELSE RESUME 70",
+        "90 RESTORE 50: RUN 10",
+        "100 LIST 10-50: DELETE 60-: LLIST -40: EDIT 20",
+        "110 IF X THEN PRINT 1 ELSE 60",
+        "120 GOTO 999 ' GOTO 999",
+        "130 IF ERL<>40 OR ERL=50 THEN 10",
+        "140 RETURN 30",
+        "150 X=FNGOTO 20",
+        "160 GOTO 20.5",
+        "500 PRINT \"SUB\": RETURN",
+        "510 ON ERROR GOTO 0: RESUME NEXT",
+        "900 RESUME 0"};
+    const std::vector<std::string> R2 = {
+        "5 X=1",
+        "15 GOTO 25:GOSUB 35",
+        "25 IF X=1 THEN 35:REM THEN 5",
+        "35 PRINT X:GOTO 45",
+        "45 IF X THEN 15 ELSE IF Y THEN 25 ELSE 35",
+        "55 GOTO20: X$=\"ELSE 15\"",
+        "65 DATA 5, 15: RESTORE 55",
+        "75 GOTO 65529"};
+    const std::vector<std::string> R3 = {
+        "100 FOR I=1 TO 10", "110 GOSUB 1000", "120 NEXT I", "130 END",
+        "1000 PRINT I;", "1010 IF I MOD 2 THEN 1030", "1020 PRINT \"EVEN\";", "1030 RETURN"};
+
+    /// A file's text on GWV.IMG, a ^Z at its end dropped.
+    std::string text_of(Ide &m, const std::string &path)
+    {
+        const std::vector<uint8_t> b = m.volume_file("GWV.IMG", path);
+        std::string t(b.begin(), b.end());
+        while (!t.empty() && t.back() == '\x1a')
+            t.pop_back();
+        return t;
+    }
+
+    /// The numbers in OOBASIC's "Undefined line number R in L" rows: the R of each.
+    std::vector<std::string> undefined_refs(const std::vector<std::string> &said)
+    {
+        std::vector<std::string> r;
+        const std::string u = "UNDEFINED LINE NUMBER ";
+        for (const std::string &row : said)
+            if (row.compare(0, u.size(), u) == 0)
+                r.push_back(row.substr(u.size(), row.find(' ', u.size()) - u.size()));
+        return r;
+    }
+    std::vector<std::string> refs_of(const std::vector<std::string> &ide)
+    {
+        std::vector<std::string> r;
+        for (const std::string &s : ide)
+            r.push_back(s.substr(0, s.find(' ')));
+        return r;
+    }
+} // namespace
+
+// 9. Renumber gives the program OOBASIC's own RENUM gives. Three programs typed in the IDE and saved on GW:, each
+// renumbered by Renumber... and saved again: R1 with the dialog's first values (RENUM's 10, all, 10) and with
+// 1000, all, 5; R3 with 500, from 1000, 20 (the lines before 1000 kept); R2 with 25, from 25, 1. Then OOBASIC,
+// at its own prompt, LOADs each first file, RENUMs it the same way and SAVEs it with ,A: each pair of files the
+// same, byte for byte, read from the card by oofs, and the references to missing lines the same, in the same order
+// (OOBASIC names the line by its number before, the IDE by its number after). In the IDE, too: strings, REM and
+// DATA as they were, the status bar naming the first missing line, the cursor on it. Guards RENUM's rules: which
+// numbers are references, and the new numbers.
+TEST(renumber_gives_what_oobasics_renum_gives)
+{
+    Ide m;
+    command(m, "MOUNT GW: GWV.IMG");
+    REQUIRE(prompt(m, 10000));
+    m.start();
+
+    m.program(R1);
+    m.with(U_LCTRL, U_S);
+    m.find("Save as", 0, 5000);
+    m.name("GW:/R1");
+    REQUIRE(m.until("basic: saved GW:/R1.BAS (", 10000));
+    const auto i1 = m.renumber("10", "0", "10", "renumber-dialog");
+    CHECK(m.status_has("Undefined line number 999 in 120, 2 more"));
+    unsigned y = line_row(m, "120 GOTO 999");
+    CHECK(m.cursor_at(EDIT_X, y));
+    CHECK(m.row_has(EDIT_Y + 16, "170 PRINT \"SUB\": RETURN"));
+    CHECK(m.row_has(EDIT_Y + 2, "30 GOSUB 170: GOTO 60"));
+    m.frame("renumbered");
+    m.save_as("GW:/R1I");
+    m.open_path("GW:/R1.BAS");
+    const auto i1p = m.renumber("1000", "", "5");
+    CHECK(m.status_has("Undefined line number 999 in 1055, 2 more"));
+    CHECK(m.row_has(EDIT_Y + 3, "1015 PRINT \"GOTO 40 and GOSUB 500\": REM GOTO 10"));
+    CHECK(m.row_has(EDIT_Y + 4, "1020 DATA 10, 20, \"30:GOTO 40\": GOTO 1030"));
+    CHECK(m.row_has(EDIT_Y + 11, "1055 GOTO 999 ' GOTO 999"));
+    CHECK(m.row_has(EDIT_Y + 17, "1085 ON ERROR GOTO 0: RESUME NEXT"));
+    m.save_as("GW:/R1P");
+
+    m.with(U_LCTRL, U_N);
+    m.program(R3);
+    m.save_as("GW:/R3");
+    const auto i3 = m.renumber("500", "1000", "20");
+    CHECK(m.status_has("Renumbered"));
+    CHECK(m.row_has(EDIT_Y + 1, "110 GOSUB 500"));
+    CHECK(m.row_has(EDIT_Y + 5, "520 IF I MOD 2 THEN 560"));
+    m.save_as("GW:/R3I");
+
+    m.with(U_LCTRL, U_N);
+    m.program(R2);
+    m.save_as("GW:/R2");
+    const auto i2 = m.renumber("25", "25", "1");
+    CHECK(m.row_has(EDIT_Y + 5, "28 GOTO20: X$=\"ELSE 15\""));
+    m.save_as("GW:/R2I");
+    CHECK(i3.empty());
+    CHECK(refs_of(i1) == std::vector<std::string>({"999", "5", "0"}));
+    CHECK(refs_of(i2) == std::vector<std::string>({"65529"}));
+
+    m.command_clear();
+    m.with(U_LALT, U_X);
+    REQUIRE(m.until("basic: done\r\n", 10000));
+    REQUIRE(prompt(m, 10000));
+
+    // OOBASIC's own RENUM, on the same files, each after a CLS (so nothing scrolls, and nothing is left of the last).
+    command(m, "OOBASIC");
+    m.find("Ok", 0, 60000);
+    m.rig.run_for(ms(1000)); // (the keyboard is OOBASIC's once its prompt is up)
+    const auto cleared = [&] { // the first row with anything on it OOBASIC's Ok, the next empty
+        const auto r = m.rows();
+        unsigned y = 0;
+        while (y + 1 < ROWS && r[y].find_first_not_of(' ') == std::string::npos)
+            ++y;
+        return is_ok(r[y]) && r[y + 1].find_first_not_of(' ') == std::string::npos;
+    };
+    struct Case
+    {
+        const char *file, *renum, *ours, *theirs;
+        const std::vector<std::string> *ide;
+    };
+    const Case cases[] = {{"R1", "RENUM", "R1I.BAS", "R1O.BAS", &i1},
+                          {"R1", "RENUM 1000,,5", "R1P.BAS", "R1PO.BAS", &i1p},
+                          {"R3", "RENUM 500,1000,20", "R3I.BAS", "R3O.BAS", &i3},
+                          {"R2", "RENUM 25,25,1", "R2I.BAS", "R2O.BAS", &i2}};
+    std::vector<std::vector<std::string>> said;
+    for (const Case &c : cases)
+    {
+        m.type("CLS\r");
+        const bool cls = m.wait(cleared);
+        if (!cls)
+            m.dump();
+        REQUIRE(cls);
+        m.basic(std::string("LOAD \"GW:/") + c.file + ".BAS\"");
+        said.push_back(m.basic(c.renum));
+        m.basic(std::string("SAVE \"GW:/") + c.theirs + "\",A");
+    }
+    m.type("SYSTEM\r");
+    REQUIRE(prompt(m, 10000));
+
+    for (size_t i = 0; i < 4; ++i)
+    {
+        const Case &c = cases[i];
+        const std::string ours = text_of(m, c.ours), theirs = text_of(m, c.theirs);
+        std::printf("  %s: the IDE's %zu bytes, OOBASIC's %zu; missing lines %zu\n", c.renum, ours.size(),
+                    theirs.size(), c.ide->size());
+        CHECK(!ours.empty());
+        CHECK(ours == theirs);
+        if (ours != theirs)
+            std::printf("  the IDE's:\n%s\n  OOBASIC's:\n%s\n", ours.c_str(), theirs.c_str());
+        CHECK(undefined_refs(said[i]) == refs_of(*c.ide));
+        for (const std::string &row : said[i])
+            std::printf("  OOBASIC: %s\n", row.substr(0, row.find_last_not_of(' ') + 1).c_str());
+    }
+}
+
+// 10. Auto numbers: on from the Run menu (the menu's line tools there: Check lines with F7, Renumber..., Auto
+// numbers; its status said), Enter at the end of line 10 starts the next with "20 "; back at the end of line 10,
+// Enter gives 15, half way to 20; at the end of 19 there is no number between, and the new line is empty. After a
+// Renumber with step 100 the step is 100. Off again, Enter numbers nothing. Guards the step, the gap and the toggle.
+TEST(auto_numbers_start_the_next_line)
+{
+    Ide m;
+    m.start();
+    m.with(U_LALT, U_R);
+    const unsigned item = m.find("Auto numbers", 3); // (the pull-down drawn whole)
+    CHECK(m.row(item - 1).find("RENUMBER...") != std::string::npos);
+    CHECK(m.row(item - 3).find("CHECK LINES") != std::string::npos);
+    CHECK(m.row(item - 3).find("[F7]") != std::string::npos);
+    m.frame("run-menu-lines");
+    m.key(U_A);
+    CHECK(m.status_has("Auto numbers on"));
+    m.type("10 PRINT 1\r");
+    CHECK(m.row_has(EDIT_Y + 1, "20 "));
+    CHECK(m.cursor_at(EDIT_X + 3, EDIT_Y + 1));
+    m.type("PRINT 2");
+    CHECK(m.row_has(EDIT_Y + 1, "20 PRINT 2"));
+    m.frame("auto-numbers");
+
+    m.key(U_UP);
+    m.key(U_END);
+    m.type("\r");
+    CHECK(m.row_has(EDIT_Y + 1, "15 "));
+    m.type("PRINT 1.5");
+    CHECK(m.row_has(EDIT_Y + 2, "20 PRINT 2"));
+    for (int i = 0; i < 12; ++i)
+        m.key(U_BS);
+    m.type("19 X=1");
+    CHECK(m.row_has(EDIT_Y + 1, "19 X=1"));
+    m.type("\r");
+    CHECK(m.row_blank(EDIT_Y + 2));
+    CHECK(m.cursor_at(EDIT_X, EDIT_Y + 2));
+    m.key(U_BS);
+    CHECK(m.row_has(EDIT_Y + 2, "20 PRINT 2"));
+
+    m.renumber("100", "0", "100");
+    CHECK(m.row_has(EDIT_Y + 2, "300 PRINT 2"));
+    m.with(U_LCTRL, 0x4D); // Ctrl+End
+    m.type("\r");
+    CHECK(m.row_has(EDIT_Y + 3, "400 "));
+    m.type("END");
+
+    m.with(U_LALT, U_R);
+    m.key(U_A);
+    CHECK(m.status_has("Auto numbers off"));
+    m.type("\r");
+    CHECK(m.row_blank(EDIT_Y + 4));
+}
+
+// 11. Find, Replace and Go to line: Ctrl+F finds GOSUB on line 10 and F3 the next on line 20, the cursor on each;
+// Replace changes "X" to "Y" on line 100 when asked; Ctrl+G 110 puts the cursor at line 110's start, and 50, which
+// isn't there, says so. Guards D-Flat's search on the IDE's menus and keys, and the BASIC line search.
+TEST(find_replace_and_go_to_line)
+{
+    Ide m;
+    m.start();
+    m.program({"10 GOSUB 100", "20 GOSUB 100", "30 END", "100 PRINT \"X\"", "110 RETURN"});
+    m.with(U_LCTRL, 0x4A); // Ctrl+Home
+    m.with(U_LCTRL, U_F);
+    m.find("Search for", 0, 5000);
+    m.type("GOSUB");
+    m.frame("find");
+    m.type("\r");
+    CHECK(m.cursor_at(m.col(EDIT_Y, "GOSUB"), EDIT_Y));
+    m.key(U_F3);
+    CHECK(m.cursor_at(m.col(EDIT_Y + 1, "GOSUB"), EDIT_Y + 1));
+    CHECK(m.status_has("Line 20"));
+
+    m.with(U_LALT, U_S);
+    m.key(U_R);
+    m.find("Replace with", 0, 5000);
+    m.field("\"X\"");
+    m.key(U_TAB);
+    m.field("\"Y\"");
+    m.type("\r");
+    m.find("Replace the text", 0, 5000);
+    m.type("\r"); // Yes
+    CHECK(m.row_has(EDIT_Y + 3, "100 PRINT \"Y\""));
+
+    m.with(U_LCTRL, U_G);
+    m.find("BASIC line number", 0, 5000);
+    m.frame("go-to-line");
+    m.type("110\r");
+    CHECK(m.cursor_at(EDIT_X, EDIT_Y + 4));
+    CHECK(m.status_has("Line 110"));
+    m.with(U_LCTRL, U_G);
+    m.find("BASIC line number", 0, 5000);
+    m.type("50\r");
+    CHECK(m.status_has("Line 50 isn't in the program"));
+    CHECK(m.cursor_at(EDIT_X, EDIT_Y + 4));
+}
+
+// 12. Cut, copy and paste: line 10 marked whole (Shift+Down) and cut with Ctrl+X, pasted before line 30 with Ctrl+V;
+// line 30 marked, copied with Ctrl+C and pasted at the end with Shift+Ins; that copy marked and cut with Shift+Del,
+// then Alt+Backspace (Undo) puts it back. The Edit menu names the keys. Guards D-Flat's clipboard on the IDE's keys
+// and the Edit menu's.
+TEST(cut_copy_and_paste)
+{
+    Ide m;
+    m.start();
+    m.program({"10 PRINT \"A\"", "20 PRINT \"B\"", "30 END", ""});
+    m.with(U_LCTRL, 0x4A); // Ctrl+Home
+    m.with(U_LSHIFT, U_DOWN);
+    m.with(U_LCTRL, U_X);
+    CHECK(m.row_has(EDIT_Y, "20 PRINT \"B\""));
+    CHECK(m.row_has(EDIT_Y + 1, "30 END"));
+    m.key(U_DOWN);
+    m.with(U_LCTRL, U_V);
+    CHECK(m.row_has(EDIT_Y + 1, "10 PRINT \"A\""));
+    CHECK(m.row_has(EDIT_Y + 2, "30 END"));
+
+    m.key(U_DOWN);
+    m.with(U_LSHIFT, U_DOWN);
+    m.with(U_LCTRL, U_C);
+    m.with(U_LCTRL, 0x4D); // Ctrl+End
+    m.with(U_LSHIFT, U_INS);
+    CHECK(m.row_has(EDIT_Y + 3, "30 END"));
+    CHECK(m.row_has(EDIT_Y + 2, "30 END"));
+    m.frame("pasted");
+
+    m.with(U_LALT, U_E);
+    m.find("Shift+Del", 0, 5000);
+    m.frame("edit-menu");
+    m.key(U_ESC);
+    m.key(U_HOME);
+    m.with(U_LSHIFT, U_DOWN);
+    m.with(U_LSHIFT, U_DEL);
+    CHECK(m.row_blank(EDIT_Y + 3));
+    m.with(U_LALT, U_BS);
+    CHECK(m.row_has(EDIT_Y + 3, "30 END"));
+}
+
+// 13. The status bar's line and column: "Line -  Col 1" in an empty program; typed to the end of "20 PRINT 2",
+// "Line 20  Col 11"; Home, "Col 1"; Up, "Line 10"; End, "Col 11"; a new line with no number, "Line -". Beside a
+// message: after F7's "No faults", both. Guards the cursor's place kept on the status bar.
+TEST(the_status_bar_shows_the_line_and_column)
+{
+    Ide m;
+    m.start();
+    CHECK(m.status_has("Line -  Col 1"));
+    m.program({"10 PRINT 1", "20 PRINT 2"});
+    CHECK(m.status_has("Line 20  Col 11"));
+    m.key(U_HOME);
+    CHECK(m.status_has("Line 20  Col 1"));
+    m.key(U_UP);
+    CHECK(m.status_has("Line 10  Col 1"));
+    m.key(U_END);
+    CHECK(m.status_has("Line 10  Col 11"));
+    m.frame("status-line-col");
+    m.with(U_LCTRL, 0x4D); // Ctrl+End
+    m.type("\rREM");
+    CHECK(m.status_has("Line -  Col 4"));
+    m.key(U_BS);
+    m.key(U_BS);
+    m.key(U_BS);
+    m.key(U_BS);
+    m.key(U_F7);
+    CHECK(m.status_has("No faults in 2 lines"));
+    CHECK(m.status_has("Line 20  Col 11"));
 }
 
 int main()

@@ -11,11 +11,20 @@
  * Files are plain text, each line ended by CR LF, at most D-Flat's 65,000 bytes; OOBASIC's tokenized and protected
  * forms are refused. It is started as BASIC [path].
  *
+ * The line tools (Run menu): Check lines (F7) makes Save's and Run's checks alone, changing nothing; Renumber... is
+ * RENUM new, from, step over the text (renum.c), after the checks and sorting; Auto numbers, a toggle, starts the
+ * line after a numbered one, when Enter is pressed at its end, with the number plus RENUM's step (or half way to the
+ * next line's number, if that is nearer; none if there is no number between). The Edit menu is D-Flat's clipboard
+ * and its undo of a deletion, also on Ctrl+X, Ctrl+C and Ctrl+V; the Search menu D-Flat's Find, Find next and
+ * Replace, and Go to line (Ctrl+G), which asks for a BASIC line number. The status bar shows the BASIC line number
+ * the cursor is on and its column, beside the last message.
+ *
  * It says on COM1 (the console is COM1's alone while a program holds the display), for the tests and for anyone
  * watching: "basic: at text=N" once its screen is up (N its text surface), "basic: opened PATH (N bytes)" and
  * "basic: saved PATH (N bytes)", "basic: run" before a run and "basic: ran code C how H end E err N line L stmt S"
  * after it (how, PROC_RUN's, end the block's, "end none" for no block), "basic: screen given up in A ms, back in B
- * ms, OOBASIC C ms" (tm_ms's), and "basic: done" as it ends.
+ * ms, OOBASIC C ms" (tm_ms's), "basic: renumbered N lines" and "basic: undefined line R in L" for each reference to
+ * a line not there, and "basic: done" as it ends.
  *
  * Its file handling starts from oodos's DFEDIT (oodos2/dflat/demo/dfedit.c, MIT), whose own followed MemoPad's.
  *
@@ -24,6 +33,7 @@
  */
 #include "dflat.h"
 #include "os.h"
+#include "renum.h"
 
 char DFlatApplication[] = "BASIC";
 
@@ -51,6 +61,13 @@ char DFlatApplication[] = "BASIC";
 /* Ours, past D-Flat's commands (commands.h). */
 #define ID_RUN      (ID_INPUTTEXT + 1)
 #define ID_LASTERR  (ID_INPUTTEXT + 2)
+#define ID_CHECK    (ID_INPUTTEXT + 3)
+#define ID_RENUM    (ID_INPUTTEXT + 4)
+#define ID_AUTO     (ID_INPUTTEXT + 5)
+#define ID_GOTOLINE (ID_INPUTTEXT + 6)
+#define ID_RNEW     (ID_INPUTTEXT + 7)      /* the Renumber dialog's boxes */
+#define ID_RFROM    (ID_INPUTTEXT + 8)
+#define ID_RSTEP    (ID_INPUTTEXT + 9)
 
 #define CTRL(c)     ((c) - '@')
 
@@ -63,7 +80,8 @@ static char chosen[256];                /* the dialogs' name */
 static char bundle[MAXPATH + 1];        /* the bundle's whole path, where RUN.BAS goes */
 static char runpath[MAXPATH + 16];
 static char args[PROC_ARGMAX + 1];
-static char status[80];                 /* the status bar's text */
+static char message[64];                /* the status bar's message */
+static char status[64];                 /* the status bar's text: the message, the line and column */
 static unsigned char blk[64];           /* the hook's block, OOBASIC's to fill */
 static WINDOW app, editor;
 
@@ -71,7 +89,12 @@ static WINDOW app, editor;
 static unsigned last_line = 0xFFFFu, last_stmt;
 static char last_msg[80];
 
+/* Renumber's last new start, from line and step (AUTO's step too); Auto numbers on. */
+static unsigned rn_new = 10, rn_from = 0, rn_step = 10;
+static BOOL autonum;
+
 static int AppProc(WINDOW, MESSAGE, PARAM, PARAM);
+static int ProgramProc(WINDOW, MESSAGE, PARAM, PARAM);
 
 DEFMENU(BasicMenu)
     POPDOWN( "~File", NULL, "New, open and save programs" )
@@ -82,11 +105,42 @@ DEFMENU(BasicMenu)
         SEPARATOR
         SELECTION( "E~xit",       ID_EXIT,    ALT_X,     0 )
     ENDPOPDOWN
-    POPDOWN( "~Run", NULL, "Run the program and find its errors" )
-        SELECTION( "~Run",        ID_RUN,     F5,        0 )
-        SELECTION( "~Last error", ID_LASTERR, F8,        0 )
+    POPDOWN( "~Edit", NULL, "Cut Ctrl+X, copy Ctrl+C, paste Ctrl+V; undo a deletion" )
+        SELECTION( "~Undo",       ID_UNDO,       ALT_BS,    0 )
+        SEPARATOR
+        SELECTION( "Cu~t",        ID_CUT,        SHIFT_DEL, 0 )
+        SELECTION( "~Copy",       ID_COPY,       CTRL_INS,  0 )
+        SELECTION( "~Paste",      ID_PASTE,      SHIFT_INS, 0 )
+        SELECTION( "~Delete",     ID_DELETETEXT, DEL,       0 )
+    ENDPOPDOWN
+    POPDOWN( "~Search", NULL, "Find and replace text, go to a line" )
+        SELECTION( "~Find...",       ID_SEARCH,     CTRL('F'), 0 )
+        SELECTION( "Find ~next",     ID_SEARCHNEXT, F3,        0 )
+        SELECTION( "~Replace...",    ID_REPLACE,    0,         0 )
+        SEPARATOR
+        SELECTION( "~Go to line...", ID_GOTOLINE,   CTRL('G'), 0 )
+    ENDPOPDOWN
+    POPDOWN( "~Run", NULL, "Run the program and find its errors; the line tools" )
+        SELECTION( "~Run",          ID_RUN,     F5,        0 )
+        SELECTION( "~Last error",   ID_LASTERR, F8,        0 )
+        SELECTION( "~Check lines",  ID_CHECK,   F7,        0 )
+        SEPARATOR
+        SELECTION( "Re~number...",  ID_RENUM,   0,         0 )
+        SELECTION( "~Auto numbers", ID_AUTO,    0,         TOGGLE )
     ENDPOPDOWN
 ENDMENU
+
+DIALOGBOX( RenumDB )
+    DB_TITLE(        "Renumber",            -1,-1, 11, 34)
+    CONTROL(TEXT,    "~New start:",           3, 1, 1, 11, ID_RNEW)
+    CONTROL(EDITBOX, NULL,                   18, 1, 1,  7, ID_RNEW)
+    CONTROL(TEXT,    "~From line:",           3, 3, 1, 11, ID_RFROM)
+    CONTROL(EDITBOX, NULL,                   18, 3, 1,  7, ID_RFROM)
+    CONTROL(TEXT,    "~Step:",                3, 5, 1,  5, ID_RSTEP)
+    CONTROL(EDITBOX, NULL,                   18, 5, 1,  7, ID_RSTEP)
+    CONTROL(BUTTON,  "   ~OK   ",             4, 7, 1,  8, ID_OK)
+    CONTROL(BUTTON,  " ~Cancel ",            18, 7, 1,  8, ID_CANCEL)
+ENDDB
 
 /* ---- small things ---- */
 
@@ -121,11 +175,60 @@ static void sayfile(const char *what, const char *path, unsigned long n)
     dfp_say(" bytes)\r\n");
 }
 
+/* The status bar: the message, then "Line N  Col C" for the cursor (its line's BASIC number, if it has one) at the
+ * right, 60 characters in all, which D-Flat centres between its "F1=Help" and its clock. Painted only when it
+ * changes, and only once no key has come for STATUS_MS (main's loop): painting the bar at each key would make typing
+ * slower than the keys come. Painted while the program has the focus: a menu's or a dialog's own words stay. */
+#define STATUS_MS   100
+static BOOL status_due;
+static unsigned long key_at;            /* tm_ms of the last key */
+
+static void show_status(void)
+{
+    status_due = TRUE;
+}
+
+static void paint_status(void)
+{
+    char pos[20], s[64];
+    const char *t;
+    unsigned len = 0, end = 0, n, k;
+    unsigned long v = 0;
+
+    if (app == NULL || editor == NULL)
+        return;
+    t = NULL;
+    if (editor->text != NULL && editor->wlines > 0 && editor->CurrLine < editor->wlines) {
+        t = (const char *)TextLine(editor, editor->CurrLine);
+        while (t[len] && t[len] != '\n')
+            len++;
+        v = rn_number(t, len, &end);
+    }
+    strcpy(pos, "Line ");
+    if (t != NULL && end)
+        addnum(pos, v);
+    else
+        strcat(pos, "-");
+    strcat(pos, "  Col ");
+    addnum(pos, (unsigned long)editor->CurrCol + 1);
+    n = strlen(message);
+    k = strlen(pos);
+    memset(s, ' ', 60);
+    memcpy(s, message, n > 59 - k ? 59 - k : n);
+    memcpy(s + 60 - k, pos, k);
+    s[60] = '\0';
+    if (strcmp(s, status) != 0) {
+        strcpy(status, s);
+        SendMessage(app, ADDSTATUS, (PARAM)status, 0);
+    }
+}
+
 static void say_status(const char *s)
 {
-    strncpy(status, s, sizeof status - 1);
-    status[sizeof status - 1] = '\0';
-    SendMessage(app, ADDSTATUS, (PARAM)status, 0);
+    strncpy(message, s, sizeof message - 1);
+    message[sizeof message - 1] = '\0';
+    *status = '\0';                     /* painted again, whatever D-Flat put there */
+    show_status();
 }
 
 static const char *name_of(const char *p)
@@ -213,9 +316,10 @@ static BOOL refuse(const char *msg, unsigned at)
     return FALSE;
 }
 
-/* The lines checked, then sorted, blank and number-only lines left out: FALSE (said, the cursor on the first fault)
- * if a line has no number, one over 65529, is over 255 characters, or has a number another line has. */
-static BOOL tidy(void)
+/* The lines checked: FALSE (said, the cursor on the first fault) if a line has no number, one over 65529, is over
+ * 255 characters, or has a number another line has. Then, if `sort`, they are sorted, blank and number-only lines
+ * left out; if not, the text is left as it is and the check's result said. */
+static BOOL tidy(BOOL sort)
 {
     const char *t = (const char *)GetText(editor), *p, *e;
     struct line *ln;
@@ -283,6 +387,14 @@ static BOOL tidy(void)
     if (bad != 0xFFFFu) {
         free(ln);
         return refuse(msg, bad);
+    }
+    if (!sort) {
+        strcpy(msg, "No faults in ");
+        addnum(msg, n);
+        strcat(msg, n == 1 ? " line" : " lines");
+        say_status(msg);
+        free(ln);
+        return TRUE;
     }
     /* The text as BASIC would hold it; the cursor kept on its line, or put on the next one kept. */
     out = DFmalloc(strlen(t) + 2);
@@ -466,9 +578,10 @@ static long write_text(const char *path)
 
 static BOOL save(BOOL as)
 {
+    char msg[48];
     long n;
 
-    if (!tidy())
+    if (!tidy(TRUE))
         return FALSE;
     if (as || !*file) {
         if (!SaveAsDialogBox(*file ? (char *)name_of(file) : "*.BAS", "*.BAS", chosen))
@@ -484,9 +597,9 @@ static BOOL save(BOOL as)
     }
     editor->TextChanged = FALSE;
     sayfile("basic: saved ", file, (unsigned long)n);
-    strcpy(status, "Saved ");
-    strncat(status, name_of(file), 40);
-    say_status(status);
+    strcpy(msg, "Saved ");
+    strncat(msg, name_of(file), 40);
+    say_status(msg);
     return TRUE;
 }
 
@@ -568,7 +681,7 @@ static void run(void)
     int k;
     long n;
 
-    if (!tidy())
+    if (!tidy(TRUE))
         return;
     if (GetText(editor) == NULL || *GetText(editor) == '\0') {
         say_status("There is no program to run");
@@ -669,10 +782,256 @@ static void run(void)
     last_error();
 }
 
+/* ---- the line tools ---- */
+
+/* A box's text as a line number (0 to 65529, blanks around it allowed): FALSE if it isn't one, or is empty and
+ * `empty` isn't given. */
+static BOOL box_number(const char *b, unsigned *v, const unsigned *empty)
+{
+    unsigned len, end;
+    unsigned long n;
+
+    if (b == NULL)
+        b = "";
+    len = strlen(b);
+    n = rn_number(b, len, &end);
+    if (!end) {
+        while (*b == ' ')
+            b++;
+        if (*b || empty == NULL)
+            return FALSE;
+        *v = *empty;
+        return TRUE;
+    }
+    while (end < len && b[end] == ' ')
+        end++;
+    if (end < len)
+        return FALSE;
+    *v = (unsigned)n;
+    return TRUE;
+}
+
+/* Go to line: a BASIC line number asked for, and the cursor to that line. */
+static void goto_line(void)
+{
+    char b[8], msg[48];
+    unsigned v;
+
+    *b = '\0';
+    if (!InputBox(app, "Go to line", "BASIC line number:", b, 5, 0))
+        return;
+    if (!box_number(b, &v, NULL)) {
+        say_status("That isn't a line number");
+        return;
+    }
+    if (land_basic(v, 0)) {
+        say_status("");
+        return;
+    }
+    strcpy(msg, "Line ");
+    addnum(msg, v);
+    strcat(msg, " isn't in the program");
+    say_status(msg);
+}
+
+static void set_box(unsigned id, unsigned v)
+{
+    char b[8];
+
+    *b = '\0';
+    addnum(b, v);
+    SetEditBoxText(&RenumDB, id, b);
+}
+
+/* Renumber's report of references to lines that aren't there: the first, and how many. */
+struct undefs {
+    unsigned n, ref, line, at;
+};
+
+static void undefined(unsigned ref, unsigned line, unsigned at, void *ctx)
+{
+    struct undefs *u = (struct undefs *)ctx;
+
+    dfp_say("basic: undefined line ");
+    saynum(ref);
+    dfp_say(" in ");
+    saynum(line);
+    dfp_say("\r\n");
+    if (u->n++ == 0) {
+        u->ref = ref;
+        u->line = line;
+        u->at = at;
+    }
+}
+
+/* Renumber...: the lines checked and sorted, the dialog's new start, from line and step (each as last time; a box
+ * emptied is RENUM's own default, 10, all the lines, 10), and RENUM over the text. */
+static void renumber(void)
+{
+    static const unsigned zero = 0, ten = 10;
+    struct undefs u;
+    char *out = NULL, msg[64];
+    unsigned nw, from, step, line, col;
+    int r;
+
+    if (!tidy(TRUE))
+        return;
+    line = (unsigned)editor->CurrLine;
+    col = (unsigned)editor->CurrCol;
+    if (GetText(editor) == NULL || *GetText(editor) == '\0') {
+        say_status("There is no program to renumber");
+        return;
+    }
+    set_box(ID_RNEW, rn_new);
+    set_box(ID_RFROM, rn_from);
+    set_box(ID_RSTEP, rn_step);
+    if (!DialogBox(app, &RenumDB, TRUE, NULL))
+        return;
+    if (!box_number(GetEditBoxText(&RenumDB, ID_RNEW), &nw, &ten) ||
+            !box_number(GetEditBoxText(&RenumDB, ID_RFROM), &from, &zero) ||
+            !box_number(GetEditBoxText(&RenumDB, ID_RSTEP), &step, &ten)) {
+        say_status("Renumber takes line numbers, 0 to 65529");
+        return;
+    }
+    memset(&u, 0, sizeof u);
+    r = renum((const char *)GetText(editor), nw, from, step, &out, undefined, &u);
+    switch (r) {
+    case RN_OK:
+        break;
+    case RN_STEP0:
+        say_status("The step can't be 0");
+        return;
+    case RN_ONTOP:
+        say_status("The new numbers would run into lines before");
+        return;
+    case RN_PAST:
+        say_status("The new numbers would pass 65529");
+        return;
+    default:
+        say_status("No room to renumber the program");
+        return;
+    }
+    rn_new = nw;
+    rn_from = from;
+    rn_step = step;
+    if (strcmp(out, (const char *)GetText(editor)) != 0) {
+        SendMessage(editor, SETTEXT, (PARAM)out, 0);
+        editor->TextChanged = TRUE;
+    }
+    free(out);
+    dfp_say("basic: renumbered ");
+    saynum(editor->wlines);
+    dfp_say(" lines\r\n");
+    if (u.n) {
+        strcpy(msg, "Undefined line number ");
+        addnum(msg, u.ref);
+        strcat(msg, " in ");
+        addnum(msg, u.line);
+        if (u.n > 1) {
+            strcat(msg, ", ");
+            addnum(msg, u.n - 1);
+            strcat(msg, " more");
+        }
+        say_status(msg);
+        land((int)u.at, 0);
+        return;
+    }
+    land((int)line, (int)col);
+    say_status("Renumbered");
+}
+
+/* Auto numbers: the number for a new line after the cursor's, when Enter is pressed at its end, the line numbered:
+ * its number plus the step, or half way to the next numbered line's if that is no more; FALSE for none. */
+static BOOL auto_number(unsigned *next)
+{
+    const char *t;
+    unsigned len, end, l, nlen;
+    unsigned long v, m, nx;
+
+    if (editor->text == NULL || editor->CurrLine >= editor->wlines)
+        return FALSE;
+    t = (const char *)TextLine(editor, editor->CurrLine);
+    for (len = 0; t[len] && t[len] != '\n'; len++)
+        ;
+    if ((unsigned)editor->CurrCol < len)
+        return FALSE;
+    v = rn_number(t, len, &end);
+    if (!end)
+        return FALSE;
+    nx = v + rn_step;
+    for (l = (unsigned)editor->CurrLine + 1; l < (unsigned)editor->wlines; l++) {
+        t = (const char *)TextLine(editor, l);
+        for (nlen = 0; t[nlen] && t[nlen] != '\n'; nlen++)
+            ;
+        m = rn_number(t, nlen, &end);
+        if (end) {
+            if (m > v && nx >= m) {
+                if (m - v < 2)
+                    return FALSE;
+                nx = v + (m - v) / 2;
+            }
+            break;
+        }
+    }
+    if (nx > MAXLINENO)
+        return FALSE;
+    *next = (unsigned)nx;
+    return TRUE;
+}
+
 /* ---- the windows ---- */
+
+/* The program's edit box: Ctrl+X, Ctrl+C and Ctrl+V as Cut, Copy and Paste, and Enter's auto number, before D-Flat's
+ * own procedure; after it, the status bar kept up with the cursor. */
+static int ProgramProc(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
+{
+    int rtn, c = (int)p1;
+    unsigned n;
+    char b[8], *p;
+
+    if (msg == KEYBOARD)
+        key_at = tm_ms();
+    if (msg == KEYBOARD && !((int)p2 & ALTKEY)) {
+        if ((int)p2 & CTRLKEY) {
+            if (c == CTRL('X') || c == CTRL('C') || c == CTRL('V')) {
+                SendMessage(wnd, COMMAND, c == CTRL('X') ? ID_CUT : c == CTRL('C') ? ID_COPY : ID_PASTE, 0);
+                show_status();
+                return TRUE;
+            }
+        } else if (c == '\r' && autonum && auto_number(&n)) {
+            rtn = DefaultWndProc(wnd, msg, p1, p2);
+            *b = '\0';
+            addnum(b, n);
+            strcat(b, " ");
+            for (p = b; *p; p++)
+                DefaultWndProc(wnd, KEYBOARD, *p, 0);
+            show_status();
+            return rtn;
+        }
+    }
+    rtn = DefaultWndProc(wnd, msg, p1, p2);
+    switch (msg) {
+    case KEYBOARD:
+    case KEYBOARD_CURSOR:
+    case LEFT_BUTTON:
+    case BUTTON_RELEASED:
+    case COMMAND:
+    case SETTEXT:
+        show_status();
+        break;
+    default:
+        break;
+    }
+    return rtn;
+}
 
 static int AppProc(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
 {
+    if (msg == ADDSTATUS && p1 != (PARAM)status) {
+        *status = '\0';                 /* D-Flat's words: ours again once the program has the focus */
+        show_status();
+        return DefaultWndProc(wnd, msg, p1, p2);
+    }
     if (msg == COMMAND) {
         switch ((int)p1) {
         case ID_NEW:
@@ -693,6 +1052,29 @@ static int AppProc(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
         case ID_LASTERR:
             last_error();
             break;
+        case ID_CHECK:
+            tidy(FALSE);
+            break;
+        case ID_RENUM:
+            renumber();
+            break;
+        case ID_AUTO:
+            autonum = GetCommandToggle(&BasicMenu, ID_AUTO);
+            say_status(autonum ? "Auto numbers on" : "Auto numbers off");
+            break;
+        case ID_GOTOLINE:
+            goto_line();
+            break;
+        case ID_UNDO:
+        case ID_CUT:
+        case ID_COPY:
+        case ID_PASTE:
+        case ID_DELETETEXT:
+        case ID_SEARCH:
+        case ID_SEARCHNEXT:
+        case ID_REPLACE:
+            SendMessage(editor, COMMAND, p1, 0);
+            break;
         case ID_EXIT:
             if (!keep_or_save())
                 return TRUE;
@@ -702,6 +1084,7 @@ static int AppProc(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
         }
         if (editor != NULL && inFocus != editor)
             SendMessage(editor, SETFOCUS, TRUE, 0);
+        show_status();
         return TRUE;
     }
     return DefaultWndProc(wnd, msg, p1, p2);
@@ -716,9 +1099,10 @@ int main(void)
     find_bundle();
     app = CreateWindow(APPLICATION, TITLE, 0, 0, -1, -1, &BasicMenu, NULL, AppProc,
                        MOVEABLE | SIZEABLE | HASBORDER | HASSTATUSBAR);
-    editor = CreateWindow(EDITBOX, Untitled, 1, 2, SCREENHEIGHT - 3, SCREENWIDTH - 2, NULL, app, NULL,
+    editor = CreateWindow(EDITBOX, Untitled, 1, 2, SCREENHEIGHT - 3, SCREENWIDTH - 2, NULL, app, ProgramProc,
                           HASBORDER | MULTILINE | VSCROLLBAR);
     SendMessage(editor, SETFOCUS, TRUE, 0);
+    say_status("");
     dfp_say("basic: at text=");
     saynum(dfp_text_surface());
     dfp_say("\r\n");
@@ -730,7 +1114,10 @@ int main(void)
         load();
     }
     while (dispatch_message())
-        ;
+        if (status_due && inFocus == editor && !keyhit() && tm_ms() - key_at >= STATUS_MS) {
+            status_due = FALSE;
+            paint_status();
+        }
     dfp_say("basic: done\r\n");
     return 0;
 }

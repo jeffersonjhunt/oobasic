@@ -51,8 +51,8 @@ ob_test(dev OODOS_SCRATCH="${OB_BUILD}")
 # os.lib, by oocc as the rig's programs are), and its own card, idecard.img: the shell, OOBASIC.816 and BASIC.APP in
 # /System/Commands, and GWV.IMG, the empty OOFS volume, in the FAT root. Only ob_ide uses them.
 set(OB_IDE "${OB_TEST}/../../ide")
-file(GLOB OB_IDE_SOURCES CONFIGURE_DEPENDS "${OB_IDE}/*.c" "${OB_IDE}/Makefile" "${OB_TEST}/../../LICENSE"
-     "${OODOS_ROOT}/oodos2/dflat/*.c" "${OODOS_ROOT}/oodos2/dflat/*.h" "${OODOS_ROOT}/oodos2/dflat/port/*"
+file(GLOB OB_IDE_SOURCES CONFIGURE_DEPENDS "${OB_IDE}/*.c" "${OB_IDE}/*.h" "${OB_IDE}/Makefile"
+     "${OB_TEST}/../../LICENSE" "${OODOS_ROOT}/oodos2/dflat/*.c" "${OODOS_ROOT}/oodos2/dflat/*.h" "${OODOS_ROOT}/oodos2/dflat/port/*"
      "${OODOS_ROOT}/oodos2/dflat/NOTICE" "${OODOS_ROOT}/oodos2/dflat/Makefile")
 add_custom_command(
     OUTPUT "${OB_BUILD}/ide/BASIC.APP/COMMAND.816"
