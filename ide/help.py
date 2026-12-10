@@ -24,7 +24,7 @@ holds no "?" (D-Flat's wild card); no text line starts with "<"; a line shows at
 150 with its links. mkhelp.py counts a line's width less 4 for each "[" and less each "<...>"; a line with "[" or "<"
 that aren't a link's gets blanks at its end to make up for it, so its page is wide enough.
 
-Copyright (c) 2026 Jefferson J. Hunt (MIT).
+Copyright (c) 2024–2026 Jefferson J. Hunt. Released under the MIT License.
 """
 import re
 import sys

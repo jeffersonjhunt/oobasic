@@ -4,7 +4,7 @@
 ; page, its title follows, then its text, each text line starting with a blank.
 ;
 ; Written for OOBASIC in our own words, from its behaviour, its source and OODOS's user's guide; nothing from IBM's or
-; Microsoft's manuals. Copyright (c) 2026 Jefferson J. Hunt (MIT).
+; Microsoft's manuals. Copyright (c) 2024-2026 Jefferson J. Hunt. Released under the MIT License.
 ;
 ; ---- the IDE, the contents and BASIC's topics
 <BASIC>

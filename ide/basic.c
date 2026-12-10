@@ -32,8 +32,9 @@
  *
  * Its file handling starts from oodos's DFEDIT (oodos2/dflat/demo/dfedit.c, MIT), whose own followed MemoPad's.
  *
- * Copyright (c) 2026 Jefferson J. Hunt (MIT). D-Flat itself is Al Stevens's, public domain, with its OO-2 port from
- * oodos (MIT): DFLAT.TXT in the bundle.
+ * Copyright (c) 2024–2026 Jefferson J. Hunt. Released under the MIT License.
+ *
+ * D-Flat itself is Al Stevens's, public domain, with its OO-2 port from oodos (MIT): DFLAT.TXT in the bundle.
  */
 #include "dflat.h"
 #include "os.h"
@@ -1129,8 +1130,9 @@ static void about(void)
                "        Basic " IDE_VERSION " for OODOS\n"
                "\n"
                "The OOBASIC IDE: BASIC.APP, for OOBASIC on\n"
-               "the OO-2. Copyright (c) 2026 Jefferson J. Hunt,\n"
-               "MIT licence.\n\n"
+               "the OO-2.\n\n"
+               "Copyright (c) 2024-2026 Jefferson J. Hunt.\n"
+               "Released under the MIT License.\n\n"
                "OOBASIC is an altered version of Microsoft\n"
                "GW-BASIC (1983, MIT licence); Microsoft is not\n"
                "responsible for it: LICENSE.TXT.\n\n"
