@@ -32,6 +32,11 @@ once. The bytes:
 | 9 | 41 | the message as OOBASIC says it, 0-ended ("Type mismatch", "Break"); nothing for an end |
 | 50 | 14 | zeros |
 
+**The BASIC IDE**, `BASIC.APP` (typed `BASIC`), is a full-screen editor on D-Flat that runs the program in OOBASIC
+by F5 and, on an error, `STOP` or ^C, puts the cursor on the line and statement where it stopped
+([docs/basic-ide.md](docs/basic-ide.md); its source is `ide/`). It is built from oodos's D-Flat by `make ide`, and is
+not yet on OODOS's card.
+
 The version for the OO-1 (a 65C02 computer, OODOS 1.x) is finished, at the tag **`oobasic-1.0`**.
 
 ## Building
@@ -44,6 +49,7 @@ export OOCC=$(sh <oodos>/tools/toolchain/oocc.sh)
 make                                     # build/OOBASIC.816, and a check of its code
 make test816 EMU=<ooe-6502>/components   # the quick tests (test/README.md)
 make test-oo2 OODOS=<oodos> OOE_6502_BUILD=<an ooe-6502 build>   # the whole program, under OODOS on the emulated OO-2
+make ide OODOS=<oodos>                   # build/ide/BASIC.APP, the IDE, on D-Flat from oodos at the tests' commit
 ```
 
 ## The source
@@ -76,4 +82,4 @@ is and whether it is Microsoft's, partly or not at all.
 | `OOBASIC.INC`, `OOBASIC.CFG` | the definitions every file includes (partly Microsoft's); the memory layout |
 | `VGA8X16.BIN` | the font |
 
-`demos/` has BASIC programs to try, `test/` the tests, `tools/` what the build runs, and `docs/` the font's licence.
+`ide/` is the IDE, `BASIC.APP`, a separate program in C (`basic.c`) with its own Makefile. `demos/` has BASIC programs to try, `test/` the tests, `tools/` what the build runs, and `docs/` the font's licence.
