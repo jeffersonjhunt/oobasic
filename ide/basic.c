@@ -32,8 +32,9 @@
  *
  * Its file handling starts from oodos's DFEDIT (oodos2/dflat/demo/dfedit.c, MIT), whose own followed MemoPad's.
  *
- * Copyright (c) 2026 Jefferson J. Hunt (MIT). D-Flat itself is Al Stevens's, public domain, with its OO-2 port from
- * oodos (MIT): DFLAT.TXT in the bundle.
+ * Copyright (c) 2024–2026 Jefferson J. Hunt. Released under the MIT License.
+ *
+ * D-Flat itself is Al Stevens's, public domain, with its OO-2 port from oodos (MIT): DFLAT.TXT in the bundle.
  */
 #include "dflat.h"
 #include "os.h"
@@ -41,8 +42,8 @@
 
 char DFlatApplication[] = "BASIC";
 
-#define TITLE       "OOBASIC IDE"
-#define IDE_VERSION "0.4"
+#define IDE_VERSION "1.0"
+#define TITLE       "Basic " IDE_VERSION   /* the window's title, as Edit's is "Edit 1.0" */
 #define OOBASIC     "SYSTEM:/System/Commands/OOBASIC.816"
 #define BUNDLE      "BASIC.APP"
 #define SYS_BUNDLE  "SYSTEM:/System/Commands/BASIC.APP"
@@ -1125,10 +1126,15 @@ static void help_word(void)
 
 static void about(void)
 {
-    MessageBox("About the OOBASIC IDE",
-               TITLE " " IDE_VERSION ": BASIC.APP, for OOBASIC\n"
-               "on the OO-2. Copyright (c) 2026 Jefferson J. Hunt,\n"
-               "MIT licence.\n\n"
+    MessageBox("About Basic",
+               "        Basic " IDE_VERSION " for OODOS\n"
+               "\n"
+               "The OOBASIC IDE: BASIC.APP, for OOBASIC on\n"
+               "the OO-2.\n\n"
+               "Copyright (c) 2024-2026 Jefferson J. Hunt.\n"
+               "Released under the MIT License.\n"
+               "OOBASIC, OODOS and OO-2 are trademarks of\n"
+               "One Off Endeavors, LLC.\n\n"
                "OOBASIC is an altered version of Microsoft\n"
                "GW-BASIC (1983, MIT licence); Microsoft is not\n"
                "responsible for it: LICENSE.TXT.\n\n"

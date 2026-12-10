@@ -1,6 +1,6 @@
 /* renum.h: the IDE's RENUM and the line-number references it changes (renum.c).
  *
- * Copyright (c) 2026 Jefferson J. Hunt (MIT).
+ * Copyright (c) 2024–2026 Jefferson J. Hunt. Released under the MIT License.
  */
 #ifndef RENUM_H
 #define RENUM_H

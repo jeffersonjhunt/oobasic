@@ -406,6 +406,27 @@ D-Flat's help box was linked already; the data segment 40,113 of 64 KB (971 more
 about 12 KB (288 pages of 34 bytes, and their names), held from the start, and while a page is shown its text in the
 help box and the Huffman tree (under 1 KB). The help file itself stays on the card.
 
+### Milestone 5, as built
+
+The IDE ships on the OODOS card as `SYSTEM:/System/Commands/BASIC.APP`, for OODOS 2.7 (the owner, 2026-12-10). This
+repository's part, branch `feat/ide-1.0`; the card's is oodos's `feat/basic-app`. Where it differs from the sections
+above:
+
+- **The name: Basic 1.0,** as EDIT is "Edit 1.0": the application's title bar says "Basic 1.0" (no longer "OOBASIC
+  IDE"), and About is "About Basic", "Basic 1.0 for OODOS", then the credits as in milestone 4. "The OOBASIC IDE"
+  stays the help's name for what it is.
+- **What the card takes:** `ide/Makefile` as it is, given oodos's own tree: `make -C ide OODOS_SRC=<oodos> OUT=<dir>`
+  builds `<dir>/BASIC.APP/` holding exactly `COMMAND.816`, `BASIC.HLP`, `LICENSE.TXT` and `DFLAT.TXT`; `RUN.BAS` is
+  written there on the card by the first run. oodos's `oodos2/Makefile` calls it directly, as it calls `edit/`'s,
+  rather than through a new `oocc.sh oobasic-ide` (section 7): `ide/Makefile` finds oocc through that tree's
+  `oocc.sh` already, and a change to `oocc.sh` would choose every suite in oodos's check.
+- **oodos's tests:** `oo2_basic`'s card holds `BASIC.APP` and `/Demos/FIB.BAS`; two cases, `BASIC` with a program
+  typed and run by F5 and the IDE back, and `BASIC /Demos/FIB.BAS` opening it. `ob_ide` here stays the IDE's own.
+- **Card space** (section 7's estimate was about 0.4 MB), on the card's 2 MB system volume, `SYSTEM.OOF`, in its
+  1 KB blocks: `BASIC.APP` **added**, 432,646 bytes in 424 blocks (`COMMAND.816` 323,013, `BASIC.HLP` 102,792,
+  `DFLAT.TXT` 3,910, `LICENSE.TXT` 2,931), and `OOBASIC.816` one block more (96,555 bytes, 762 more for the hook).
+  Free: 1,404 of 2,048 blocks before, 979 after.
+
 ## 10. Questions for the owner
 
 1. **The shape:** an IDE program, `BASIC.APP`, typed `BASIC`, its title "OOBASIC IDE", running OOBASIC with a small

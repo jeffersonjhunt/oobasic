@@ -16,7 +16,7 @@
  * - The 0 of ON ERROR GOTO 0 (ERROR, then GOTO, then 0) is not a line.
  * - A reference to a line that isn't there is left as it is, and said.
  *
- * Copyright (c) 2026 Jefferson J. Hunt (MIT).
+ * Copyright (c) 2024–2026 Jefferson J. Hunt. Released under the MIT License.
  */
 #include <ctype.h>
 #include <stdlib.h>
