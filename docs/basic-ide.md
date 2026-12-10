@@ -1,9 +1,14 @@
-# The BASIC IDE: the design (for the owner's decision)
+# The BASIC IDE: the design
 
 Phase 3 of oocs's plan for developing on the OO-2 itself (`docs/plans/on-oo2-development.md`): a full-screen
 environment on D-Flat, in the manner of EDIT, where a program in OOBASIC is written, run, and on an error the cursor
 lands on the line that failed. For OOBASIC as it is, with line numbers (the owner, 2026-12-09). Design only: nothing
 is built until the owner decides. Each recommendation comes first in its section; the questions are at the end.
+
+**Decided** (the owner, 2026-12-10, "go"): every recommendation in section 10, as written. An IDE program,
+`BASIC.APP`, running OOBASIC through the hook; an `ide/` folder in oobasic, as an exception to "no new folders"; lines
+sorted and blank ones dropped on Save and Run without asking; each run from `RUN.BAS` in the bundle; syntax colour
+and F4 decided after milestone 4; shipped in the first OODOS release after milestone 4. Milestone 1 starts now.
 
 Written 2026-12-10 against oobasic `c7f6fd0`, oodos's `release/2.5.1` (D-Flat's hourglass and status message, the
 mouse in absolute mode, the blinking cursor, Edit 1.0) and oocc `a06ad0a` (code segments `CODE5` to `CODE14`).
