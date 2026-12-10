@@ -16,7 +16,7 @@
  * the graphics', GW4's). Then what 2.x adds: the font a surface of OOBASIC's own, the console's mode when the
  * display is held or there is no card, the keyboard's repeat and lights by IN_CONFIG, the trap poll every 8th
  * statement, Pause ending OOBASIC (P3's Break), DEF SEG's map (the owner's answer 14), and ERDEV and ERDEV$ with
- * the 2.x error's code and the volume's name.
+ * the 2.x error's code and the volume's name. And the IDE's hook (docs/basic-ide.md, section 2) on the screen.
  */
 
 #include "kernel_rig.h"
@@ -978,6 +978,62 @@ TEST(pause_ends_gw_basic_and_gives_the_screen_back)
     CHECK(prompt(m, 10000));
     m.rig.run_for(ms(300));
     CHECK(m.map_handle() == console);
+}
+
+// The BASIC IDE's hook on OOBASIC's own screen (docs/basic-ide.md, section 2; ob_console has each way a run ends):
+// OBHOOK (obhook.c) runs OOBASIC with -I:, as the IDE will. A run-time error: its message, then "Press any key to
+// return to the IDE" on the display below the program's output, and a key on the USB keyboard back to the parent,
+// which reads the block. Pause during a run still ends OOBASIC outright (Break): the block left as the parent
+// zeroed it. Guards the screen's way of waiting for the key, and Pause. The times of a run (from PROC_RUN to the
+// "Press any key" on the display, OOBASIC loaded, the display taken and the program run) and of the return (the key
+// to the parent's line) are said, not checked.
+TEST(the_ide_hook_on_the_screen_waits_for_a_key_and_pause_ends_without_a_block)
+{
+    Scr m;
+    REQUIRE(m.start() > 0);
+    m.enter("10 PRINT \"RAN\"+\"IT\"");
+    m.enter("20 ERROR 5");
+    m.enter("SAVE \"/SYSTEM/IDE1\",A", 1500);
+    m.enter("NEW");
+    m.enter("10 GOTO 10");
+    m.enter("SAVE \"/SYSTEM/IDE2\",A", 1500);
+    m.keys("SYSTEM\r");
+    REQUIRE(prompt(m));
+
+    command(m, "OBHOOK /System/IDE1.BAS");
+    REQUIRE(m.until("obhook: run\r\n", 30000));
+    const int64_t t0 = chip_ms(m.rig);
+    const int press = m.until_row("Press any key to return to the IDE", 30000);
+    const int64_t run_ms = chip_ms(m.rig) - t0;
+    REQUIRE(press > 0);
+    CHECK(m.last_row("Illegal function call in 20") >= 0 && m.last_row("Illegal function call in 20") < press);
+    CHECK(m.last_row("RANIT") >= 0);
+    m.press(usage('x').first);
+    const int64_t t1 = chip_ms(m.rig);
+    REQUIRE(m.until("obhook: code ", 10000));
+    REQUIRE(m.until("\r\n", 10000));
+    const int64_t back_ms = chip_ms(m.rig) - t1;
+    const size_t at = m.out.rfind("obhook: code ");
+    const std::string line = m.out.substr(at, m.out.find("\r\n", at) - at);
+    CHECK(line.find("code 1 how 0 ") != std::string::npos);
+    CHECK(line.find(" block OB 1 end 1 err 5 line 20 stmt 1 msg Illegal function call|") != std::string::npos);
+    std::printf("  %s\n  on the screen: a run %lld ms to the \"Press any key\", the return %lld ms (from the key's "
+                "release)\n", line.c_str(), static_cast<long long>(run_ms), static_cast<long long>(back_ms));
+    REQUIRE(prompt(m));
+
+    command(m, "OBHOOK /System/IDE2.BAS");
+    REQUIRE(m.until("obhook: run\r\n", 30000));
+    m.rig.run_for(ms(1500));
+    REQUIRE(m.rig.usb_key(K_PAUSE, true));
+    m.rig.usb_key(K_PAUSE, false);
+    REQUIRE(m.until("obhook: code ", 10000));
+    REQUIRE(m.until("\r\n", 10000));
+    const size_t at2 = m.out.rfind("obhook: code ");
+    const std::string paused = m.out.substr(at2, m.out.find("\r\n", at2) - at2);
+    CHECK(paused.find("code 7 how 1 ") != std::string::npos);
+    CHECK(paused.find(" block none") != std::string::npos);
+    if (paused.find(" block none") == std::string::npos)
+        std::printf("  after Pause: %s\n", paused.c_str());
 }
 
 int main()

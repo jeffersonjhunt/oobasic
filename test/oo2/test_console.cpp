@@ -17,7 +17,8 @@
  *   - files (the owner's answer 12 (a)): the OO-1's programs loaded from the CP/M image and run; SAVE and LOAD,
  *     tokenised and ASCII, on both volumes; a long name refused on CP/M; OPEN, PRINT #, INPUT #, APPEND and random
  *     access on both; File already open; CHDIR, MKDIR, RMDIR and FILES on folders, FILES's columns; KILL and NAME;
- *     a folder not replaced by a file.
+ *     a folder not replaced by a file;
+ *   - the IDE's hook (docs/basic-ide.md, section 2): OOBASIC run with -I: by OBHOOK.816 (obhook.c), its block read.
  * The stack's depth (the header's stack, --stack in the Makefile) and OS_CALL's cost are measured here
  * and said, not pinned.
  */
@@ -625,4 +626,119 @@ TEST(erdev_and_erdev_s_give_the_2x_error_s_code_and_the_volume_s_name)
     CHECK(got == " 11 [RO:]\r\n");
     if (got != " 11 [RO:]\r\n")
         std::printf("  got '%s'\n", got.c_str());
+}
+
+namespace
+{
+    /// OBHOOK (obhook.c) run at the shell's prompt on `path`: OOBASIC.816 run with -I: as the IDE will run it. With
+    /// `press`, "Press any key to return to the IDE" waited for and a key typed (`during`, if any, typed first, once
+    /// `seen` is said); else none expected. What OBHOOK said of the run and its block, from "code" to the line's end;
+    /// `run_ms` and `back_ms` the machine's time (its clock's) from "obhook: run" to the "Press any key", and from the
+    /// key to OBHOOK's line: to the 16 ms until() looks at.
+    struct Hooked
+    {
+        std::string said, line;
+        int64_t run_ms = -1, back_ms = -1;
+    };
+    Hooked hook(Gw &m, const std::string &path, bool press, const std::string &seen = "",
+                const std::string &during = "")
+    {
+        Hooked h;
+        command(m, "OBHOOK " + path);
+        REQUIRE(m.until("obhook: run\r\n", 60000));
+        const int64_t t0 = chip_ms(m.rig);
+        if (!seen.empty())
+        {
+            REQUIRE(m.until(seen, 60000));
+            m.rig.type(during);
+        }
+        int64_t t2 = -1;
+        if (press)
+        {
+            REQUIRE(m.until("Press any key to return to the IDE", 60000));
+            h.run_ms = chip_ms(m.rig) - t0;
+            m.rig.type("x");
+            t2 = chip_ms(m.rig);
+        }
+        REQUIRE(m.until("obhook: code ", 60000));
+        const size_t at = m.out.rfind("obhook: code ");
+        REQUIRE(m.until("\r\n", 10000));
+        if (t2 >= 0)
+            h.back_ms = chip_ms(m.rig) - t2;
+        h.said = m.out;
+        h.line = m.out.substr(at + 8, m.out.find("\r\n", at) - at - 8);
+        REQUIRE(prompt(m));
+        return h;
+    }
+    /// The line without its " took T" (the run's ms, said, not checked).
+    std::string untimed(const std::string &line)
+    {
+        const size_t t = line.find(" took ");
+        if (t == std::string::npos)
+            return line;
+        const size_t b = line.find(" block", t);
+        return line.substr(0, t) + (b == std::string::npos ? "" : line.substr(b));
+    }
+} // namespace
+
+// The BASIC IDE's hook (docs/basic-ide.md, section 2): OOBASIC run with -I:address by a parent (OBHOOK, as the IDE
+// will), the address that of a 64-byte block of the parent's. Where OOBASIC would say Ok it fills the block, says
+// "Press any key to return to the IDE" below the program's output, waits for a key and ends as SYSTEM does, its exit
+// code how it ended. Each way a run ends: the program's END; STOP and ^C (Break), each on its line and statement; a
+// run-time error and a Syntax error, on theirs (the line with embedded constants whose bytes are ":" and a ":" in a
+// string, which the statement's count must pass over); SYSTEM in the program (no key); and a program that isn't
+// there (no key). Guards the block's layout, which the IDE reads, and the way back to it. The times of a run (from
+// PROC_RUN to the "Press any key", OOBASIC loaded and a two-line program run) and of the return (the key to the
+// parent's line) are said, not checked.
+TEST(the_ide_hook_fills_the_parent_s_block_waits_for_a_key_and_ends_saying_how)
+{
+    GwFiles m;
+    const std::vector<std::pair<std::string, std::vector<std::string>>> programs = {
+        {"END1", {"10 PRINT \"HELLO\"", "20 END", "30 PRINT \"NO\""}},
+        {"STOP1", {"10 A=1", "20 PRINT A:STOP:PRINT \"NO\""}},
+        {"ERR1", {"10 PRINT \"E\"", "20 B=58:D=&H3A3A:PRINT \":\";:C=\"X\"+1:PRINT \"NO\""}},
+        {"SN1", {"10 PRINT \"S\"", "20 PRINT \"A\":LET"}},
+        {"BRK1", {"10 PRINT \"LOOP\"", "20 GOTO 20"}},
+        {"SYS1", {"10 PRINT \"S\":SYSTEM", "20 PRINT \"NO\""}},
+    };
+    for (const auto &[name, lines] : programs)
+    {
+        m.enter(lines);
+        REQUIRE(m.say("SAVE \"GW:/" + name + ".BAS\",A") == "");
+    }
+    command(m, "SYSTEM");
+    REQUIRE(prompt(m));
+
+    Hooked h = hook(m, "GW:/END1.BAS", true);
+    CHECK(has(h.said, "HELLO\r\nPress any key to return to the IDE"));
+    CHECK(h.said.find("NO") == std::string::npos);
+    CHECK(same(untimed(h.line), "code 0 how 0 block OB 1 end 0 err 0 line 65535 stmt 0 msg |"));
+    std::printf("  END1 in the console's mode: a run %lld ms to the \"Press any key\", the return %lld ms; OBHOOK's "
+                "PROC_RUN, the key's wait in it, %ld ms\n", static_cast<long long>(h.run_ms),
+                static_cast<long long>(h.back_ms), number_in(h.line.substr(h.line.find(" took "))));
+
+    h = hook(m, "GW:/STOP1.BAS", true);
+    CHECK(has(h.said, " 1 \r\n") && has(h.said, "Break in 20") && has(h.said, "Press any key"));
+    CHECK(same(untimed(h.line), "code 3 how 0 block OB 1 end 3 err 0 line 20 stmt 2 msg Break|"));
+
+    h = hook(m, "GW:/ERR1.BAS", true);
+    CHECK(has(h.said, "E\r\n:") && has(h.said, "Type mismatch in 20") && has(h.said, "Press any key"));
+    CHECK(same(untimed(h.line), "code 1 how 0 block OB 1 end 1 err 13 line 20 stmt 4 msg Type mismatch|"));
+
+    h = hook(m, "GW:/SN1.BAS", true);
+    CHECK(has(h.said, "Syntax error in 20") && has(h.said, "Press any key"));
+    CHECK(same(untimed(h.line), "code 1 how 0 block OB 1 end 1 err 2 line 20 stmt 2 msg Syntax error|"));
+
+    h = hook(m, "GW:/BRK1.BAS", true, "LOOP\r\n", "\x03");
+    CHECK(has(h.said, "Break in 20") && has(h.said, "Press any key"));
+    CHECK(same(untimed(h.line), "code 2 how 0 block OB 1 end 2 err 0 line 20 stmt 1 msg Break|"));
+
+    h = hook(m, "GW:/SYS1.BAS", false);
+    CHECK(h.said.find("Press any key") == std::string::npos);
+    CHECK(same(untimed(h.line), "code 0 how 0 block OB 1 end 0 err 0 line 65535 stmt 0 msg |"));
+
+    h = hook(m, "GW:/NONE.BAS", false);
+    CHECK(has(h.said, "File not found"));
+    CHECK(h.said.find("Press any key") == std::string::npos);
+    CHECK(same(untimed(h.line), "code 4 how 0 block OB 1 end 4 err 53 line 65535 stmt 0 msg File not found|"));
 }

@@ -15,8 +15,8 @@
 .import BINPSV, B_SNDINI, CHRGTR, CLSALL, CLSALP, CRDO, DERBFM, DERBRN, DERDFL, DERFAE, DERFAO, DERFNF, DERFOV
 .import DERIFN, DERRAD, ERROR, FCERR, FDBTAB, FIB, FILMOD, FLUSHR, FOUT, FRCDBL, FREFDB, FRESTR, FRMEVL, FSCHD
 .import FSCLOS, FSCWD, FSCWDA, FSDEL, FSINFO, FSMKD, FSNEXT, FSOPEN, FSPOS, FSREAD, FSRENM, FSROOM, FSSEEK, FSSTAT
-.import FSTRUN, FSWRIT, GETDAT, GTMPRT, INIFDB, IOADR, IOCNT, IODONE, IOPOS, LINLEN, MAXREC, OUTDO, PATHA, PATHB
-.import POLKEY, SCCPTR, STROUT, SYNCHR, VOLINF, WSBUF
+.import FSTRUN, FSWRIT, GETDAT, GTMPRT, IDEFIL, INIFDB, IOADR, IOCNT, IODONE, IOPOS, LINLEN, MAXREC, OUTDO, PATHA
+.import PATHB, POLKEY, SCCPTR, STROUT, SYNCHR, VOLINF, WSBUF
 
 ASCCTZ          = 26                   ; ^Z, a text file's end
 ERRDWP          = 70                   ; GWDATA.ASM's: Disk write protected
@@ -1844,10 +1844,12 @@ RESETX:         RTS
 ; SYSTEM (nothing may follow it): back to OODOS, every file closed first
 ; (CLSALL). GWTERM, the OEM's part: the console mode as it was, and what was
 ; typed ahead drained, so the CCP doesn't get it (CONKEY). (GIOTRM, the devices' end,
-; has nothing to do: the disk is the only device.)
+; has nothing to do: the disk is the only device.) OO-2: under the IDE (-I:), its
+; block says the program ended (OODOS.ASM IDEFIL).
 SYSTEM:         BEQ     :+
                 RTS
 :               JSR     CLSALL
+                JSR     IDEFIL
 SYSTME:         JSL     B_SNDINI         ; the sound card given back
                 JSR     DRAIN
                 EXIT

@@ -828,6 +828,15 @@ CHRDWN          = 31
 CHRDEL          = 127
 CHREDT          = 1
 
+; --- The IDE's hook (OODOS.ASM IDEFIL; docs/basic-ide.md, section 2) ---------------------------
+; How a run under -I: ended: its block's byte 3, and its exit code. OODOS.ASM's IDEWHY holds it, set where it is
+; known (GWMAIN.ASM NOTRAP and BRKMSG, BIMISC.ASM STOP, GWMAIN.ASM ERRFIN); IW_END if none was.
+IW_END          = 0                    ; the program's end, END or SYSTEM
+IW_ERROR        = 1                    ; an error ON ERROR didn't trap
+IW_BREAK        = 2                    ; ^C
+IW_STOP         = 3                    ; STOP
+IW_NOLOAD       = 4                    ; the program named on the command line not loaded
+
 ; --- Macros several files use -----------------------------------------------------------------
 
 ; OSB fn, blk: OS_CALL fn, A a block in the far RAM, Y its bank (OSX: C and OSR the call's). 8 bits.

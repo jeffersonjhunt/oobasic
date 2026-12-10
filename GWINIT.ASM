@@ -8,8 +8,8 @@
 
 .export CMDERR, GWINIT
 .import BSTACK, BSTOP, BUF, BUFMIN, B_SCNIPL, B_SCRSTR, B_SKEYOP, CHRGTR, CMDTL, CRDO, ERROR, GIOINP, INITFG
-.import KBUF, LINGET, LINPRT, MAKUPL, MAXREC, MEMSIZ, OCTCNS, SAVSEG, SCRMOD, SNERR, SYNCHR, SYSTME, TEMPST
-.import TOCONS, TOPMEM, TXLEN
+.import IDEADR, IDEON, KBUF, LINGET, LINPRT, MAKUPL, MAXREC, MEMSIZ, OCTCNS, SAVSEG, SCRMOD, SNERR, SYNCHR, SYSTME
+.import TEMPST, TOCONS, TOPMEM, TXLEN
 
 CMDT            = CMDTL                ; (the command line, START.ASM's copy; T1's harness has no start-up)
 
@@ -210,7 +210,9 @@ TRIMSP:         LDA     TXTPTR
                 RTS
 
 FNDSW:          JSR     TRIMSP
-FNDSLH:         LDA     #0             ; the name ends at the "/"
+FNDSLH:         LDA     (TXTPTR)       ; OO-2: the "/" or "-", for WASI
+                STA     f:SWCH1
+                LDA     #0             ; the name ends at the "/"
                 STA     (TXTPTR)
 ; SCANSW (GWINIT.ASM 237): the switches, each "/" and a letter, a colon and a number (GETVAL); OO-2: "-" for the
 ; "/" (OODOS's form; "/" is deprecated, removed in OODOS 2.7's time), the two mixed as one likes. /M: is the
@@ -220,7 +222,7 @@ FNDSLH:         LDA     #0             ; the name ends at the "/"
 ; command line's error (the source's WASS reads it and ignores it: "GIO has dynamic record size"). /C: is read
 ; and ignored (OO-2: COM1's buffer isn't sized, so CSWFLG and CSWSIZ aren't kept). Any other letter, or a switch
 ; not followed by "/", "-" or the end, is Syntax error, which before start-up is done is CMDERR's "Error detected
-; in command line".
+; in command line". OO-2: -I: (WASI) is the IDE's.
 SCANSW:         JSR     CHRGTR         ; the letter after the "/"
 SCANS1:         JSR     MAKUPL
                 CMP     #'S'
@@ -229,6 +231,8 @@ SCANS1:         JSR     MAKUPL
                 BEQ     WASC
                 CMP     #'F'
                 BEQ     WASF
+                CMP     #'I'
+                JEQ     WASI
                 CMP     #'M'
                 BEQ     :+
                 JMP     SNERR
@@ -378,6 +382,60 @@ CNSGET:         CMP     #'&'
 
 ERRORJ:         JMP     ERROR
 
+; WASI (OO-2): -I:address, given by the IDE (docs/basic-ide.md, section 2): its block's address, 1 to 6 hex digits,
+; to IDEADR, and IDEON set (OODOS.ASM IDEFIL). The "-" form only: "/I:" is Syntax error.
+WASI:           DECW    TXTPTR         ; the character before the letter
+                LDA     (TXTPTR)
+                PHA
+                INCW    TXTPTR
+                PLA
+                BNE     :+
+                LDA     f:SWCH1        ; (the first switch's: FNDSLH made it the name's end)
+:               CMP     #'-'
+                BNE     @e
+                JSR     CHRGTR
+                JSR     SYNCHR
+                .byte   ':'
+                STZ     RDL            ; RDL, RDH and RBL: the address
+                STZ     RDH
+                STZ     RBL
+                LDX     #0             ; X: the digits
+@d:             JSR     MAKUPL         ; the character at TXTPTR
+                SEC
+                SBC     #'0'
+                CMP     #10
+                BCC     @v
+                SBC     #'A' - '0' - 10 ; (C set)
+                CMP     #10
+                BCC     @n
+                CMP     #16
+                BCS     @n
+@v:             CPX     #6
+                BCS     @e
+                LDY     #4
+@s:             ASL     RDL
+                ROL     RDH
+                ROL     RBL
+                DEY
+                BNE     @s
+                ORA     RDL
+                STA     RDL
+                INX
+                INCW    TXTPTR
+                BRA     @d
+@n:             CPX     #0             ; none: Syntax error
+                BEQ     @e
+                LDA     RDL
+                STA     f:IDEADR
+                LDA     RDH
+                STA     f:IDEADR+1
+                LDA     RBL
+                STA     f:IDEADR+2
+                LDA     #1
+                STA     f:IDEON
+                JMP     FOK
+@e:             JMP     SNERR
+
 ; CMDERR (GWINIT.ASM 445): an error before start-up was done: the heading, the command line blamed, and back to
 ; OODOS. to the console even in screen mode (the warm boot shows it again; TXBUF would never be run), so SCRMOD
 ; is clear while it prints, and put back for SYSTME's drains. The display is given back first (OODOS.ASM
@@ -413,3 +471,7 @@ WORDS:          .byte   " Bytes free", 0
 
 MSWSIZ:         .res    2              ; GWRAM.ASM's: /M:'s value
 MSWFLG:         .res    1              ; and whether there was one
+
+.segment "FARRAM"
+
+SWCH1:          .res    1              ; OO-2: the first switch's "/" or "-" (WASI's)

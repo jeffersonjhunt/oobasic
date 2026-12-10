@@ -11,7 +11,8 @@
 .import ERRHOOK
 .endif
 .export AUTOP, BRKMSG, CHEAD, CHRGT2, CHRGTR, CLROV, CONFAC, CONFC1, DATA, DEFDBL, DEFINT, DEFREA, DEFSTR
-.export DEPTR, DV0ERR, ELSES, ERROR, ERRORS, FCERR, FINI, FINIH, FINOVC, FNDFOR, FNDLIN, FOR, FORADV, FORSSP
+.export DEPTR, DV0ERR, ELSES, ERRMSG, ERROR, ERRORS, FCERR, FINI, FINIH, FINOVC, FNDFOR, FNDLIN, FOR, FORADV
+.export FORSSP
 .export FRMQNT, FRQINT, GONE2, GONE4, GOREADY, GOSPSH, GOSUB, GOTO, IFS, INPCOM, INPUTP, INTID2, INTIDX, LET
 .export LETCN4, LINEP, LINGET, LINKER, LINSPC, MAIN, MOERR, NEWSTT, NFERR, NOTRFN, NOTSPK, ONGOTOP, OPTION
 .export OVERR, PEEK, POKE, RANDOMP, READ, READY, REM, RENCRN, RESEQP, RESUME, RETURN, RUN, SCCPTR, SCNLIN
@@ -19,7 +20,7 @@
 .import ADVERR, ALPTAB, BLTU, BRKTXT, BUF, BUFMIN, B_DSBYTE, CHKINT, CHKSTR, CHNRET, CLEARC, CMDERR, COMARM
 .import CRDO, CRDONZ, CRUNCX, DATLIN, DATPTR, DDERR, DEFTBL, DEL, DLINE, DOCNVF, DOT, DSCTMP, DSKCHP, ENDCON
 .import ENDFOR, ENDPRG, ERREDT, ERRTAB, ERRTXT, FADDS, FILIND, FILINP, FIN, FINDBL, FINLPT, FINPRT, FLGSCN
-.import FLHELD
+.import FLHELD, IDENL, IDERDY, IDEWHY
 .import FORCNT, FORFLG, FORVAR, FRCINT, FRCSNG, FREFAC, FRETMS, FRMCHK, FRMEVL, FVALSV, GETBYT, GETIN2, GETSTK
 .import GETYP, GOTRP, HFINI, HGONE4, HOMSTK, HPOLL, HREADY, HSUM, INEG2, INITFG, INPRT, ISFLIO, ISLET2, ISMID
 .import KBUF, LINOUT, LINPRT, LINRES, LRUN, MAKUPL, MAKUPS, MEMSIZ, NEWSTX, NEXTS, NUMCON, NXTLIN, OCTCNS
@@ -325,6 +326,8 @@ NTMDCN:         LDA     ONELIN
 
 NOTRAP:         STZ     ONEFLG
                 JSR     CRDONZ
+                LDA     #IW_ERROR      ; OO-2: for the IDE's block (OODOS.ASM IDEFIL)
+                STA     f:IDEWHY
                 LDA     RDL
                 JSR     ERRPRT         ; the message, " in " ERRLIN, the editor's
                 JMP     GOREADY        ; READY (GWMAIN.ASM)
@@ -349,12 +352,21 @@ NOTRAP:         STZ     ONEFLG
 
 ; --- ERRPRT, ERRFIN (GWMAIN.ASM 511) -----------------------------------------------------
 
-; ERRPRT: error A's message from ERRTAB (past the last, or one of its "?",
-; Unprintable error; the disk errors, 50 on, follow the others in it), and
-; ERRLIN. ERRFIN: the message at PTR, and line RBL; " in" and the line
-; unless direct ($FFFF); start-up's own line 65534 ends GW-BASIC (SYSTME).
-; Then the "not typed" mark, $FF, and back: the caller goes to READY.
-ERRPRT:         CMP     #LSTERR
+; ERRPRT: error A's message (ERRMSG), and ERRLIN. ERRFIN: the message at PTR,
+; and line RBL; " in" and the line unless direct ($FFFF); start-up's own line
+; 65534 ends GW-BASIC (SYSTME). Then the "not typed" mark, $FF, and back: the
+; caller goes to READY. ERRMSG: PTR at error A's message in ERRTAB (past the
+; last, or one of its "?", Unprintable error; the disk errors, 50 on, follow
+; the others in it). (OO-2: ERRMSG a routine of its own, for the IDE's block,
+; OODOS.ASM IDEFIL.)
+ERRPRT:         JSR     ERRMSG
+                LDA     ERRLIN
+                STA     RBL
+                LDA     ERRLIN+1
+                STA     RBH
+                BRA     ERRFIN
+
+ERRMSG:         CMP     #LSTERR
                 BCS     UPERR
                 CMP     #DSKERR+1
                 BCS     NTDER2
@@ -374,17 +386,14 @@ LEPSKP:         LDA     CPTR(PTR)      ; past KCH messages
                 BNE     LEPSKP
                 DEC     KCH
                 BNE     LEPSKP
-                LDA     ERRLIN
-                STA     RBL
-                LDA     ERRLIN+1
-                STA     RBH
-ERRFIN:         LDA     CPTR(PTR)
+                LDA     CPTR(PTR)
                 CMP     #'?'           ; a gap in the table
-                BNE     ERRFN1
+                BNE     :+
                 LDA     #ERRUE1
                 BRA     NTDER2
+:               RTS
 
-ERRFN1:
+ERRFIN:
                 LDA     RBL            ; (start-up's line: said on the console)
                 CMP     #<65534
                 BNE     :+
@@ -401,6 +410,7 @@ ERRFN1:
                 CMP     #>65534
                 BNE     :+
                 JSR     CRDO
+                JSR     IDENL          ; OO-2: for the IDE (OODOS.ASM), not loaded
                 JMP     SYSTME
 :               LDA     RBL
                 AND     RBH
@@ -411,7 +421,11 @@ ERRFN1:
                 JMP     OUTDO
 
 ; BRKMSG (BIMISC.ASM 611, ENDCON's): "Break" and CURLIN.
-BRKMSG:         LDA     #<BRKTXT
+BRKMSG:         LDA     f:IDEWHY       ; OO-2: for the IDE's block (OODOS.ASM IDEFIL),
+                BNE     :+             ; ^C, unless STOP said so
+                LDA     #IW_BREAK
+                STA     f:IDEWHY
+:               LDA     #<BRKTXT
                 STA     PTR
                 LDA     #>BRKTXT
                 STA     PTR+1
@@ -432,6 +446,7 @@ READY:
                 STA     CURLIN+1
                 JSR     FLHELD
                 JSR     CRDONZ
+                JSR     IDERDY         ; OO-2: under the IDE, its end instead (OODOS.ASM): never back
                 LDA     #<REDDY
                 STA     PTR
                 LDA     #>REDDY

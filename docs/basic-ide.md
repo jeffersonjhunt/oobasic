@@ -38,10 +38,10 @@ program, unchanged for everyone else.
 
 | | A. OOBASIC with D-Flat built in | **B. `BASIC.APP` runs OOBASIC** | C. OOBASIC as a library |
 |---|---|---|---|
-| OOBASIC changed | a great deal: a C runtime (data bank its data segment) beside an interpreter whose data bank is its workspace; two screens and two keyboard readers in one program; start-up and every way out | **a hook of about 0.3 KB** (section 2); nothing else | as A, and its start-up and `END` made to return, its state reset between runs |
+| OOBASIC changed | a great deal: a C runtime (data bank its data segment) beside an interpreter whose data bank is its workspace; two screens and two keyboard readers in one program; start-up and every way out | **a hook of about 0.3 KB** (section 2); nothing else. Built (milestone 1): 674 bytes in code bank A (633 of code, 41 of text) and 7 of far RAM; `OOBASIC.816` 762 bytes larger | as A, and its start-up and `END` made to return, its state reset between runs |
 | Program size, on the card | about 0.4 MB, one file | `BASIC.APP` about 0.4 MB **added** (by EDIT's: its `COMMAND.816` is 297 KB, as each bank is stored whole, plus help); `OOBASIC.816` 96 KB as today | as A |
 | Memory while a BASIC program runs | about 0.45 MB | about 0.5 MB: the IDE's 0.3 MB **added** to OOBASIC's 0.18 MB **in use today** (below) | as A |
-| Edit → run → back | saves loading OOBASIC and rebuilding the IDE's font: under a second a run | estimated 1-2 s more a round trip (below); to be measured in milestone 1 | as A |
+| Edit → run → back | saves loading OOBASIC and rebuilding the IDE's font: under a second a run | estimated 1-2 s more a round trip (below). Measured in milestone 1, OOBASIC's part: 1.35 s from `PROC_RUN` to its "Press any key" on its own screen (0.98 s in the console's mode), and 0.05 s from the key back to the parent; the IDE's own part (giving the screen up and taking it back) is milestone 2's to measure | as A |
 | Risk to OOBASIC's tests | everything retested | the hook's own tests only | everything retested |
 
 Memory, in the CPU's RAM (the OO-2 has about 15 MB free, by oocc's study):
@@ -69,22 +69,33 @@ result block in the IDE's memory. With it, OOBASIC:
 
 1. **loads and runs the program named** as it does today (no heading);
 2. **wherever it would go back to `Ok`** (the program's end, `END`, `STOP`, an error not trapped by `ON ERROR`, ^C, a
-   Syntax error that would open the line for editing) fills the block instead, shows on its own screen's last row
-   "Press any key to return to the IDE", waits for a key, and ends as `SYSTEM` does (files closed, the display given
-   back). The program's output stays on the screen until that key;
+   Syntax error that would open the line for editing) fills the block instead, shows "Press any key to return to the
+   IDE" where `Ok` would have been (below the program's output and its message, not forced to the last row), waits for
+   a key (any, ^C too; keys typed during the run don't count), and ends as `SYSTEM` does (files closed, the display
+   given back). The program's output stays on the screen until that key;
 3. **`SYSTEM` in the program** fills the block and ends at once;
 4. **a program that can't be loaded** fills the block with the error and ends.
 
-The block (the IDE's, 64 bytes, set to "not run" before each run):
+The block (the IDE's, 64 bytes, zeroed before each run: no `OB` is "not run"). As built in milestone 1
+(`OODOS.ASM`, `IDEFIL`; oobasic's README has the same table):
 
 | Offset | Size | What |
 |---|---|---|
-| 0 | 2 | `OB`, then a version byte: the IDE refuses an OOBASIC that doesn't fill it |
-| 3 | 1 | how it ended: ended (end, `END`, `SYSTEM`), error, break (^C), `STOP`, not loaded |
-| 4 | 1 | the error's number (`ERR`) |
+| 0 | 2 | `OB`: the IDE refuses an OOBASIC that doesn't fill it |
+| 2 | 1 | the layout's version, 1 |
+| 3 | 1 | how it ended, also the exit code: 0 ended (end, `END`, `SYSTEM`), 1 error, 2 break (^C), 3 `STOP`, 4 not loaded |
+| 4 | 1 | the error's number (`ERR`), or 0 |
 | 5 | 2 | the line (`ERL`, or the line ^C or `STOP` stopped at); `$FFFF` for none |
-| 7 | 2 | the statement's offset in that line, so the cursor can go to the statement as well as the line |
-| 9 | 41 | the message as OOBASIC prints it, 0-ended: the IDE has no copy of OOBASIC's message table |
+| 7 | 2 | the statement's number in that line, 1 for the first, 0 for none, so the cursor can go to the statement as well as the line |
+| 9 | 41 | the message as OOBASIC prints it, 0-ended ("Type mismatch", "Break"; nothing for an end): the IDE has no copy of OOBASIC's message table |
+| 50 | 14 | zeros |
+
+**Built differently from the first draft (milestone 1):** the statement is given by its **number** in the line, not
+a byte offset. OOBASIC knows the statement only as a place in the line as it is stored, tokenized, and the IDE
+holds the line as typed, so an offset into the one isn't one into the other. A number is the same in both: the
+statements are counted at each `:` outside strings and at each `ELSE` (OOBASIC stores `ELSE` with a `:` before
+it), up to a `REM` or `'`. The IDE counts the same way in its text. The version is its own byte (2), after the two of
+`OB`, and "ended" is 0, so an end's exit code is 0, as `SYSTEM`'s always was.
 
 Why a block, not a file or the exit code: the exit code is one word and the result needs three numbers and a
 message; a file would be another write and read on the card each run, and a file left behind. The guide allows a
@@ -96,7 +107,10 @@ already teaches. **`CONT` can't follow:** OOBASIC has ended, so a run always sta
 
 **Where it goes:** the switch in `GWINIT.ASM`'s switch scan, and the call at `READY` in `GWMAIN.ASM` (Microsoft's
 files, each marked "OO-2"); the routine that fills the block and waits, in `OODOS.ASM` (our own). It takes only the
-`-` form, as OODOS 2.5 deprecates `/` switches (oobasic's `-` switches are under way on another branch).
+`-` form, as OODOS 2.5 deprecates `/` switches. As built, how a run ended is noted where it is known, each place
+marked "OO-2" too: an error not trapped (`NOTRAP`) and ^C (`BRKMSG`) in `GWMAIN.ASM`, `STOP` in `BIMISC.ASM`; `SYSTEM`
+fills the block in `GIODSK.ASM`, a program not loaded in `GWMAIN.ASM`'s `ERRFIN`; and `ERRPRT`'s search of the message
+table is a routine of its own, `ERRMSG`, for the block's message.
 
 ## 3. Editing line-numbered BASIC
 

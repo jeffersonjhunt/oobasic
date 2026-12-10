@@ -14,6 +14,24 @@ name, so `OOBASIC /GAMES/MY-GAME.BAS -S:256` runs that file. **The `/` forms (`/
 deprecated:** they work as before, anywhere on the line, and are removed in OODOS 2.7's time, where on OODOS a switch
 starts with `-` and `/` starts a path.
 
+One more switch, `-I:address`, is for a program that runs OOBASIC and reads back how the run ended: the BASIC IDE
+([docs/basic-ide.md](docs/basic-ide.md), section 2). `address` is 1 to 6 hex digits, the address of 64 bytes of the
+caller's memory, zeroed; it has only the `-` form. Where OOBASIC would say `Ok` (the program's end, `END`, `STOP`,
+^C, an error), it fills those bytes, says "Press any key to return to the IDE" below the program's output, waits for
+a key and ends as `SYSTEM` does. `SYSTEM` in the program, or a program that can't be loaded, fills them and ends at
+once. The bytes:
+
+| Offset | Size | What |
+|---|---|---|
+| 0 | 2 | `OB`; zeros if it never got this far (Pause, OODOS's Break, ends OOBASIC without filling them) |
+| 2 | 1 | the layout's version, 1 |
+| 3 | 1 | how it ended, also the exit code: 0 the end (the program's, `END`, `SYSTEM`), 1 an error, 2 ^C, 3 `STOP`, 4 the program not loaded |
+| 4 | 1 | the error's number (`ERR`), or 0 |
+| 5 | 2 | the line: `ERL`, or the line ^C or `STOP` stopped at; `$FFFF` for none |
+| 7 | 2 | the statement in that line, 1 for the first, 0 for none: counted at each `:` outside strings, and at each `ELSE` (stored with a `:` before it) |
+| 9 | 41 | the message as OOBASIC says it, 0-ended ("Type mismatch", "Break"); nothing for an end |
+| 50 | 14 | zeros |
+
 The version for the OO-1 (a 65C02 computer, OODOS 1.x) is finished, at the tag **`oobasic-1.0`**.
 
 ## Building

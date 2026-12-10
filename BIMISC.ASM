@@ -12,7 +12,7 @@
 .export TON
 .import AUTOP, A_CHRGTR, A_SNERR, BRKMSG, BSTACK, B_GRPRST, B_KTSET, B_SNDINI, B_TIMOFP, CHRGTR, CLSALL
 .import CRDONZ, DATPTR, DEFTBL, EDTMAI, ERROR, EVTRP, FCERR, FINLPT, FINPRT, FNDLIN, FRMQNT, GARBA2, GONE2
-.import GOREADY, GOSPSH, INPRET, INTID2, LINGET, LINKER, LSTRDY, MEMSIZ, OLDLIN, OLDTXT, ONEFLG, ONGOTOP
+.import GOREADY, GOSPSH, IDEWHY, INPRET, INTID2, LINGET, LINKER, LSTRDY, MEMSIZ, OLDLIN, OLDTXT, ONEFLG, ONGOTOP
 .import ONTOK, OPTVAL, PRMLN2, PTRGET, RANDOMP, RESEQP, RNDCOP, RNDX, SAVSEG, SCRMOD, SNERR, SUBFLG, TEMPST
 .import TIMON, TIMREQ, TMERR, TOPMEM, TOPS, TRPTBL, USERR, USRTAB
 
@@ -596,9 +596,13 @@ RESFIN:         STA     DATPTR
 ; ON ERROR's routine (ONEFLG) and closes every file (ENDS1's CLSALL, which
 ; the 8086 makes with Z set: END's only way here). STPEND: INPUT's ^C, which
 ; says "Break" too. The message flag is C here (the 8086 keeps it in Z
-; through a PUSHF).
-STOP:           BEQ     STOPRG
-                RTS
+; through a PUSHF). OO-2: STOP says so for the IDE's block (OODOS.ASM IDEFIL).
+STOP:           BNE     @x
+                LDA     #IW_STOP
+                STA     f:IDEWHY
+                LDA     #0             ; (STOPRG's A: not $FF, so the message)
+                BRA     STOPRG
+@x:             RTS
 
 STOPRG:         INC     A
                 BRA     CONSTP

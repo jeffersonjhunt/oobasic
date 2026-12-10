@@ -29,8 +29,8 @@ It needs a C++20 compiler and a checkout of the emulator, ooe-6502. `make` links
 
 | Suite | What |
 |---|---|
-| `ob_console` | the start, the test programs, memory, the clock and files, in the console's mode |
-| `ob_screen` | the screen, the editor and the keyboard |
+| `ob_console` | the start, the test programs, memory, the clock and files, in the console's mode; the IDE's hook (`-I:`), run by `obhook.c` |
+| `ob_screen` | the screen, the editor and the keyboard; the IDE's hook on the screen |
 | `ob_gfx` | the graphics, and BLOAD and BSAVE; `oo2/gfx/` has the programs it types, and PC-BASIC's output |
 | `ob_dev` | sound, the joysticks, COM2, the traps, CALL and USR |
 
