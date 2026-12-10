@@ -1,0 +1,235 @@
+# The BASIC IDE: the design
+
+Phase 3 of oocs's plan for developing on the OO-2 itself (`docs/plans/on-oo2-development.md`): a full-screen
+environment on D-Flat, in the manner of EDIT, where a program in OOBASIC is written, run, and on an error the cursor
+lands on the line that failed. For OOBASIC as it is, with line numbers (the owner, 2026-12-09). Design only: nothing
+is built until the owner decides. Each recommendation comes first in its section; the questions are at the end.
+
+**Decided** (the owner, 2026-12-10, "go"): every recommendation in section 10, as written. An IDE program,
+`BASIC.APP`, running OOBASIC through the hook; an `ide/` folder in oobasic, as an exception to "no new folders"; lines
+sorted and blank ones dropped on Save and Run without asking; each run from `RUN.BAS` in the bundle; syntax colour
+and F4 decided after milestone 4; shipped in the first OODOS release after milestone 4. Milestone 1 starts now.
+
+Written 2026-12-10 against oobasic `c7f6fd0`, oodos's `release/2.5.1` (D-Flat's hourglass and status message, the
+mouse in absolute mode, the blinking cursor, Edit 1.0) and oocc `a06ad0a` (code segments `CODE5` to `CODE14`).
+It sits in `docs/`, as oobasic keeps no `plans` folder and its rules ask for no new folders.
+
+## What it builds on
+
+- **OODOS runs one program from another and waits:** `PROC_RUN` gives the child's exit code (16 bits) and how it
+  ended (`PW_EXIT`, `PW_BREAK`, `PW_FAULT`). The child has the console, its parent's current folder, and a command line
+  of up to 255 characters. A parent may hand its child the address of memory to use (programmer's guide, chapter 2).
+- **The display and the input device are exclusive,** and a program run by their holder can't take them. OOBASIC
+  takes both when it starts (its own screen), so the IDE must give them back before running it. D-Flat's port has
+  `dfp_close` and `dfp_open` for that, and D-Flat repaints its windows by `SHOW_WINDOW`, as its own `ShellDOS` did.
+- **OOBASIC** is `OOBASIC.816`, 95,743 bytes (built here at `c7f6fd0` with oocc `a06ad0a`). `OOBASIC name` loads and
+  runs a program; an error prints its message and line ("Type mismatch in 20") and goes to the `Ok` prompt (`READY`). ^C is BASIC's break
+  ("Break in 120"); Pause is OODOS's Break, which ends OOBASIC itself.
+- **EDIT** (`EDIT.APP`) is the model for the build, the bundle, the help file (`mkhelp.py`) and the headless tests.
+  **Its code is GPL v2 and none of it comes into oobasic** unless the owner decides so (that would make the IDE's
+  bundle GPL as a whole). The IDE is written on D-Flat 20's own code and oodos's MIT demo `DFEDIT`
+  (`oodos2/dflat/demo/dfedit.c`), whose file handling (whole paths, CR LF, the changed-text question) is what it needs.
+
+## 1. The shape: an IDE program, `BASIC.APP`, that runs OOBASIC
+
+**Recommended: B.** A C program on D-Flat, `BASIC.APP` (typed `BASIC`; its title bar "OOBASIC IDE"), runs
+`SYSTEM:/System/Commands/OOBASIC.816` by `PROC_RUN` with a switch, and reads the result back. OOBASIC stays one
+program, unchanged for everyone else.
+
+| | A. OOBASIC with D-Flat built in | **B. `BASIC.APP` runs OOBASIC** | C. OOBASIC as a library |
+|---|---|---|---|
+| OOBASIC changed | a great deal: a C runtime (data bank its data segment) beside an interpreter whose data bank is its workspace; two screens and two keyboard readers in one program; start-up and every way out | **a hook of about 0.3 KB** (section 2); nothing else | as A, and its start-up and `END` made to return, its state reset between runs |
+| Program size, on the card | about 0.4 MB, one file | `BASIC.APP` about 0.4 MB **added** (by EDIT's: its `COMMAND.816` is 297 KB, as each bank is stored whole, plus help); `OOBASIC.816` 96 KB as today | as A |
+| Memory while a BASIC program runs | about 0.45 MB | about 0.5 MB: the IDE's 0.3 MB **added** to OOBASIC's 0.18 MB **in use today** (below) | as A |
+| Edit → run → back | saves loading OOBASIC and rebuilding the IDE's font: under a second a run | estimated 1-2 s more a round trip (below); to be measured in milestone 1 | as A |
+| Risk to OOBASIC's tests | everything retested | the hook's own tests only | everything retested |
+
+Memory, in the CPU's RAM (the OO-2 has about 15 MB free, by oocc's study):
+- **OOBASIC, in use today:** code bank A 53.3 KB, code bank B 38.2 KB, its far RAM 26.7 KB, its workspace a bank of
+  64 KB: about 182 KB, and on the video card its font (4 KB) and eight text pages (38 KB).
+- **The IDE, added:** by EDIT's map, code about 233 KB (D-Flat's banks 169 KB, the C library 31 KB, its own 20-30 KB)
+  and a data segment of about 40 KB: about 0.3 MB, and the program's text on the heap. On the video card its text
+  surface and font (9 KB), given back before OOBASIC runs, so the two never hold card memory at once.
+
+Speed (estimates, not measured): writing the program for the run is one file write (about 0.16 s, as OODOS's writes
+cost, `docs/native-files.md`); loading OOBASIC's 96 KB is a fraction of `DFDEMO`'s 0.9 s from its command to its
+screen (260 KB, with its font); coming back, D-Flat's `dfp_open` redraws the console font into its own (a part of
+that 0.9 s) and repaints. OOBASIC's tokenizing of the program on load is the same in every shape. A, by keeping
+everything loaded, would save about a second a run, at the price of rewriting how OOBASIC starts, ends, and holds
+the screen: not worth it. An OODOS addition dflat.md already lists (the console's font usable as a layer's font)
+would cut the return further, for any D-Flat program.
+
+**Code bank room** is no problem: OOBASIC's bank A has 12 KB free and bank B 27 KB; the IDE has `CODE` for its own
+code (31 KB free in EDIT's case) and `CODE5` onward if it needs more.
+
+## 2. The hook in OOBASIC
+
+**Recommended: one switch, `-I:address`,** given only by the IDE. Its value is the 24-bit address, in hex, of a
+result block in the IDE's memory. With it, OOBASIC:
+
+1. **loads and runs the program named** as it does today (no heading);
+2. **wherever it would go back to `Ok`** (the program's end, `END`, `STOP`, an error not trapped by `ON ERROR`, ^C, a
+   Syntax error that would open the line for editing) fills the block instead, shows on its own screen's last row
+   "Press any key to return to the IDE", waits for a key, and ends as `SYSTEM` does (files closed, the display given
+   back). The program's output stays on the screen until that key;
+3. **`SYSTEM` in the program** fills the block and ends at once;
+4. **a program that can't be loaded** fills the block with the error and ends.
+
+The block (the IDE's, 64 bytes, set to "not run" before each run):
+
+| Offset | Size | What |
+|---|---|---|
+| 0 | 2 | `OB`, then a version byte: the IDE refuses an OOBASIC that doesn't fill it |
+| 3 | 1 | how it ended: ended (end, `END`, `SYSTEM`), error, break (^C), `STOP`, not loaded |
+| 4 | 1 | the error's number (`ERR`) |
+| 5 | 2 | the line (`ERL`, or the line ^C or `STOP` stopped at); `$FFFF` for none |
+| 7 | 2 | the statement's offset in that line, so the cursor can go to the statement as well as the line |
+| 9 | 41 | the message as OOBASIC prints it, 0-ended: the IDE has no copy of OOBASIC's message table |
+
+Why a block, not a file or the exit code: the exit code is one word and the result needs three numbers and a
+message; a file would be another write and read on the card each run, and a file left behind. The guide allows a
+parent to hand its child memory to use. The exit code still says how it ended, as a check.
+
+**Pause** (OODOS's Break) still ends OOBASIC outright: `PROC_RUN` gives `PW_BREAK`, the block says "not run", and the
+IDE says "Stopped by Break" with no line. ^C is the way to stop a program and land on its line, as the user's guide
+already teaches. **`CONT` can't follow:** OOBASIC has ended, so a run always starts from the beginning.
+
+**Where it goes:** the switch in `GWINIT.ASM`'s switch scan, and the call at `READY` in `GWMAIN.ASM` (Microsoft's
+files, each marked "OO-2"); the routine that fills the block and waits, in `OODOS.ASM` (our own). It takes only the
+`-` form, as OODOS 2.5 deprecates `/` switches (oobasic's `-` switches are under way on another branch).
+
+## 3. Editing line-numbered BASIC
+
+**Recommended: a free text editor that checks and tidies on Save and Run,** over D-Flat's edit box, as EDIT and
+`DFEDIT` are, with one program open at a time (BASIC holds one). A line-aware editor (one record per line, the number
+apart) would be a new D-Flat control, in banks that are tight, for little a user would notice.
+
+- **On Save and on Run** the IDE checks every line: a number from 0 to 65529 first, at most 255 characters, no number
+  twice. The first fault refuses the save or run and puts the cursor on its line ("Line number missing", "Line 120
+  appears twice"). Then it **sorts the lines into number order** (the cursor staying on its line) and leaves out blank
+  lines, so the text shown is the program BASIC will hold. A line that is only a number is left out, as BASIC drops it.
+- **Files** are written as OOBASIC's `SAVE "name",A` writes them: plain text, each line ended by CR LF. A file in
+  OOBASIC's tokenized or protected form is refused with how to convert it (`LOAD` it in OOBASIC, then
+  `SAVE "name",A`). Text is at most 64 KB (one D-Flat buffer, one C object): about the size of OOBASIC's own 60 KB
+  program space once tokenized.
+- **Go to line** (Ctrl+G) asks a BASIC line number and moves there; an error lands by the same search.
+- **AUTO** (Run, Auto numbers, a toggle): Enter at the end of a numbered line starts the next with the number plus
+  10, or half way to the next line when there is no room; none is offered when there is no gap.
+- **RENUM** (Run, Renumber...: new start, from line, step, as BASIC's): in the IDE's own C, written from the meaning,
+  renumbering the lines and every reference after `GOTO`, `GOSUB`, `THEN`, `ELSE`, `RESTORE`, `RESUME`, `RUN`,
+  `ON ... GOTO/GOSUB` and the rest of the words OOBASIC tokenizes a line number after, skipping strings, `REM`, `'`
+  and `DATA`. It works on the unsaved text at once, and a reference to a missing line is reported on its line, as
+  BASIC's own reports it. The test checks it against OOBASIC's own `RENUM` (section 8).
+- **Syntax colour is not cheap:** D-Flat's edit box draws a line in one colour, so colour needs a per-character hook
+  in D-Flat's text drawing (oodos's, MIT). Recommended later, if at all.
+
+## 4. Where D-Flat comes from
+
+**Recommended: oodos's source at a pin, as oobasic already takes oodos for its tests.** `make test-oo2` already
+unpacks oodos at `OODOS_PIN` by `git archive`; the IDE's build uses the same tree: `oodos2/dflat` (its Makefile builds
+`dflat.lib`), `oodos2/lib` (`os.lib`), `oodos2/include` (`os.h`) and `oodos2/dflat/mkhelp.py` for the help file.
+Nothing is copied into oobasic.
+
+When oodos builds its card, it passes its own `oodos2` tree, so the card's IDE links the card's D-Flat, as `EDIT.APP`
+does. Vendoring would put a second copy of D-Flat in a second repository to keep in step. The SDK carries no D-Flat
+yet; once it does, building from the SDK becomes a third way, not needed for this.
+
+The licence stays as it is: D-Flat 20 is public domain with credit to Dr. Dobb's Journal, its OO-2 port MIT, and the
+bundle carries D-Flat's `NOTICE` as `DFLAT.TXT` beside oobasic's `LICENSE.TXT`.
+
+`OODOS_PIN` must move to an oodos `main` that has 2.5.1's D-Flat, so the IDE waits for 2.5.1's merge.
+
+## 5. Menus and keys
+
+D-Flat's menu bar, pull-downs, Alt+letter and mouse, laid out for BASIC. Our own menus and words; the keys follow the
+conventions of the DOS IDEs of the day.
+
+| Menu | Items (keys) |
+|---|---|
+| **File** | New (Ctrl+N), Open... (Ctrl+O), Save (Ctrl+S), Save as..., Exit (Alt+X) |
+| **Edit** | Undo (Alt+Backspace), Cut (Shift+Del, Ctrl+X), Copy (Ctrl+Ins, Ctrl+C), Paste (Shift+Ins, Ctrl+V), Delete (Del) |
+| **Search** | Find... (Ctrl+F), Find next (F3), Replace..., Go to line... (Ctrl+G) |
+| **Run** | Run (F5), Check lines (F7), Renumber..., Auto numbers (toggle), Last error (F8: the message again, the cursor to its line) |
+| **Help** | Help on the word at the cursor (F1), Index (Shift+F1), Errors, Keys, About |
+
+- The status bar shows the BASIC line number the cursor is on, its column, insert or overtype, and whether the text
+  has changed; after a run, the result ("Type mismatch in 120", or "Ended").
+- While OOBASIC starts, the IDE's screen has gone and the console's text shows for a moment; the IDE writes "Running
+  NAME..." to the console first.
+- ^C in the IDE is Copy; in a running program it is BASIC's break, as at OOBASIC's prompt.
+
+## 6. Help
+
+**Recommended: a help file of our own words, `BASIC.HLP`,** made from a plain text source (`ide/help.txt`) by oodos's
+`mkhelp.py`, shown by D-Flat's help box (F1 on a word opens its page). A page for each statement, function and
+variable OOBASIC has (about 180), each with its form, what it does in a few lines, one example, and how the OO-2
+differs; pages for the errors, the keys and the IDE. Sources: OOBASIC's own behaviour and code, and oodos's user's
+guide chapter on OOBASIC (ours). Nothing from IBM's or Microsoft's manuals. EDIT's help is 29 KB compressed for 127
+pages; this one will be about 60-80 KB on the card (estimated).
+
+## 7. Shipping
+
+**Recommended: `BASIC.APP` in `SYSTEM:/System/Commands`, beside `OOBASIC.816` and `EDIT.APP`,** built by oodos's card
+build from oobasic at `OOBASIC_PIN`, as `OOBASIC.816` is today:
+
+- **oobasic:** `make ide` builds `BASIC.APP/` (`COMMAND.816`, `BASIC.HLP`, `LICENSE.TXT`, `DFLAT.TXT`), taking D-Flat
+  from an oodos tree (`OODOS_SRC`, default the pin's).
+- **oodos:** `tools/toolchain/oocc.sh` gains `oobasic-ide SRC OODOS OUT`, as it has `oobasic SRC OUT`;
+  `oodos2/Makefile` builds it with its own `oodos2` and adds `--command BASIC.APP=...`; the user's guide gets a section.
+  The test rig's card for oobasic's tests takes the bundle too. That is an oodos branch after oobasic's merge, with
+  the pin moved.
+- **The run's copy:** for each run the IDE writes the program to `RUN.BAS` inside its bundle (as EDIT keeps
+  `Edit.cfg` in its own) and runs that, so an unsaved program can be run and the user's file isn't written unasked.
+  It is also what is left if the IDE itself is ended by Pause: File, Open can take it back.
+- **Card space:** about 0.4 MB added to the 2 MB system volume. To be checked against the volume's free space when
+  the card build takes it.
+
+## 8. Tests
+
+Headless, in oobasic's `test/oo2` on oodos's rig, as EDIT's are: a new suite, `ob_ide`, its card holding `BASIC.APP`,
+`OOBASIC.816` and a second volume. The screen's cells are read through the test API, and saved files through `oofs`.
+
+1. `BASIC` starts: the title, the menu bar, an empty program.
+2. A program typed, F5: OOBASIC's screen shows its output and the "Press any key" row; a key, and the IDE is back with
+   the text as it was.
+3. An error (`20 A = "X"`): the status bar says "Type mismatch in 20" and the cursor is on line 20. Then a
+   multi-statement line, the cursor at the failing statement.
+4. A loop stopped by ^C: back on its line. Pause during a run: "Stopped by Break", the IDE intact.
+5. A line with no number, and one number twice: Run refuses and lands on each; lines typed out of order are sorted.
+6. Save as on the second volume, New, Open: the text back; the file's bytes, by `oofs`, sorted, with CR LF.
+7. Renumber a program with `GOTO`, `GOSUB`, `ON ... GOTO`, `THEN`, `RESTORE` and `RESUME`: the text equals what
+   OOBASIC's own `RENUM` and `LIST` give for the same program.
+8. F1 on `PRINT`: its help page; Escape closes it.
+9. Go to line and AUTO.
+
+The hook alone gets a case in `ob_console`: a small C program runs OOBASIC with a block, and prints the block to COM1.
+Times (the run, the return) are printed, not checked.
+
+## 9. Milestones
+
+Each a branch and a merge on the owner's word, the smallest first.
+
+| | Branch | What | Repo |
+|---|---|---|---|
+| 1 | `feat/ide-hook` | the `-I:` switch, the block, the key before the end; its test; the times of a run and a return measured | oobasic |
+| 2 | `feat/basic-ide` | `BASIC.APP`: the editor, Open and Save, F5, landing on the error; `make ide`; tests 1-4, 6 | oobasic |
+| 3 | `feat/ide-lines` | the checks and sorting, Go to line, AUTO, RENUM; tests 5, 7, 9 | oobasic |
+| 4 | `feat/ide-help` | `BASIC.HLP`, F1 and the index; test 8 | oobasic |
+| 5 | `feat/basic-app-card` | the card takes `BASIC.APP`; the user's guide; the pin moved | oodos |
+
+Milestone 2 waits for 2.5.1's D-Flat on oodos's `main`; milestone 5 for an OODOS release the owner names.
+
+## 10. Questions for the owner
+
+1. **The shape:** an IDE program, `BASIC.APP`, typed `BASIC`, its title "OOBASIC IDE", running OOBASIC with a small
+   hook? *Recommended: yes.*
+2. **A new folder, `ide/`,** for the IDE's C source, Makefile and help text. oobasic's rules say no new folders, written
+   for the interpreter's source; the IDE is a separate program. *Recommended: yes, as an exception for it.*
+3. **Sorting on Save and Run:** the IDE sorts lines into number order and drops blank ones, the cursor kept on its
+   line, without asking? *Recommended: yes; it is what BASIC holds anyway.*
+4. **The run's copy** in the bundle (`RUN.BAS`), rather than saving the user's file before each run? *Recommended:
+   the copy.*
+5. **Later, not now:** syntax colour (a hook in oodos's D-Flat), and an "output screen" key (F4) that shows the last
+   run's text screen again, which OOBASIC could copy into a 4.8 KB buffer the IDE gives it. *Recommended: decide after
+   milestone 4.*
+6. **Which OODOS release ships it.** *Recommended: the first after milestone 4, not 2.5.1.*
