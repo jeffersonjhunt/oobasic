@@ -1,11 +1,12 @@
 /**
  * @file test_ide.cpp
- * @brief The BASIC IDE, BASIC.APP (docs/basic-ide.md, milestones 2 and 3): typed at the shell, a program typed in its
+ * @brief The BASIC IDE, BASIC.APP (docs/basic-ide.md, milestones 2 to 4): typed at the shell, a program typed in its
  * edit box on the USB keyboard, run by F5 through OOBASIC's hook, and the screen's cells checked: the IDE's, OOBASIC's
  * while it runs, and the IDE's again, the cursor on the line and statement where the run stopped. The line checks on
  * Run and Save, and a program saved, opened again, and its file read back from the card by oofs. Then the line
  * tools: Check lines (F7), Renumber against OOBASIC's own RENUM, Auto numbers; the Edit menu's clipboard, the
- * Search menu's Find, Replace and Go to line, and the status bar's line and column.
+ * Search menu's Find, Replace and Go to line, and the status bar's line and column. Then the help: F1 on a word,
+ * the index against OOBASIC's own word table, a link, the Help menu; and the cursor and pointer after a run.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
  * The card is idecard.img (tests.cmake): the shell, OOBASIC.816 and BASIC.APP in SYSTEM:/System/Commands, and GWV.IMG,
@@ -21,6 +22,7 @@
 
 #include "dp_video.h"
 #include "fs_rig.h"
+#include "usb_card.h"
 
 #include <cctype>
 #include <cstdint>
@@ -28,6 +30,8 @@
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
+#include <regex>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -36,11 +40,12 @@ using ooe::emu::DpVideo;
 
 namespace
 {
-    const std::string IDECARD = OOBASIC_IDECARD, OOFS = OODOS_OOFS, SCRATCH = OODOS_SCRATCH;
+    const std::string IDECARD = OOBASIC_IDECARD, OOFS = OODOS_OOFS, SCRATCH = OODOS_SCRATCH, IBMRES = OOBASIC_IBMRES;
     constexpr unsigned ROWS = 30, W = 640, H = 480;
     // USB HID usages
-    constexpr uint8_t U_A = 0x04, U_C = 0x06, U_E = 0x08, U_F = 0x09, U_G = 0x0A, U_N = 0x11, U_O = 0x12,
-                      U_R = 0x15, U_S = 0x16, U_V = 0x19, U_X = 0x1B, U_ENTER = 0x28, U_ESC = 0x29, U_BS = 0x2A,
+    constexpr uint8_t U_A = 0x04, U_B = 0x05, U_C = 0x06, U_E = 0x08, U_F = 0x09, U_G = 0x0A, U_H = 0x0B,
+                      U_I = 0x0C, U_K = 0x0E, U_N = 0x11, U_O = 0x12, U_R = 0x15, U_S = 0x16, U_V = 0x19,
+                      U_X = 0x1B, U_ENTER = 0x28, U_ESC = 0x29, U_BS = 0x2A, U_F1 = 0x3A, U_RIGHT = 0x4F,
                       U_TAB = 0x2B, U_F3 = 0x3C, U_F5 = 0x3E, U_F7 = 0x40, U_F8 = 0x41, U_PAUSE = 0x48, U_INS = 0x49,
                       U_HOME = 0x4A, U_DEL = 0x4C, U_END = 0x4D, U_DOWN = 0x51, U_UP = 0x52, U_LCTRL = 0xE0,
                       U_LSHIFT = 0xE1, U_LALT = 0xE2;
@@ -138,6 +143,25 @@ namespace
                 out += rig.take_output();
             }
             return false;
+        }
+        /// The screen unchanged for `quiet_ms` (a help page is drawn as it is read, a line at a time), within
+        /// `limit_ms`: how long it took, REQUIREd.
+        unsigned long settle(unsigned quiet_ms = 400, unsigned limit_ms = 30000)
+        {
+            const unsigned long t = now();
+            auto last = rows();
+            unsigned long same_since = now();
+            const bool got = wait([&] {
+                const auto r = rows();
+                if (r != last)
+                {
+                    last = r;
+                    same_since = now();
+                }
+                return now() - same_since >= quiet_ms;
+            }, limit_ms);
+            REQUIRE(got);
+            return same_since - t;
         }
         /// The first row from `from` holding `s` (without case), within `limit_ms`: REQUIREd, the screen said if none.
         unsigned find(const std::string &s, unsigned from = 0, unsigned limit_ms = 5000)
@@ -331,6 +355,35 @@ namespace
             REQUIRE(e.size() == 8);
             const unsigned x = e[2] | (e[3] & 3) << 8, y = e[4] | (e[5] & 3) << 8;
             return {x / 8, y / 16};
+        }
+        /// Sprite n's place in pixels and its depth (0 off, 3 shown), from the IDE's sprite table: 0 the pointer, 1 the
+        /// text cursor.
+        struct Sprite
+        {
+            unsigned x = 0, y = 0, depth = 0;
+        };
+        Sprite sprite(unsigned n)
+        {
+            const DpVideo &c = card();
+            const unsigned tab = c.peek(DpVideo::SPRTAB) | c.peek(DpVideo::SPRTAB + 1) << 8;
+            const std::vector<uint8_t> e = c.handle_read(static_cast<uint16_t>(tab), static_cast<uint16_t>(n * 8), 8);
+            REQUIRE(e.size() == 8);
+            return {e[2] | (e[3] & 3u) << 8, e[4] | (e[5] & 3u) << 8, (e[6] >> 2) & 3u};
+        }
+        /// The USB mouse moved, as the host's pointer moves it, to pixel (x, y) from the screen's middle.
+        void mouse_to(int x, int y)
+        {
+            ooe::emu::UsbCard *u = rig.session().usb();
+            REQUIRE(u != nullptr);
+            int px = 320, py = 240;
+            while (px != x || py != y)
+            {
+                px += x - px > 40 ? 40 : x - px < -40 ? -40 : x - px;
+                py += y - py > 40 ? 40 : y - py < -40 ? -40 : y - py;
+                u->mouse_to(px, py);
+                rig.run_for(ms(20));
+            }
+            rig.run_for(ms(50));
         }
         /// The cursor at cell (x, y) within a moment; said if not.
         bool cursor_at(unsigned x, unsigned y)
@@ -1134,6 +1187,258 @@ TEST(the_status_bar_shows_the_line_and_column)
     m.key(U_F7);
     CHECK(m.status_has("No faults in 2 lines"));
     CHECK(m.status_has("Line 20  Col 11"));
+}
+
+// 14. F1 on a word opens its page: on PRINT, "PRINT statement"; Escape closes it, the program as it was. On GOTO20,
+// which OOBASIC reads as GOTO 20, GOTO's page (the longest start of the word with a page). On a line number and on a
+// variable, X, the contents; on "=", the comparisons' page. Guards the word found at the cursor and its page looked up.
+TEST(f1_on_a_word_opens_its_page_and_elsewhere_the_contents)
+{
+    Ide m;
+    m.start();
+    m.program({"10 PRINT \"HI\"", "20 GOTO20", "30 X = 1"});
+    m.with(U_LCTRL, 0x4A); // Ctrl+Home: on the 1 of 10
+    m.key(U_F1);
+    const unsigned long t = m.now();
+    m.find("OOBASIC IDE help: contents");
+    m.find("Tab picks a link", 0, 20000);
+    std::printf("  F1 to the contents' text: %lu ms of the machine's\n", m.now() - t);
+    m.settle();
+    m.frame("help-contents");
+    m.key(U_ESC);
+    CHECK(m.row_has(0, "OOBASIC IDE"));
+    m.key(U_RIGHT);
+    m.key(U_RIGHT);
+    m.key(U_RIGHT); // on the P of PRINT
+    m.key(U_F1);
+    const unsigned y = m.find("PRINT statement");
+    m.find("Shows numbers and strings", y);
+    std::printf("  PRINT's page drawn whole in %lu ms of the machine's\n", m.settle());
+    m.frame("help-print");
+    m.key(U_ESC);
+    CHECK(m.wait([&] { return m.row(y).find("PRINT STATEMENT") == std::string::npos; }, 3000));
+    CHECK(m.row_has(EDIT_Y, "10 PRINT \"HI\""));
+    CHECK(m.cursor_at(EDIT_X + 3, EDIT_Y));
+
+    m.key(U_DOWN);
+    m.key(U_HOME);
+    for (int i = 0; i < 5; ++i)
+        m.key(U_RIGHT); // in GOTO20
+    m.key(U_F1);
+    m.find("GOTO statement");
+    m.key(U_ESC);
+    m.key(U_DOWN);
+    m.key(U_HOME);
+    m.key(U_RIGHT);
+    m.key(U_RIGHT);
+    m.key(U_RIGHT); // on X
+    m.key(U_F1);
+    m.find("OOBASIC IDE help: contents");
+    m.key(U_ESC);
+    m.key(U_RIGHT);
+    m.key(U_RIGHT); // on =
+    m.key(U_F1);
+    m.find("Comparisons");
+    m.key(U_ESC);
+    CHECK(m.row_has(EDIT_Y + 2, "30 X = 1"));
+}
+
+namespace
+{
+    /// OOBASIC's own words (IBMRES.ASM's RESLST and RESLSX), each as its page is named.
+    std::vector<std::string> oobasic_words()
+    {
+        std::ifstream f(IBMRES);
+        const std::string src{std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()};
+        const std::regex q(R"(\n\s+QF?\s+"([^"]+)\")");
+        std::vector<std::string> w;
+        for (std::sregex_iterator i(src.begin(), src.end(), q), e; i != e; ++i)
+        {
+            std::string n = (*i)[1];
+            if (n == "GO TO")
+                n = "GOTO";
+            if (!n.empty() && n.back() == '(')
+                n.pop_back();
+            w.push_back(n);
+        }
+        return w;
+    }
+} // namespace
+
+// 15. Shift+F1 opens the index; Next goes through its parts, and together they list every word of OOBASIC's own table
+// (IBMRES.ASM, read by the test), each a link to its page; Help, Index opens the same. Then two links followed: the
+// index's first, to part 1, and part 1's first, to ABS's page. Guards the index reaching every keyword page.
+TEST(the_index_lists_every_keyword)
+{
+    Ide m;
+    m.start();
+    m.with(U_LSHIFT, U_F1);
+    m.find("Every page of this help");
+    m.settle();
+    m.frame("help-index");
+    std::set<std::string> listed;
+    unsigned parts = 0;
+    for (; parts < 12; ++parts)
+    {
+        m.with(U_LALT, U_N);
+        const std::string title = "Index, part " + std::to_string(parts + 1) + " of";
+        const bool got = m.wait([&] {
+            for (const std::string &r : m.rows())
+                if (r.find(upper(title)) != std::string::npos)
+                    return true;
+            return false;
+        }, 3000);
+        if (!got)
+            break;
+        // its text, drawn once it is all read: the part's first line, then the screen still
+        REQUIRE(m.wait([&] {
+            for (const std::string &r : m.rows())
+                if (r.find("STATEMENTS, FUNCTIONS") != std::string::npos ||
+                    r.find("THE IDE AND TOPICS:") != std::string::npos || r.find(" ERRORS: ") != std::string::npos)
+                    return true;
+            return false;
+        }, 20000));
+        m.settle();
+        if (parts == 0)
+            m.frame("help-index-1");
+        for (const std::string &r : m.rows())
+        {
+            // the cells: letters, digits, "$" and single blanks (DEF FN), anything else between them (two blanks, the
+            // box's border)
+            std::string cell;
+            const std::string row = r + "  ";
+            for (size_t i = 0; i < row.size(); ++i)
+            {
+                const char c = row[i];
+                const bool part = std::isalnum(static_cast<unsigned char>(c)) || c == '$' ||
+                                  (c == ' ' && !cell.empty() && row[i + 1] != ' ');
+                if (part)
+                    cell += c;
+                else
+                {
+                    while (!cell.empty() && cell.back() == ' ')
+                        cell.pop_back();
+                    if (!cell.empty())
+                        listed.insert(cell);
+                    cell.clear();
+                }
+            }
+        }
+    }
+    std::printf("  the index: %u parts\n", parts);
+    CHECK(parts >= 5);
+    const auto words = oobasic_words();
+    CHECK(words.size() > 150);
+    for (const std::string &w : words)
+        if (!listed.count(w))
+        {
+            std::printf("  %s isn't in the index\n", w.c_str());
+            CHECK(listed.count(w));
+        }
+    m.key(U_ESC);
+
+    // Help, Index; Tab to its first link, part 1, and Enter; Tab to that part's first link, ABS, and Enter.
+    m.with(U_LALT, U_H);
+    m.find("Word at the cursor", 2);
+    m.key(U_I);
+    m.find("Every page of this help");
+    m.settle();
+    m.key(U_TAB);
+    m.type("\r");
+    m.find("Index, part 1 of");
+    m.settle();
+    m.key(U_TAB);
+    m.type("\r");
+    m.find("ABS function");
+    m.key(U_ESC);
+    CHECK(m.row_has(0, "OOBASIC IDE"));
+}
+
+// 16. A link followed, and Back: Help, Contents; Tab to its first link, The IDE, and Enter: that page; Alt+B, the
+// contents again. Guards D-Flat's links in our help file, its names found.
+TEST(a_link_is_followed_and_back_returns)
+{
+    Ide m;
+    m.start();
+    m.with(U_LALT, U_H);
+    m.find("Word at the cursor", 2);
+    m.key(U_C);
+    m.find("OOBASIC IDE help: contents");
+    m.find("Tab picks a link", 0, 20000);
+    m.key(U_TAB);
+    m.settle();
+    m.frame("help-link");
+    m.type("\r");
+    m.find("The OOBASIC IDE");
+    m.find("BASIC.APP, typed BASIC", 0, 20000);
+    m.settle();
+    m.frame("help-followed");
+    m.with(U_LALT, U_B);
+    m.find("OOBASIC IDE help: contents");
+    m.key(U_ESC);
+    CHECK(m.row_has(0, "OOBASIC IDE"));
+}
+
+// 17. The Help menu: its items, F1 beside the first; Keys, Errors and About. Keys lists the keys, Errors the errors
+// from 1, About names the IDE's version and the credits (OOBASIC's, D-Flat's). Guards each item's page or box.
+TEST(the_help_menu)
+{
+    Ide m;
+    m.start();
+    m.with(U_LALT, U_H);
+    const unsigned first = m.find("Word at the cursor", 2);
+    CHECK(m.row(first).find("[F1]") != std::string::npos);
+    CHECK(m.row_has(first + 1, "Contents"));
+    CHECK(m.row_has(first + 2, "Index"));
+    CHECK(m.row_has(first + 3, "Keys"));
+    CHECK(m.row_has(first + 4, "Errors"));
+    CHECK(m.row_has(first + 6, "About..."));
+    m.frame("help-menu");
+    m.key(U_K);
+    m.find("Ctrl+N new, Ctrl+O open");
+    m.key(U_ESC);
+    m.with(U_LALT, U_H);
+    m.find("Word at the cursor", 2);
+    m.key(U_E);
+    m.find("OOBASIC's errors, 1 to 30");
+    m.find("Syntax error");
+    m.key(U_ESC);
+    m.with(U_LALT, U_H);
+    m.find("Word at the cursor", 2);
+    m.key(U_A);
+    m.find("OOBASIC IDE 0.4");
+    m.find("GW-BASIC");
+    m.find("Dr. Dobb's Journal");
+    m.frame("help-about");
+    m.type("\r");
+    CHECK(m.row_has(0, "OOBASIC IDE"));
+    CHECK(m.cursor_at(EDIT_X, EDIT_Y));
+}
+
+// 18. After F5's return the pointer and the cursor show at once, where they were, with nothing moved: D-Flat's port
+// draws them on its new display by itself (oodos 1581ed3), so the IDE no longer hides and shows them. Guards the IDE
+// coming back with both on the screen.
+TEST(the_cursor_and_pointer_show_after_a_run)
+{
+    Ide m;
+    m.start();
+    m.program({"10 PRINT 1"});
+    const int px = 40 * 8 + 4, py = 15 * 16 + 8;
+    m.mouse_to(px, py);
+    REQUIRE(m.wait([&] { const auto p = m.sprite(0); return p.x == px && p.y == py && p.depth == 3; }, 2000));
+    const Ide::Sprite c0 = m.sprite(1);
+    m.run_to_key();
+    m.back();
+    const unsigned long t = m.now();
+    const bool both = m.wait([&] {
+        const Ide::Sprite p = m.sprite(0), c = m.sprite(1);
+        return p.x == px && p.y == py && p.depth == 3 && c.x == c0.x && c.y == c0.y && c.depth == 3;
+    }, 200);
+    const Ide::Sprite p = m.sprite(0), c = m.sprite(1);
+    if (!both)
+        std::printf("  after %lu ms the pointer is at (%u, %u) depth %u, the cursor at (%u, %u) depth %u\n",
+                    m.now() - t, p.x, p.y, p.depth, c.x, c.y, c.depth);
+    CHECK(both);
 }
 
 int main()

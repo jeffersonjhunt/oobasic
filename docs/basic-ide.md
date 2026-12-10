@@ -340,6 +340,72 @@ of the bank free), `LIBCODE` 32,260, D-Flat's `CODE2`-`CODE4` as in milestone 2 
 linked already); the data segment 39,142 of 64 KB (the IDE's own 9,343); and on the heap the program's text, and
 during a Renumber a second copy of it.
 
+### Milestone 4, as built
+
+The help (section 6), the Help menu, and two fixes the brief for milestone 4 added. `ide/help.txt` is the help's text
+(ours, MIT), `ide/help.py` checks it and completes it, and oodos's `mkhelp.py` at `OODOS_PIN` compresses it into
+`BASIC.HLP` in the bundle. Where it differs from the sections above:
+
+- **The format:** D-Flat's own help file, Huffman-compressed, as `EDIT.APP` ships its help, because D-Flat's help box
+  reads only that: links, Back, Prev and Next come with it, nothing new in D-Flat, and only the table of pages is
+  held in memory while a page is read from the card as it is shown. `help.txt` is D-Flat's text format with one
+  addition, `{WORD}` and `{text|NAME}` for links, which `help.py` turns into D-Flat's `[..text]<NAME>`.
+- **The pages: 288.** 172 keyword pages: one for each of the 167 words of OOBASIC's own table (`RESLST` and `RESLSX`
+  in `IBMRES.ASM`; `GO TO` is `GOTO`'s page, `SPC(` and `TAB(` are `SPC` and `TAB`), and `INPUT$`, `LINE INPUT`,
+  `ON ERROR`, `DEF FN`, `DEF SEG` and `DEF USR`. Each says what the word does, its form, an example, how the OO-2
+  differs where it does (from oodos's user's guide, chapter 5, and the source's "OO-2" notes), and related words. 52
+  error pages, one for each message of `GWDATA.ASM`'s `ERRTAB`, and two that list them. 14 topic pages (program lines,
+  flow, variables, numbers, the operators, strings, the screen, graphics, sound, files, events, the machine), the
+  contents, the IDE's own pages (the IDE, running, the line tools, its messages, keys, menus, using help), one for
+  each menu item and each dialog (F1 in a menu or a dialog opens it), and the index's 8 parts. Written in our own
+  words from OOBASIC's behaviour, its source and OODOS's guide; nothing from IBM's or Microsoft's manuals.
+- **The build checks it** (`help.py`, run by `make ide` and so by `ob_ide`'s build): every word of OOBASIC's table and
+  every error of `ERRTAB` has its page, every menu item and dialog of `basic.c` too; no page is empty; no two pages
+  have one name (D-Flat ignores case, so the topic on files is "Disk files", beside `FILES`); every link names a
+  page; at most 50 links a page (D-Flat's limit, which it doesn't check); lines at most 70 columns. It adds the index
+  (every page but its own parts, at most 45 links and 20 rows a part), and chains the keyword pages A to Z and the
+  error pages by number for Prev and Next.
+- **F1** in the program opens the page of the word at the cursor, or just before it, its `$` included; if the word
+  has no page, the longest start of it that has one, as OOBASIC reads a keyword at a name's start (`GOTO20`, `FORI`,
+  `FNA`); `LINE INPUT`, `ON ERROR`, `DEF FN`/`SEG`/`USR`, `GO TO` and `GO SUB` with the word beside it. `+ - * / \ ^`
+  open the arithmetic operators' page, `= < >` the comparisons', `'` REM's and `?` PRINT's. Anything else (a number,
+  a variable, a blank) opens the contents. **Shift+F1** opens the index.
+- **The Help menu:** Word at the cursor (F1), Contents, Index, Keys, Errors, About.... D-Flat has no name for Shift+F1
+  to show beside Index (its menus name only the keys in `keys.c`); the menu's status line says it. Contents is the
+  IDE's own command, as D-Flat's menu bar keeps `ID_HELP` for itself. **About** is a message box: "OOBASIC IDE 0.4"
+  (a version of our choosing until the owner names one), the IDE's copyright and MIT licence, OOBASIC's credit
+  (an altered GW-BASIC, MIT; `LICENSE.TXT`) and D-Flat's (Al Stevens, Dr. Dobb's Journal, public domain; the port
+  MIT; `DFLAT.TXT`).
+- **Where the file is found:** D-Flat looks for `BASIC.hlp` beside its `Argv[0]`, in a path of at most 64
+  characters, so the IDE makes `Argv[0]` its bundle's `COMMAND.816` (the system's bundle if the current folder's
+  path is longer than that allows). With no help file, F1 says so on the status bar.
+- **Speed** (the machine's time, printed by the tests, not checked): the help box shows a page once it has read 20
+  lines of it, or all of it: F1 to the contents' text about 1.1 s; a short page such as PRINT's, drawn whole 0.15 s
+  after its first lines.
+- **OODOS_PIN** moved to oodos `1581ed3` (its own commit): D-Flat's `dfp_open` forgets what the old display's
+  sprites showed, so the IDE's workaround (milestone 2) is gone; after a run it sends `SHOW_WINDOW` and `SETFOCUS`
+  only, and the port shows the cursor and pointer by itself. The pin brings too: a click on a dialog's button no
+  longer holds a D-Flat program; the kernel's file stack 2 KB and the shell's 1 KB; OOFS.BIN's CRCs in 65C816,
+  with `OOFS_PIN` at oofs `f92241b`.
+- **The Makefile:** the top Makefile exported `OOCC` even when empty, and `make ide` then took `cl65` from PATH
+  (cc65's, with no OODOS). `OOCC` is exported only when set; `ide/` takes oocc from the pin's `oocc.sh` when it is
+  empty or unset, and says how to set it when there is none. A plain `make` without `OOCC` now stops at once with the
+  command that sets it.
+
+**The tests** (`ob_ide`, cases 14-18): F1 on `PRINT` opens its page and Escape closes it; F1 on `GOTO20` opens GOTO's;
+on a line number and on a variable, the contents; on `=`, the comparisons'. Shift+F1 opens the index, Next goes
+through its parts, and every word of OOBASIC's table, read from `IBMRES.ASM` by the test, is listed; Help, Index, a
+link to part 1 and its first link, ABS's page. Help, Contents, a link followed and Back. The Help menu's items, Keys,
+Errors and About. And after F5's return, the pointer and the cursor shown where they were within 0.2 s, with nothing
+moved.
+
+**Sizes:** `BASIC.HLP` 102,780 bytes on the card (from 146,912 bytes of text, 122 KB of it `help.txt`'s), more than
+section 6's estimate of 60-80 KB, as the pages are more and longer. `COMMAND.816` 322,122 bytes (4,667 more). In the
+CPU's RAM while the IDE runs, **added** to milestone 3's: code `CODE` 49,640 bytes (2,877 more: `basic.c` 21,900);
+D-Flat's help box was linked already; the data segment 40,113 of 64 KB (971 more); and on the heap the help's table,
+about 12 KB (288 pages of 34 bytes, and their names), held from the start, and while a page is shown its text in the
+help box and the Huffman tree (under 1 KB). The help file itself stays on the card.
+
 ## 10. Questions for the owner
 
 1. **The shape:** an IDE program, `BASIC.APP`, typed `BASIC`, its title "OOBASIC IDE", running OOBASIC with a small
