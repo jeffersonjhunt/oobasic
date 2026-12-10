@@ -50,7 +50,8 @@ In the suites' comments, "the plan", its stages (GW2 to GW7), T2 and T3, and "th
 
 `programs/NAME.out` is what PC-BASIC prints for `NAME.bas`. `tools/oracle.sh` makes it, with PC-BASIC in a throwaway
 container; run it only when a program changes. Where the 1983 source or IBM's manual and PC-BASIC disagree, OOBASIC
-follows the source or the manual, and `NAME.differ` says why and what it prints.
+follows the source or the manual, and `NAME.differ` says why and what it prints. The one exception is in
+[AGENTS.md](../AGENTS.md): GO SUB and GO  TO keep the character after them, as PC-BASIC does.
 
 The program's links are for `$C000`, and its variables and strings end at `$CBEE`; a line `REM @memsize N` gives it N
 bytes instead.

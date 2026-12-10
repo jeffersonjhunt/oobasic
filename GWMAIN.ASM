@@ -1051,7 +1051,7 @@ NTDATA:         INCW    TXTPTR
                 JSR     CHKRES
                 BNE     NOTGOS
                 LDA     #GOSUB_TK
-GPUTRS:         JMP     NOTFN2
+GPUTRS:         JMP     NOTFNT         ; OO-2: NOTFN2 in the source, which loses the character after TO or SUB
 
 ; NOTGOS: the letter's table (ALPTAB), each word tried from the character
 ; after the first.

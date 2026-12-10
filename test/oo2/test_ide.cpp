@@ -786,6 +786,19 @@ namespace
         "65 DATA 5, 15: RESTORE 55",
         "75 GOTO 65529",
         "85 GO  SUB 35: GO TO45"};
+    // GO SUB and GO TO written with blanks, as OOBASIC reads them: references after GO SUB50, GO  TO45 and the like,
+    // and none after GO TO45 or GO  SUB 30. OOBASIC lists them as GOSUB and GOTO, so this one is compared after
+    // OOBASIC has read the IDE's file in and saved it with ,A.
+    const std::vector<std::string> R4 = {
+        "5 GO SUB50",
+        "6 GO  TO45",
+        "7 GO SUB 50: GO  TO 45: GO   TO30",
+        "8 GO TO 45: GO TO45",
+        "9 GO SUBX: GO  SUB 30",
+        "20 GO XUB 50: go sub20",
+        "30 ON ERROR GO  TO0",
+        "45 ON X GO SUB 5,6: ON X GO  TO7,8",
+        "50 RETURN"};
     const std::vector<std::string> R3 = {
         "100 FOR I=1 TO 10", "110 GOSUB 1000", "120 NEXT I", "130 END",
         "1000 PRINT I;", "1010 IF I MOD 2 THEN 1030", "1020 PRINT \"EVEN\";", "1030 RETURN"};
@@ -826,7 +839,9 @@ namespace
 // same, byte for byte, read from the card by oofs, and the references to missing lines the same, in the same order
 // (OOBASIC names the line by its number before, the IDE by its number after). In the IDE, too: strings, REM and
 // DATA as they were, the status bar naming the first missing line, the cursor on it. Guards RENUM's rules: which
-// numbers are references, and the new numbers.
+// numbers are references, and the new numbers. R4, GO SUB and GO TO with blanks, renumbered by Renumber... with
+// 100, all, 10, and by RENUM 100,,10: the IDE's file and OOBASIC's, each read in and saved with ,A by OOBASIC, the
+// same.
 TEST(renumber_gives_what_oobasics_renum_gives)
 {
     Ide m;
@@ -871,6 +886,13 @@ TEST(renumber_gives_what_oobasics_renum_gives)
     const auto i2 = m.renumber("25", "25", "1");
     CHECK(m.row_has(EDIT_Y + 5, "28 GOTO20: X$=\"ELSE 15\""));
     m.save_as("GW:/R2I");
+
+    m.with(U_LCTRL, U_N);
+    m.program(R4);
+    m.save_as("GW:/R4");
+    const auto i4 = m.renumber("100", "", "10");
+    m.save_as("GW:/R4I");
+    CHECK(i4.empty());
     CHECK(i3.empty());
     CHECK(refs_of(i1) == std::vector<std::string>({"999", "5", "0"}));
     CHECK(refs_of(i2) == std::vector<std::string>({"65529"}));
@@ -912,8 +934,26 @@ TEST(renumber_gives_what_oobasics_renum_gives)
         said.push_back(m.basic(c.renum));
         m.basic(std::string("SAVE \"GW:/") + c.theirs + "\",A");
     }
+    // R4: OOBASIC's RENUM of R4.BAS, and the IDE's R4I.BAS read in by OOBASIC, each saved with ,A.
+    m.type("CLS\r");
+    REQUIRE(m.wait(cleared));
+    m.basic("LOAD \"GW:/R4.BAS\"");
+    const auto said4 = m.basic("RENUM 100,,10");
+    m.basic("SAVE \"GW:/R4O.BAS\",A");
+    m.basic("LOAD \"GW:/R4I.BAS\"");
+    m.basic("SAVE \"GW:/R4IO.BAS\",A");
     m.type("SYSTEM\r");
     REQUIRE(prompt(m, 10000));
+    {
+        const std::string ours = text_of(m, "R4IO.BAS"), theirs = text_of(m, "R4O.BAS");
+        std::printf("  R4, RENUM 100,,10: the IDE's %zu bytes, OOBASIC's %zu\n", ours.size(), theirs.size());
+        CHECK(!ours.empty());
+        CHECK(ours == theirs);
+        if (ours != theirs)
+            std::printf("  the IDE's:\n%s\n  OOBASIC's:\n%s\n", ours.c_str(), theirs.c_str());
+        CHECK(theirs.find("100 GOSUB 180\r\n110 GOTO 170\r\n") != std::string::npos);
+        CHECK(undefined_refs(said4).empty());
+    }
 
     for (size_t i = 0; i < 4; ++i)
     {
