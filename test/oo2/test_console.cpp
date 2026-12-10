@@ -318,6 +318,11 @@ TEST(the_workspace_filled_to_the_top_of_its_bank_arrays_and_strings_read_back)
     std::printf("  FRE(0) after /M:&HFFFF: %ld; after /M:&H9000: %ld\n", all, low);
     CHECK(all - low == 0x10000 - 1 - 0x9000);
     CHECK(all > top); // (CLEAR keeps its own room below the top; the start, as 1.x's, doesn't)
+    // -M: (OODOS's form, 2.6) is /M:'s (deprecated), in either case.
+    command(m, "SYSTEM");
+    REQUIRE(prompt(m));
+    m.start("-m:&H9000");
+    CHECK(number_in(m.say("PRINT FRE(0)")) == low);
 }
 
 TEST(date_time_and_timer_read_and_set_the_clock)

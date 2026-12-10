@@ -895,8 +895,9 @@ TEST(t2_programs_more_typed_on_the_keyboard_print_on_the_screen_what_pc_basic_pr
 }
 
 // (GW7) A program named on the command line as the shell's Tab types it: a path with "/"s and a space after it, in
-// quotes when it has a space, the switches after it; and one that isn't there, said on the display, at the shell's
-// prompt (OOBASIC has ended). Guards a "/" taken for a switch's, and an error no one at the screen sees.
+// quotes when it has a space, the switches after it, "-" (OODOS's form) or "/" (deprecated), mixed; a "-" in a name;
+// and one that isn't there, said on the display, at the shell's prompt (OOBASIC has ended). Guards a "/" or a "-"
+// taken for a switch's, a "-" switch not taken, and an error no one at the screen sees.
 TEST(a_program_on_the_command_line_is_a_path_and_an_error_shows_on_the_display)
 {
     Scr m;
@@ -904,7 +905,10 @@ TEST(a_program_on_the_command_line_is_a_path_and_an_error_shows_on_the_display)
     m.enter("10 PRINT \"RAN\"+\"IT\"");
     m.enter("SAVE \"/SYSTEM/ONE\"", 1500);
     m.enter("SAVE \"/SYSTEM/TWO B\"", 1500);
-    for (const char *line : {"OOBASIC /System/ONE.BAS ", "OOBASIC \"/System/TWO B.BAS\" /F:3", "OOBASIC /System/ONE/F:3"})
+    m.enter("SAVE \"/SYSTEM/MY-ONE\"", 1500);
+    for (const char *line : {"OOBASIC /System/ONE.BAS ", "OOBASIC \"/System/TWO B.BAS\" /F:3", "OOBASIC /System/ONE/F:3",
+                             "OOBASIC /System/ONE.BAS -F:3", "OOBASIC \"/System/TWO B.BAS\" -s:200 /C:1",
+                             "OOBASIC /System/MY-ONE.BAS -S:200 -m:&HF000"})
     {
         m.keys("SYSTEM\r");
         REQUIRE(prompt(m));
@@ -919,6 +923,23 @@ TEST(a_program_on_the_command_line_is_a_path_and_an_error_shows_on_the_display)
     REQUIRE(prompt(m));
     command(m, "OOBASIC /Q:1");
     CHECK(m.until_row("Error detected in command line", 30000) >= 0);
+    REQUIRE(prompt(m));
+    // The second such error: a second row saying it (the first is still on the console's screen).
+    auto saying = [&](const char *text) {
+        int n = 0;
+        for (unsigned i = 0; i < 30; ++i)
+            n += m.line(i).find(text) != std::string::npos;
+        return n;
+    };
+    const int before = saying("Error detected in command line");
+    command(m, "OOBASIC -S:0");
+    bool again = false;
+    for (unsigned t = 0; t <= 30000 && !again; t += 10)
+    {
+        again = saying("Error detected in command line") > before;
+        m.rig.run_for(ms(10));
+    }
+    CHECK(again);
 }
 
 // The console's mode when the display can't be had (the plan's section 3, "Start-up and the two modes"): with no video
