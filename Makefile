@@ -1,5 +1,7 @@
-# OOBASIC for OODOS 2.x on the OO-2. Needs oocc 1.0.0 (its ca65 and ld65) and Python 3. OOCC, which every command here
-# needs (set in the environment, or given to make), is oocc's directory, built: oodos's tools/toolchain/oocc.sh prints it.
+# OOBASIC for OODOS 2.x on the OO-2. Needs oocc 1.0.0 (its ca65 and ld65) and Python 3. OOCC, which `make` and
+# `make test816` need (set in the environment, or given to make), is oocc's directory, built: oodos's
+# tools/toolchain/oocc.sh prints it. `make test-oo2` and `make ide` take oocc at oodos's pin, as oodos's tests do, if
+# OOCC isn't set.
 #
 #   make                                      # BUILD/OOBASIC.816, and the check that it is native-mode code
 #   make test816 EMU=<ooe-6502>/components    # the arithmetic and the test programs, on the emulator's 65816
@@ -13,7 +15,13 @@ HDR         = OOBASIC.INC tools/oodos/os.inc
 # oocc's tools share cc65's names, so they are called by full path.
 CA65        = $(OOCC)/bin/ca65 -g -I . -I tools/oodos
 LD65        = $(OOCC)/bin/ld65
+# OOCC goes down to the commands below only when it names something: an empty one would stand for none, and `make ide`
+# would take a cl65 from PATH (cc65's, which has no OODOS) instead of the pin's oocc, which ide/ finds when none is given.
+ifneq ($(strip $(OOCC)),)
 export OOCC
+else
+unexport OOCC
+endif
 
 # The objects: each source's, and MACLNG.ASM's second copy, PLAY's (it says why).
 OBJ         = $(SRC:%.ASM=$(BUILD)/%.o) $(BUILD)/MACLNGB.o
@@ -28,7 +36,8 @@ all: $(BUILD)/OOBASIC.816
 
 # Which oocc: with another, or over cc65's objects, everything is assembled again.
 $(BUILD)/oocc.txt: FORCE
-	@test -x "$(OOCC)/bin/ld65" || { echo "OOCC names no built oocc (README.md, Building)" >&2; exit 1; }
+	@test -n "$(strip $(OOCC))" -a -x "$(OOCC)/bin/ld65" || \
+	    { echo "OOCC names no built oocc: export OOCC=\$$(sh <oodos>/tools/toolchain/oocc.sh) (README.md, Building)" >&2; exit 1; }
 	@mkdir -p $(@D)
 	@echo '$(abspath $(OOCC))' | cmp -s - $@ || echo '$(abspath $(OOCC))' > $@
 $(OBJ) $(TOBJ): $(BUILD)/oocc.txt
