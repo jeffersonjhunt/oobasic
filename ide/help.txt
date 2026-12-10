@@ -1,0 +1,4537 @@
+; help.txt: the OOBASIC IDE's help, BASIC.HLP (docs/basic-ide.md, section 6, and "Milestone 4, as built").
+; help.py checks it, links {WORD} and {text|NAME}, adds the index and the Prev and Next chains, and writes BASIC.TXT,
+; which oodos's mkhelp.py makes into BASIC.HLP. The format is D-Flat's (mkhelp.py's first comment): "<name>" starts a
+; page, its title follows, then its text, each text line starting with a blank.
+;
+; Written for OOBASIC in our own words, from its behaviour, its source and OODOS's user's guide; nothing from IBM's or
+; Microsoft's manuals. Copyright (c) 2026 Jefferson J. Hunt (MIT).
+;
+; ---- the IDE, the contents and BASIC's topics
+<BASIC>
+OOBASIC IDE help: contents
+ F1 on a word in the program opens that word's page; Shift+F1
+ opens the index. Here, Tab picks a link and Enter follows it.
+
+ The IDE
+   {The IDE|IDE}                          {Keys|KeysHelp}
+   {Running a program|Running}                {The menus|Menus}
+   {Checking and renumbering|Line tools}         {Using help|HelpHelp}
+   {The IDE's messages|IDE messages}               {The index|HelpIndex}
+
+ BASIC, by topic
+   {Program lines|Lines}                    {Screen and keyboard}
+   {Program flow|Flow}                     {Graphics}
+   {Variables and types|Variables}              {Sound and time}
+   {Numbers}                          {Files|Disk files}
+   {Arithmetic operators|Arithmetic}             {Events and traps|Events}
+   {Comparisons|Relational}                      {The machine|Machine}
+   {Logical operators|Logical}                {Error messages|Errors}
+   {Strings}
+
+ OOBASIC is an altered version of Microsoft GW-BASIC (1983).
+ This help is the IDE's own, written for OOBASIC on the OO-2.
+
+<HelpHelp>
+Using help
+ Help opens in a window of its own over the program.
+
+ F1 on a word of the program opens that word's page: put the
+ cursor on the word, or just after it, and press F1. On a word
+ that isn't BASIC's (a variable, a number) it opens the contents.
+ Shift+F1 opens the index, which lists every page.
+
+ In the help window, the words in another colour are links.
+ Tab and Shift+Tab move from one link to the next; Enter, or a
+ double click, follows it.
+
+   Back (Alt+B)    the page you came from
+   Prev (Alt+P)    the page before, in its list
+   Next (Alt+N)    the page after, in its list
+   Close (Esc)     back to the program
+
+ The keyword pages go from A to Z by Prev and Next, the error
+ pages by number, and the index's parts one after another.
+
+ F1 in a menu or a dialog opens the page for its item.
+
+ See also: {Contents|BASIC}  {Index|HelpIndex}  {Keys|KeysHelp}
+
+<HelpIndex>
+Index
+ Every page of this help, in parts: the keywords from A to Z,
+ then the IDE and BASIC's topics, then the errors. Next goes
+ from one part to the next; Enter on a part's name opens it.
+
+<IDE>
+The OOBASIC IDE
+ BASIC.APP, typed BASIC at OODOS's prompt, is where a program in
+ OOBASIC is written, run, and put right. BASIC NAME opens the
+ program NAME as it starts.
+
+ The window holds one program as text, each line starting with
+ its line number, as OOBASIC lists it. Type and change it freely:
+ the lines need not be in order while you work. On Save and on
+ Run the IDE checks the lines and puts them in number order
+ ({Checking and renumbering|Line tools}).
+
+ F5 runs the program in OOBASIC. When it stops on an error, the
+ cursor goes to the line and the statement where it stopped, and
+ the status bar says what happened ({Running a program|Running}).
+
+ The status bar shows the IDE's last message at its left, and the
+ BASIC line number and column of the cursor at its right.
+
+ Programs are saved as plain text, each line ended by CR LF, as
+ OOBASIC's SAVE "name",A writes them. A program saved in
+ OOBASIC's own form must first be saved with ,A in OOBASIC.
+
+ See also: {Keys|KeysHelp}  {The menus|Menus}  {Messages|IDE messages}
+
+<Running>
+Running a program
+ F5 (Run, Run) checks and sorts the lines, writes the program to
+ RUN.BAS in the IDE's bundle, and runs it in OOBASIC. The IDE's
+ screen goes, and OOBASIC's own takes its place.
+
+ When the program ends, OOBASIC says "Press any key to return to
+ the IDE" under its output. Its screen stays until a key, and
+ then the IDE is back, the program as it was.
+
+ If it stopped on an error, the status bar gives OOBASIC's
+ message and the line ("Type mismatch in 20"), and the cursor is
+ on that line, at the statement that failed. ^C stops a running
+ program the same way ("Break in 120"), and so does STOP.
+ F8 (Last error) says it again and goes back to that place.
+
+ Pause ends OOBASIC itself: the IDE comes back and says
+ "Stopped by Break", with no line. Use ^C to keep the line.
+
+ Each run starts from the beginning: CONT can't follow, as
+ OOBASIC has ended. Your own file isn't written by a run; save
+ it with Ctrl+S. RUN.BAS keeps the last program run.
+
+ See also: {ID_RUN}  {ID_LASTERR}  {Errors}  {STOP}  {SYSTEM}
+
+<Line tools>
+Checking and renumbering
+ Each line must start with a line number, 0 to 65529, be at most
+ 255 characters long, and have a number no other line has.
+ Save and Run check this first; the first fault is said in the
+ status bar, the cursor on its line, and nothing is saved or run.
+
+ Then the lines are put in number order, and blank lines, and
+ lines that are only a number, are left out: the text shows the
+ program as OOBASIC will hold it.
+
+ Check lines (F7) makes the same checks and changes nothing.
+
+ Renumber... asks for the new start, the line to start from and
+ the step, and renumbers as OOBASIC's RENUM does: the lines and
+ every reference to them after GOTO, GOSUB, THEN, ELSE, RESUME,
+ RESTORE, RUN, ON ... GOTO and the rest. A reference to a line
+ that isn't there is left as it is, and the status bar names it.
+
+ Auto numbers, when on, starts a new line with a number when
+ Enter is pressed at the end of a numbered line: the number plus
+ the step, or half way to the next line's if that is nearer.
+
+ Go to line (Ctrl+G) asks for a BASIC line number and goes there.
+
+ See also: {ID_CHECK}  {ID_RENUM}  {ID_AUTO}  {RENUM}  {AUTO}
+
+<IDE messages>
+The IDE's messages
+ What the status bar says, besides OOBASIC's own messages.
+
+ Line number missing     a line doesn't start with a number
+ Line number over 65529  65529 is the highest line number
+ Line too long: 255 characters at most
+ Line N appears twice    two lines have one number; the cursor
+                         is on the second
+ Too many lines for OOBASIC   more than 8,000 lines
+ No faults in N lines    Check lines found nothing wrong
+ Ended                   the program ran to its end
+ Stopped by Break        Pause ended OOBASIC during the run
+ That line is no longer in the program   (F8)
+ Undefined line number R in L   (Renumber) line L refers to R,
+                         which isn't in the program
+ The step can't be 0, The new numbers would run into lines
+ before, The new numbers would pass 65529   (Renumber)
+ Line N isn't in the program   (Go to line)
+
+ See also: {Checking and renumbering|Line tools}  {Running a program|Running}  {Errors}
+
+<KeysHelp>
+Keys
+ Editing
+   Arrows, PgUp, PgDn  move the cursor
+   Home, End           to the line's start, its end
+   Ctrl+Home, Ctrl+End to the program's start, its end
+   Ctrl+Left, Ctrl+Right  a word back, a word on
+   Backspace, Del      delete before the cursor, under it
+   Shift+movement      mark text
+   Tab                 blanks to the next tab stop
+
+ Marked text
+   Shift+Del, Ctrl+X   cut         Ctrl+Ins, Ctrl+C   copy
+   Shift+Ins, Ctrl+V   paste       Del                delete
+   Alt+Backspace       put back the last text cut or deleted
+
+ Files: Ctrl+N new, Ctrl+O open, Ctrl+S save, Alt+X exit
+ Search: Ctrl+F find, F3 find next, Ctrl+G go to line
+ Run: F5 run, F8 last error, F7 check lines
+ Help: F1 the word at the cursor, Shift+F1 the index
+
+ Menus: Alt and a menu's letter, or F10 (or Alt alone), then
+ the arrows and Enter, or an item's letter; Esc closes.
+ Dialogs: Tab and Shift+Tab move, Enter is OK, Esc cancels.
+ Help: Tab to a link, Enter follows it; Alt+B back, Esc closes.
+
+ While a program runs: ^C stops it on its line; Pause ends
+ OOBASIC. At "Press any key", any key returns to the IDE.
+
+ See also: {The menus|Menus}  {Using help|HelpHelp}
+
+<Menus>
+The menus
+ Alt and the underlined letter opens a menu; F1 on an item says
+ what it does.
+
+ File     {New|ID_NEW}  {Open|ID_OPEN}  {Save|ID_SAVE}  {Save as|ID_SAVEAS}  {Exit|ID_EXIT}
+ Edit     {Undo|ID_UNDO}  {Cut|ID_CUT}  {Copy|ID_COPY}  {Paste|ID_PASTE}  {Delete|ID_DELETETEXT}
+ Search   {Find|ID_SEARCH}  {Find next|ID_SEARCHNEXT}  {Replace|ID_REPLACE}  {Go to line|ID_GOTOLINE}
+ Run      {Run|ID_RUN}  {Last error|ID_LASTERR}  {Check lines|ID_CHECK}  {Renumber|ID_RENUM}
+          {Auto numbers|ID_AUTO}
+ Help     {Word at the cursor|ID_HELPWORD}  {Contents|ID_CONTENTS}  {Index|ID_HELPINDEX}
+          {Keys|ID_KEYSHELP}  {Errors|ID_ERRORS}  {About|ID_ABOUT}
+
+ See also: {Keys|KeysHelp}  {The IDE|IDE}
+
+<ID_NEW>
+File, New (Ctrl+N)
+ Starts a new, empty program, Untitled. If the program has
+ changed since it was saved, the IDE asks first whether to save
+ it.
+
+<ID_OPEN>
+File, Open... (Ctrl+O)
+ Opens a program saved as text. The dialog lists the folder's
+ .BAS files; type a name or a path, or pick one. If the program
+ in the IDE has changed, the IDE asks first whether to save it.
+
+ A program in OOBASIC's own form (saved without ,A) is refused:
+ LOAD it in OOBASIC and SAVE it with ,A to make it text. A file
+ may be up to 64 KB.
+
+<ID_SAVE>
+File, Save (Ctrl+S)
+ Saves the program under its name, or asks for one if it has
+ none. The lines are checked and put in order first; a fault
+ stops the save ({Checking and renumbering|Line tools}). Each
+ line is written with CR LF at its end, as OOBASIC's SAVE ,A
+ writes it.
+
+<ID_SAVEAS>
+File, Save as...
+ Saves the program under a new name, which it keeps. A name with
+ no "." gets .BAS, as OOBASIC names programs. A path names
+ another folder or volume, as in GW:/GAMES/TUNE.
+
+<ID_EXIT>
+File, Exit (Alt+X)
+ Ends the IDE, asking first whether to save the program if it
+ has changed.
+
+<ID_UNDO>
+Edit, Undo (Alt+Backspace)
+ Puts back the last text cut or deleted as a block. Typing isn't
+ undone.
+
+<ID_CUT>
+Edit, Cut (Shift+Del, Ctrl+X)
+ Takes the marked text out of the program and keeps it for
+ Paste. Mark text with Shift and the arrows, or the mouse.
+
+<ID_COPY>
+Edit, Copy (Ctrl+Ins, Ctrl+C)
+ Keeps a copy of the marked text for Paste. In the IDE ^C is
+ Copy; in a running program it stops the program.
+
+<ID_PASTE>
+Edit, Paste (Shift+Ins, Ctrl+V)
+ Puts the text last cut or copied in at the cursor.
+
+<ID_DELETETEXT>
+Edit, Delete (Del)
+ Deletes the marked text without keeping it for Paste. Undo puts
+ it back.
+
+<ID_SEARCH>
+Search, Find... (Ctrl+F)
+ Finds text in the program, from the cursor on. Match case finds
+ only the same capitals.
+
+<ID_SEARCHNEXT>
+Search, Find next (F3)
+ Finds the text of the last Find again, further on.
+
+<ID_REPLACE>
+Search, Replace...
+ Finds text and puts other text in its place: every match at
+ once, or one at a time with a question for each.
+
+<ID_GOTOLINE>
+Search, Go to line... (Ctrl+G)
+ Asks for a BASIC line number and puts the cursor at the start
+ of that line. It is the number at the line's start, not the
+ line's place in the text.
+
+<ID_RUN>
+Run, Run (F5)
+ Runs the program in OOBASIC, after the line checks, and comes
+ back to the line where it stopped.
+
+ See {Running a program|Running}.
+
+<ID_LASTERR>
+Run, Last error (F8)
+ Says again how the last run stopped and puts the cursor back on
+ its line and statement.
+
+<ID_CHECK>
+Run, Check lines (F7)
+ Checks every line, as Save and Run do, and changes nothing: the
+ first fault is said, the cursor on its line, or "No faults in N
+ lines".
+
+<ID_RENUM>
+Run, Renumber...
+ Renumbers the program as OOBASIC's RENUM does. New start is the
+ first new number (10), From line the first line renumbered (0,
+ all of them), Step the step (10); an empty box takes the value
+ in brackets. Each box shows what was used last time.
+
+ See {Checking and renumbering|Line tools} and {RENUM}.
+
+<ID_AUTO>
+Run, Auto numbers
+ Turns Auto numbers on or off; a check mark shows it is on. When
+ on, Enter at the end of a numbered line starts the next with a
+ number: the line's plus Renumber's step, or half way to the next
+ line's number if that is nearer; none if there is no room.
+
+<ID_HELPWORD>
+Help, Word at the cursor (F1)
+ Opens the page for the BASIC word at the cursor, or just before
+ it. A word that starts with a keyword (FORI, GOTO20) opens that
+ keyword's page, as OOBASIC reads it. Other words open the
+ contents.
+
+<ID_CONTENTS>
+Help, Contents
+ Opens the contents of this help.
+
+<ID_HELPINDEX>
+Help, Index (Shift+F1)
+ Opens the index, which lists every page of this help.
+
+<ID_KEYSHELP>
+Help, Keys
+ Lists the IDE's keys.
+
+<ID_ERRORS>
+Help, Errors
+ Lists OOBASIC's error messages by number, each with its page.
+
+<ID_ABOUT>
+Help, About...
+ The IDE's version, and the credits for the IDE, for OOBASIC and
+ for D-Flat, the window library it is built on.
+
+<FileOpen>
+The Open dialog
+ Type a file's name, or a path, in the name box, or pick a file
+ from the list; the folders and volumes are listed too, to move
+ about. *.BAS lists the programs; *.* lists every file.
+ Enter opens it, Esc goes back.
+
+ See also: {ID_OPEN}
+
+<SaveAs>
+The Save as dialog
+ Type the program's new name, or a path. A name with no "." gets
+ .BAS. Enter saves it, Esc goes back without saving.
+
+ See also: {ID_SAVEAS}
+
+<SearchTextDB>
+The Find dialog
+ Type the text to find. Match case finds only the same capitals.
+ Enter finds it from the cursor on; F3 finds the next.
+
+ See also: {ID_SEARCH}  {ID_SEARCHNEXT}
+
+<ReplaceTextDB>
+The Replace dialog
+ Type the text to find and the text to put in its place. With
+ Replace every match, all are replaced at once; without it, each
+ is shown with a question first.
+
+ See also: {ID_REPLACE}
+
+<InputBoxDB>
+Go to line
+ Type a BASIC line number and press Enter: the cursor goes to the
+ start of that line. Esc goes back.
+
+ See also: {ID_GOTOLINE}
+
+<RenumDB>
+The Renumber dialog
+ New start: the first new line number (RENUM's 10 if empty).
+ From line: the first line to renumber; the lines before it keep
+ their numbers (all the lines if empty).
+ Step: the step between the new numbers (10 if empty).
+ Tab moves between the boxes; Enter renumbers, Esc goes back.
+
+ See also: {ID_RENUM}  {RENUM}
+
+<Lines>
+Program lines and commands
+ A program is lines, each starting with a line number, 0 to
+ 65529, that orders it. A line holds one or more statements,
+ with ":" between them, up to 255 characters. ' starts a remark.
+ OOBASIC runs the lines in number order, from the lowest.
+
+ A keyword may be typed in capitals or not. A line typed at
+ OOBASIC's prompt with no number runs at once (direct mode);
+ these words are mostly used so, and some only in a program.
+
+ {AUTO}            {EDIT}            {NEW}             {SYSTEM}
+ {CHAIN}           {LIST}            {REM}             {TROFF}
+ {COMMON}          {LLIST}           {RENUM}           {TRON}
+ {CONT}            {LOAD}            {RUN}
+ {DELETE}          {MERGE}           {SAVE}
+
+ See also: {Program flow|Flow}  {Error 12}
+
+<Flow>
+Program flow
+ A program runs its lines in number order. These change that:
+ jumps, decisions, loops and subroutines.
+
+ {END}             {IF}              {ON}              {TO}
+ {FOR}             {THEN}            {RETURN}          {WEND}
+ {GOSUB}           {ELSE}            {STEP}            {WHILE}
+ {GOTO}            {NEXT}            {STOP}
+
+ See also: {Lines}  {Events}  {Comparisons|Relational}
+
+<Variables>
+Variables and types
+ A name starts with a letter, then letters, digits and "."; up
+ to 40 characters count. A keyword can't be a name or start one.
+ The last character gives the type:
+   %  integer, -32768 to 32767        !  single precision
+   #  double precision                $  string, up to 255
+ With none, the type is single, or as DEFINT and the rest set.
+ A% and A! and A$ are three variables.
+
+ An array is named with a subscript: A(3), B$(I, J). Up to ten
+ elements (0 to 10) each way need no DIM.
+
+ {CDBL}            {DEFDBL}          {ERASE}           {RESTORE}
+ {CINT}            {DEFINT}          {FRE}             {SWAP}
+ {CLEAR}           {DEFSNG}          {LET}             {VARPTR}
+ {CSNG}            {DEFSTR}          {OPTION}
+ {DATA}            {DIM}             {READ}
+
+ See also: {Numbers}  {Strings}
+
+<Numbers>
+Numbers
+ Integers hold -32768 to 32767. Single precision numbers hold
+ about 7 digits, double precision about 16, from about 3E-39 to
+ 1.7E+38 either way. 1.5E3 is 1500 (D for a double: 1.5D3).
+ &H1F is hexadecimal, &O17 (or &17) octal. A constant with % ! #
+ after it has that type.
+
+ On the OO-2 the functions SIN, COS, TAN, ATN, EXP, LOG and SQR
+ work in single precision, even given a double.
+
+ {ABS}             {HEX$}            {RANDOMIZE}       {TAN}
+ {ATN}             {INT}             {RND}             {DEF FN}
+ {COS}             {LOG}             {SGN}             {FN}
+ {EXP}             {MOD}             {SIN}
+ {FIX}             {OCT$}            {SQR}
+
+ See also: {Arithmetic}  {Variables}  {Overflow|Error 6}
+
+<Arithmetic>
+Arithmetic operators
+   ^     a power: 2^3 is 8
+   -     negation: -X
+   * /   multiply, divide
+   \     integer division: 7\2 is 3 (each side rounded first)
+   MOD   the remainder of integer division: 7 MOD 2 is 1
+   + -   add, subtract
+
+ They are worked in that order, highest first; equal ones from
+ left to right; brackets first of all. Comparisons come after
+ them, and the logical operators last.
+
+ + also joins strings: "OO" + "-2" is "OO-2".
+ A result is as precise as the more precise of its two sides.
+ Dividing by 0 is Division by zero; a result too large, Overflow.
+
+ {MOD}             {Logical}         {Error 11}
+ {Relational}      {Numbers}         {Error 6}
+
+<Relational>
+Comparisons
+   =   equal            <>  not equal
+   <   less             >   greater
+   <=  less or equal    >=  greater or equal
+
+ A comparison gives -1 for true and 0 for false, so IF can test
+ it and the logical operators can combine it. Strings compare
+ character by character, by their codes: "A" < "B", "a" > "Z",
+ and a shorter string that starts a longer one is less.
+
+ In a statement such as A = B = C, the first = assigns and the
+ second compares.
+
+ {IF}              {Logical}         {Arithmetic}      {Strings}
+
+<Logical>
+Logical operators
+ NOT, AND, OR, XOR, EQV and IMP work on the bits of integers,
+ -32768 to 32767; other numbers are rounded to one first. With
+ comparisons, which give -1 (all bits 1) or 0, they combine
+ true and false: IF A > 0 AND B > 0 THEN ...
+
+ They come after the arithmetic and the comparisons, in the order
+ NOT, AND, OR, XOR, EQV, IMP.
+
+ {AND}             {IMP}             {OR}              {Relational}
+ {EQV}             {NOT}             {XOR}             {Arithmetic}
+
+<Strings>
+Strings
+ A string is up to 255 characters. A constant is written in
+ double quotes: "OO-2". + joins two strings. Comparisons go by
+ the characters' codes. A string variable's name ends with $
+ (or is set by DEFSTR).
+
+ {ASC}             {LEN}             {RSET}            {INPUT$}
+ {CHR$}            {LSET}            {SPACE$}          {INKEY$}
+ {HEX$}            {MID$}            {STR$}            {DATE$}
+ {INSTR}           {OCT$}            {STRING$}         {TIME$}
+ {LEFT$}           {RIGHT$}          {VAL}
+
+ See also: {Variables}  {String too long|Error 15}  {Out of string space|Error 14}
+
+<Screen and keyboard>
+Screen and keyboard
+ OOBASIC's text screen is 80 or 40 columns, 25 or 30 rows; the
+ last row shows the function keys' texts unless KEY OFF.
+
+ {BEEP}            {INPUT}           {LOCATE}          {TAB}
+ {CLS}             {INPUT$}          {POS}             {USING}
+ {COLOR}           {KEY}             {PRINT}           {WIDTH}
+ {CSRLIN}          {LCOPY}           {SCREEN}          {WRITE}
+ {INKEY$}          {LINE INPUT}      {SPC}
+
+ See also: {Graphics}  {Events}
+
+<Graphics>
+Graphics
+ SCREEN chooses a mode: 0 text; 1, 320 x 200 in 4 colours; 2,
+ 640 x 200 in 2; and the OO-2's 10 (256 x 240, 256 colours),
+ 11 (512 x 480, 16), 12 (640 x 480, 2) and 13 (640 x 480, 256).
+ Points are (x, y), x across and y down from the top left, 0
+ first. STEP(x, y) is a point relative to the last one drawn.
+ WINDOW gives a program its own coordinates; VIEW a part of the
+ screen to draw in. The text is a layer over the picture.
+
+ {CIRCLE}          {LINE}            {PRESET}          {STEP}
+ {COLOR}           {PAINT}           {PSET}            {VIEW}
+ {DRAW}            {PMAP}            {PUT}             {WINDOW}
+ {GET}             {POINT}           {SCREEN}
+
+ See also: {Screen and keyboard}
+
+<Sound and time>
+Sound and time
+ The OO-2's sound card plays one voice, as a PC's speaker. The
+ clock keeps the date and the time.
+
+ {BEEP}            {PLAY}            {TIME$}
+ {DATE$}           {SOUND}           {TIMER}
+
+ See also: {Events}
+
+<Disk files>
+Files
+ A file is named by a path on OODOS's volumes: a volume's name
+ and ":" if it isn't the current one, then folders and the name,
+ with / or \ between: "WORK:/GAMES/TUNE.BAS". Long names and
+ spaces are fine on an OOFS volume.
+
+ OPEN gives a file a number, #1 to #3 (three may be open). A
+ sequential file is read or written from start to end (INPUT #,
+ PRINT #, WRITE #); a random one by records (GET, PUT, FIELD).
+
+ {BLOAD}           {ERDEV$}          {LOC}             {OPEN}
+ {BSAVE}           {FIELD}           {LOF}             {PRINT}
+ {CHDIR}           {FILES}           {LSET}            {PUT}
+ {CLOSE}           {GET}             {MERGE}           {RESET}
+ {CVD}             {INPUT}           {MKD$}            {RMDIR}
+ {CVI}             {INPUT$}          {MKDIR}           {RSET}
+ {CVS}             {KILL}            {MKI$}            {SAVE}
+ {EOF}             {LINE INPUT}      {MKS$}            {WRITE}
+ {ERDEV}           {LOAD}            {NAME}
+
+ See also: {File not found|Error 53}  {Bad file name|Error 64}
+
+<Events>
+Events and traps
+ A program can be sent to a subroutine when something happens:
+ ON KEY(n) GOSUB, ON TIMER(n) GOSUB, ON COM(2), ON PLAY(n),
+ ON STRIG(n), ON PEN. Each is then turned on by KEY(n) ON and
+ the like, off by OFF, or held by STOP until ON again. OOBASIC
+ looks for events between statements, every eighth one.
+
+ ON ERROR GOTO sends errors to a line of the program, which ends
+ with RESUME.
+
+ {COM}             {KEY}             {PEN}             {STRIG}
+ {ERL}             {OFF}             {PLAY}            {TIMER}
+ {ERR}             {ON}              {RESUME}
+ {ERROR}           {ON ERROR}        {STOP}
+
+ See also: {Program flow|Flow}  {Errors}
+
+<Machine>
+The machine
+ OOBASIC reaches the OO-2's memory only through BASIC's own 64
+ KB and the screen's page (DEF SEG). Machine code it calls is the
+ 65816's, returning by RTL. The hardware's ports are OODOS's.
+
+ {BLOAD}           {DEF USR}         {PEEK}            {VARPTR}
+ {BSAVE}           {INP}             {POKE}            {WAIT}
+ {CALL}            {IOCTL}           {STICK}
+ {CALLS}           {MOTOR}           {STRIG}
+ {DEF SEG}         {OUT}             {USR}
+
+ See also: {Variables}
+
+; ---- the keywords, A to Z
+<ABS>
+ABS function
+ The absolute value of a number.
+
+ Form:
+   ABS(x)
+
+ Gives x without its sign: x itself if x is 0 or more, and -x if
+ it is negative. The result has the same type as x.
+
+ Example:
+   10 PRINT ABS(-7.5), ABS(3)     ' prints 7.5 and 3
+
+ See also: {SGN}  {INT}  {FIX}  {Numbers}
+
+<AND>
+AND operator
+ Bitwise and logical AND.
+
+ Form:
+   x AND y
+
+ Each bit of the result is 1 only where both x and y have a 1.
+ Both are made integers first, -32768 to 32767; outside that,
+ {Overflow|Error 6}. A comparison gives -1 for true and 0 for
+ false, so AND joins two conditions, and with a number it keeps
+ chosen bits.
+
+ Example:
+   10 IF A > 0 AND A < 10 THEN PRINT "one digit"
+   20 PRINT 12 AND 10             ' prints 8
+
+ See also: {OR}  {NOT}  {XOR}  {Logical}
+
+<ASC>
+ASC function
+ The character code of a string's first character.
+
+ Form:
+   ASC(s$)
+
+ Gives 0 to 255, the code of the first character of s$. An empty
+ string is {Illegal function call|Error 5}. {CHR$} does the
+ opposite.
+
+ Example:
+   10 PRINT ASC("A")              ' prints 65
+
+ See also: {CHR$}  {MID$}  {Strings}
+
+<ATN>
+ATN function
+ The arctangent of a number, in radians.
+
+ Form:
+   ATN(x)
+
+ Gives the angle, between -PI/2 and PI/2, whose tangent is x. To
+ turn radians into degrees, multiply by 180/PI; PI is 4*ATN(1).
+
+ Example:
+   10 PI = 4 * ATN(1)
+   20 PRINT ATN(1) * 180 / PI     ' prints 45
+
+ On the OO-2:
+ ATN works in single precision only, even on a double-precision
+ number.
+
+ See also: {TAN}  {SIN}  {COS}  {Numbers}
+
+<AUTO>
+AUTO statement
+ Numbers the lines for you as you type a program.
+
+ Form:
+   AUTO [line][, [step]]
+
+ Starts at line (10 if none) and goes up by step (10 if none),
+ typing each number for you. AUTO . starts at the current line.
+ A number that already has a line is shown with a * after it:
+ Enter keeps that line, and typing replaces it. ^C ends AUTO,
+ and the line it was on is not stored.
+
+ Example:
+   AUTO 100, 5
+
+ See also: {RENUM}  {DELETE}  {EDIT}  {Lines}
+
+<BEEP>
+BEEP statement
+ Sounds a short tone.
+
+ Form:
+   BEEP
+
+ Sounds the bell, as PRINT CHR$(7) does.
+
+ Example:
+   10 INPUT "Number"; N
+   20 IF N < 0 THEN BEEP: GOTO 10
+
+ On the OO-2:
+ BEEP plays 800 Hz for a quarter of a second on the sound card,
+ over any music. With no sound card, or another program holding
+ it, BEEP rings OODOS's own bell. It works in the console too.
+
+ See also: {SOUND}  {PLAY}
+
+<BLOAD>
+BLOAD statement
+ Loads a file saved by BSAVE into memory.
+
+ Form:
+   BLOAD file$[, offset]
+
+ Puts the file's bytes back at offset in the segment DEF SEG
+ last set, or, with no offset, where BSAVE took them from. A file
+ name with no . has .BAS added.
+
+ Example:
+   10 SCREEN 12
+   20 DEF SEG = &H8000: BLOAD "PIC", 0
+
+ On the OO-2:
+ Only BASIC's own 64 KB and the screen's page can be reached:
+ see {DEF SEG}. A load that would pass the end of the place is
+ refused whole. Only disk files can be loaded.
+
+ See also: {BSAVE}  {DEF SEG}  {PEEK}  {Files|Disk files}
+
+<BSAVE>
+BSAVE statement
+ Saves a block of memory to a file.
+
+ Form:
+   BSAVE file$, offset, length
+
+ Writes length bytes, from offset in the segment DEF SEG last
+ set, to the file. BLOAD puts them back. A file name with no .
+ has .BAS added.
+
+ Example:
+   10 SCREEN 12: CIRCLE (320, 240), 100
+   20 DEF SEG = &H8000: BSAVE "PIC", 0, &H9600
+
+ On the OO-2:
+ Only BASIC's own 64 KB and the screen's page can be saved: see
+ {DEF SEG}. A run that would pass the end of the place is
+ refused whole. Only disk files can be written; a folder's name
+ is {Path/File access error|Error 75}.
+
+ See also: {BLOAD}  {DEF SEG}  {POKE}  {Files|Disk files}
+
+<CALL>
+CALL statement
+ Runs a machine-code routine.
+
+ Form:
+   CALL v[(a, b, ...)]
+
+ v is a numeric variable holding the routine's offset in the
+ segment DEF SEG set. The variables in brackets are handed to it
+ by their addresses, so the routine can read and change them.
+
+ Example:
+   10 P = VARPTR(A%(0))
+   20 CALL P(M%)
+
+ On the OO-2:
+ The routine is 65816 code in BASIC's own 64 KB, under DEF SEG
+ alone or DEF SEG=0; under any other segment, it is
+ {Illegal function call|Error 5}. It is called by JSL, with A, X
+ and Y 8 bits, and must return by RTL. A has the number of
+ variables, X and Y the address of their list: two bytes each,
+ as VARPTR gives them.
+ 8086 code and the OO-1's 6502 routines don't run.
+
+ See also: {CALLS}  {USR}  {VARPTR}  {DEF SEG}
+
+<CALLS>
+CALLS statement
+ Runs a machine-code routine, with longer addresses.
+
+ Form:
+   CALLS v[(a, b, ...)]
+
+ As {CALL}, but each variable's entry in the list the routine is
+ given has room for a segment as well as an offset.
+
+ Example:
+   10 CALLS P(M%, N%)
+
+ On the OO-2:
+ As CALL on the OO-2, but each entry of the list is 4 bytes: the
+ address as VARPTR gives it, then two bytes always 0.
+
+ See also: {CALL}  {USR}  {VARPTR}
+
+<CDBL>
+CDBL function
+ A number made double precision.
+
+ Form:
+   CDBL(x)
+
+ Gives x as a double-precision number, about 16 digits. It
+ changes the type, not the value: a single-precision number
+ keeps only the digits it had.
+
+ Example:
+   10 A# = CDBL(1) / 3
+   20 PRINT A#
+
+ See also: {CSNG}  {CINT}  {DEFDBL}  {Numbers}
+
+<CHAIN>
+CHAIN statement
+ Runs another program from a program.
+
+ Form:
+   CHAIN [MERGE] file$[, [line][, ALL][, DELETE range]]
+
+ Loads the program and runs it, from line if given, else from
+ its start. Files stay open. Only the variables named in a
+ {COMMON} statement are passed on, or every one with ALL.
+ MERGE adds the program's lines to the one in memory instead,
+ keeping all the variables; DELETE first removes the range of
+ lines given, as {DELETE} does. A name with no . has .BAS added.
+ Functions made by DEF FN are not passed on without MERGE.
+
+ Example:
+   10 COMMON N, NAME$
+   20 CHAIN "PART2"
+
+ On the OO-2:
+ Without MERGE, the setting of {OPTION} BASE is kept.
+
+ See also: {COMMON}  {RUN}  {MERGE}  {LOAD}
+
+<CHDIR>
+CHDIR statement
+ Makes a folder the current one.
+
+ Form:
+   CHDIR path$
+
+ Names in LOAD, SAVE, OPEN, FILES and the rest are then looked
+ for in that folder. A folder that isn't there is
+ {Path not found|Error 76}.
+
+ Example:
+   10 CHDIR "/Demos"
+   20 FILES
+
+ On the OO-2:
+ A path is a volume's name and : if not the current volume, then
+ folders, with / or \ between them: "SYSTEM:/Demos". OOBASIC
+ starts in the shell's current folder.
+
+ See also: {MKDIR}  {RMDIR}  {FILES}  {Files|Disk files}
+
+<CHR$>
+CHR$ function
+ The character with a given code.
+
+ Form:
+   CHR$(n)
+
+ Gives a one-character string whose code is n, 0 to 255; outside
+ that, {Illegal function call|Error 5}. Useful for characters
+ that can't be typed, such as CHR$(34), a quotation mark.
+
+ Example:
+   10 PRINT CHR$(65)              ' prints A
+   20 PRINT CHR$(34); "Hi"; CHR$(34)
+
+ See also: {ASC}  {STRING$}  {Strings}
+
+<CINT>
+CINT function
+ A number rounded to an integer.
+
+ Form:
+   CINT(x)
+
+ Gives x rounded to the nearest whole number, as an integer,
+ -32768 to 32767; outside that, {Overflow|Error 6}. {INT} and
+ {FIX} drop the fraction instead of rounding.
+
+ Example:
+   10 PRINT CINT(2.7), CINT(-2.7) ' prints 3 and -3
+
+ See also: {INT}  {FIX}  {CSNG}  {CDBL}  {Numbers}
+
+<CIRCLE>
+CIRCLE statement
+ Draws a circle, an ellipse or an arc.
+
+ Form:
+   CIRCLE [STEP](x, y), r[, colour[, start, end[, aspect]]]
+
+ Draws round the centre x, y, with radius r, in colour (the
+ mode's last if none). STEP makes x, y relative to the last
+ point drawn. start and end, in radians from -2*PI to 2*PI, draw
+ only an arc, counterclockwise from start to end; a negative one
+ also draws a line from that end to the centre, for a slice of
+ pie. aspect is the height over the width: under 1 the ellipse
+ is flat, over 1 tall. With none, it is chosen so that a circle
+ looks round on the screen. The centre becomes the last point.
+
+ Example:
+   10 SCREEN 1
+   20 CIRCLE (160, 100), 50, 2
+   30 CIRCLE (160, 100), 80, 3, -0.5, -5.8
+
+ On the OO-2:
+ In SCREEN 10 to 13 the pixels are square, so the aspect with
+ none given is 1.
+
+ See also: {LINE}  {PAINT}  {DRAW}  {SCREEN}  {Graphics}
+
+<CLEAR>
+CLEAR statement
+ Clears every variable, and may set BASIC's memory.
+
+ Form:
+   CLEAR [, [top][, stack]]
+
+ Every variable and array is removed, DEF FN's functions are
+ forgotten, files are closed and the GOSUB and FOR loops are
+ ended. top is the last address BASIC uses, leaving room above
+ it for machine code. stack sets the room for GOSUB, FOR and
+ formulas. Too little room is {Out of memory|Error 7}.
+
+ Example:
+   10 CLEAR , &HF000
+
+ On the OO-2:
+ top may be up to &HFFFF. stack sets how much of a fixed stack of
+ 512 bytes is used, and doesn't take room from BASIC's memory.
+ CLEAR also sets DEF SEG back to BASIC's segment and forgets
+ DEF USR's addresses.
+
+ See also: {ERASE}  {FRE}  {DEF SEG}  {Variables}
+
+<CLOSE>
+CLOSE statement
+ Closes files.
+
+ Form:
+   CLOSE [[#]n[, [#]n] ...]
+
+ Closes the files opened as the numbers given, or every file
+ with no numbers. Whatever waits to be written to a file is
+ written first. A number may then be used again by OPEN. END,
+ NEW, RUN, CLEAR and SYSTEM close every file too.
+
+ Example:
+   10 OPEN "NOTES" FOR OUTPUT AS #1
+   20 PRINT #1, "Hello"
+   30 CLOSE #1
+
+ On the OO-2:
+ Three files may be open, #1 to #3.
+
+ See also: {OPEN}  {RESET}  {END}  {Files|Disk files}
+
+<CLS>
+CLS statement
+ Clears the screen.
+
+ Form:
+   CLS [n]
+
+ Clears the screen, or the viewport VIEW set, and puts the
+ cursor at the top left.
+
+ Example:
+   10 CLS
+   20 PRINT "A clean screen"
+
+ On the OO-2:
+ CLS 0 clears everything, as CLS does; CLS 1 clears the graphics
+ alone, and CLS 2 the text alone. The text is a layer over the
+ graphics, and CLS clears both. In a viewport, CLS clears the
+ viewport alone and leaves the text. In the console, CLS is
+ {Advanced feature|Error 73}.
+
+ See also: {SCREEN}  {VIEW}  {LOCATE}  {COLOR}
+
+<COLOR>
+COLOR statement
+ Sets the colours for text and graphics.
+
+ Form:
+   COLOR [fore][, [back][, border]]     (SCREEN 0)
+   COLOR [back][, [palette]]            (SCREEN 1)
+
+ In SCREEN 0, fore is 0 to 15, or 16 to 31 for the same colours
+ blinking; back is 0 to 7, and border 0 to 15. In SCREEN 1, back
+ is 0 to 15, and palette 0 (green, red, brown) or 1 (cyan,
+ magenta, white), for colours 1 to 3. SCREEN 2 has no COLOR:
+ {Illegal function call|Error 5}.
+
+ Example:
+   10 SCREEN 0: COLOR 14, 1
+   20 PRINT "Yellow on blue"
+
+ On the OO-2:
+ In SCREEN 0 each value may be 0 to 255, and its low bits are
+ kept. The border shows above and below the text with 25 rows.
+ SCREEN 10, 11 and 13 take COLOR [back], one of SCREEN 0's
+ sixteen, behind every pixel of colour 0; SCREEN 12 has no
+ COLOR. In the console, COLOR is {Advanced feature|Error 73}.
+
+ See also: {SCREEN}  {CLS}  {Graphics}
+
+<COM>
+COM statement
+ Turns trapping of a serial port's input on or off.
+
+ Form:
+   COM(n) ON
+   COM(n) OFF
+   COM(n) STOP
+
+ After ON, a byte arriving at port n runs the routine ON COM(n)
+ GOSUB names. OFF stops it. STOP remembers the arrival and runs
+ the routine once COM(n) ON is given again.
+
+ Example:
+   10 OPEN "COM2:9600" AS #1
+   20 ON COM(2) GOSUB 100: COM(2) ON
+
+ On the OO-2:
+ COM2: is the serial card's second port; COM1: is the console's,
+ and is {Device unavailable|Error 68}. ON COM(2) traps when bytes
+ arrive, not while they wait.
+
+ See also: {ON}  {OPEN}  {LOC}  {Events}
+
+<COMMON>
+COMMON statement
+ Names the variables CHAIN passes to the next program.
+
+ Form:
+   COMMON v[, v] ...
+
+ Lists simple variables, and arrays with () after their names,
+ to be kept when the program runs another by {CHAIN} without
+ ALL. It does nothing when it is reached, and may be anywhere in
+ the program.
+
+ Example:
+   10 DIM S(20)
+   20 COMMON N, NAME$, S()
+   30 CHAIN "PART2"
+
+ See also: {CHAIN}  {Variables}
+
+<CONT>
+CONT statement
+ Carries on with a program after a stop.
+
+ Form:
+   CONT
+
+ Goes on from where STOP, END or ^C stopped the program. Between,
+ you may print and change variables. After a line has been
+ changed, it is {Can't continue|Error 17}.
+
+ Example:
+   CONT
+
+ See also: {STOP}  {END}  {TRON}
+
+<COS>
+COS function
+ The cosine of an angle in radians.
+
+ Form:
+   COS(x)
+
+ Gives the cosine of x, between -1 and 1. x is in radians; to
+ use degrees, multiply them by PI/180.
+
+ Example:
+   10 PI = 4 * ATN(1)
+   20 PRINT COS(60 * PI / 180)    ' prints .5
+
+ On the OO-2:
+ COS works in single precision only, even on a double-precision
+ number.
+
+ See also: {SIN}  {TAN}  {ATN}  {Numbers}
+
+<CSNG>
+CSNG function
+ A number made single precision.
+
+ Form:
+   CSNG(x)
+
+ Gives x as a single-precision number, about 7 digits, rounded
+ from a double if needed.
+
+ Example:
+   10 A# = 1# / 3
+   20 PRINT A#, CSNG(A#)
+
+ See also: {CDBL}  {CINT}  {DEFSNG}  {Numbers}
+
+<CSRLIN>
+CSRLIN variable
+ The row the cursor is on.
+
+ Form:
+   CSRLIN
+
+ Gives the cursor's row, counting from 1 at the top. POS(0)
+ gives its column.
+
+ Example:
+   10 R = CSRLIN: C = POS(0)
+   20 LOCATE 1, 1: PRINT "Top"
+   30 LOCATE R, C
+
+ On the OO-2:
+ With 30 rows, CSRLIN may be up to 30. In the console it is
+ {Syntax error|Error 2}.
+
+ See also: {POS}  {LOCATE}  {WIDTH}
+
+<CVD>
+CVD function
+ A double-precision number from an 8-byte string.
+
+ Form:
+   CVD(s$)
+
+ Turns the 8 bytes MKD$ made back into the number, as when a
+ field of a random file is read. A shorter string is
+ {Illegal function call|Error 5}.
+
+ Example:
+   10 FIELD #1, 8 AS P$
+   20 GET #1, 1: PRICE# = CVD(P$)
+
+ See also: {MKD$}  {CVI}  {CVS}  {FIELD}  {GET}
+
+<CVI>
+CVI function
+ An integer from a 2-byte string.
+
+ Form:
+   CVI(s$)
+
+ Turns the 2 bytes MKI$ made back into the integer, as when a
+ field of a random file is read. A shorter string is
+ {Illegal function call|Error 5}.
+
+ Example:
+   10 FIELD #1, 2 AS Q$
+   20 GET #1, 1: COUNT% = CVI(Q$)
+
+ See also: {MKI$}  {CVS}  {CVD}  {FIELD}  {GET}
+
+<CVS>
+CVS function
+ A single-precision number from a 4-byte string.
+
+ Form:
+   CVS(s$)
+
+ Turns the 4 bytes MKS$ made back into the number, as when a
+ field of a random file is read. A shorter string is
+ {Illegal function call|Error 5}.
+
+ Example:
+   10 FIELD #1, 4 AS W$
+   20 GET #1, 1: WEIGHT = CVS(W$)
+
+ See also: {MKS$}  {CVI}  {CVD}  {FIELD}  {GET}
+
+<DATA>
+DATA statement
+ Holds values for READ.
+
+ Form:
+   DATA value[, value] ...
+
+ READ takes the values of the program's DATA statements in turn,
+ from its first line to its last, wherever they are. A value is
+ a number or a string; a string with a comma, a colon or leading
+ spaces must be in quotation marks. RESTORE starts again. A DATA
+ statement does nothing when it is reached.
+
+ Example:
+   10 READ N$, A
+   20 PRINT N$; " is"; A
+   30 DATA "Ann", 34
+
+ See also: {READ}  {RESTORE}  {Out of DATA|Error 4}
+
+<DATE$>
+DATE$ variable and statement
+ The date, read or set.
+
+ Form:
+   DATE$
+   DATE$ = s$
+
+ As a variable, gives the date as "mm-dd-yyyy". Set, s$ is the
+ month, the day and the year, with - or / between them.
+
+ Example:
+   10 PRINT DATE$
+   20 DATE$ = "12-10-2026"
+
+ On the OO-2:
+ The year must be 2000 to 2099, in four digits; any other is
+ {Illegal function call|Error 5}. Setting the date makes the
+ clock's seconds 0.
+
+ See also: {TIME$}  {TIMER}
+
+<DEF>
+DEF keyword
+ Starts DEF FN, DEF SEG and DEF USR.
+
+ Form:
+   DEF FNname...
+   DEF SEG...
+   DEF USR...
+
+ DEF begins three statements: {DEF FN} makes a function of your
+ own, {DEF SEG} sets the segment PEEK, POKE, BLOAD, BSAVE, CALL
+ and USR use, and {DEF USR} gives a machine-code routine's
+ address for USR.
+
+ Example:
+   10 DEF FNSQ(X) = X * X
+
+ See also: {DEF FN}  {DEF SEG}  {DEF USR}
+
+<DEF FN>
+DEF FN statement
+ Makes a function of your own.
+
+ Form:
+   DEF FNname[(p[, p] ...)] = formula
+
+ name is a variable's name, and the function's type is its own.
+ The parameters p stand for the values given when FNname is used;
+ other variables in the formula are the program's. The DEF must
+ run before the function is used, else
+ {Undefined user function|Error 18}. In direct mode it is
+ {Illegal direct|Error 12}.
+
+ Example:
+   10 DEF FNAREA(R) = 3.14159 * R * R
+   20 PRINT FNAREA(2)
+
+ See also: {FN}  {DEF}  {Variables}
+
+<DEF SEG>
+DEF SEG statement
+ Sets the segment for PEEK, POKE, BLOAD, BSAVE, CALL and USR.
+
+ Form:
+   DEF SEG [= n]
+
+ Their addresses are offsets in the segment n, 0 to 65535. DEF
+ SEG alone sets BASIC's own segment.
+
+ Example:
+   10 SCREEN 0: DEF SEG = &HB800
+   20 POKE 0, 65                  ' an A at the top left
+
+ On the OO-2:
+ A program has only its own memory, so only these mean anything:
+ 0, and DEF SEG alone, BASIC's own 64 KB; &HB800, &HB000 and
+ &H8000 to &H8FFF, the current screen's page. Any other is
+ {Illegal function call|Error 5}, as is an address past the
+ page's end. CLEAR sets it back to BASIC's segment; RUN keeps
+ it. In the console, only BASIC's segment can be reached.
+
+ See also: {PEEK}  {POKE}  {BLOAD}  {BSAVE}  {CALL}  {USR}
+
+<DEF USR>
+DEF USR statement
+ Gives the address of a machine-code routine for USR.
+
+ Form:
+   DEF USR[n] = offset
+
+ n is 0 to 9 (0 if none), the routine USRn will call. offset is
+ its address in the segment DEF SEG set.
+
+ Example:
+   10 DEF USR0 = &HF000
+   20 PRINT USR0(5)
+
+ On the OO-2:
+ The routine is 65816 code in BASIC's own 64 KB: see {USR}.
+ CLEAR forgets the addresses DEF USR gave.
+
+ See also: {USR}  {DEF SEG}  {CALL}  {CLEAR}
+
+<DEFDBL>
+DEFDBL statement
+ Makes variables double precision by their first letter.
+
+ Form:
+   DEFDBL letter[-letter][, letter[-letter]] ...
+
+ A variable whose name starts with one of the letters is double
+ precision unless its name ends in %, !, # or $. Put it before
+ the variables are used.
+
+ Example:
+   10 DEFDBL D-F
+   20 D = 1 / 3: PRINT D
+
+ See also: {DEFINT}  {DEFSNG}  {DEFSTR}  {Variables}
+
+<DEFINT>
+DEFINT statement
+ Makes variables integers by their first letter.
+
+ Form:
+   DEFINT letter[-letter][, letter[-letter]] ...
+
+ A variable whose name starts with one of the letters is an
+ integer, -32768 to 32767, unless its name ends in %, !, # or
+ $. Integers are quicker and smaller than other numbers. Put it
+ before the variables are used.
+
+ Example:
+   10 DEFINT I-N
+   20 FOR I = 1 TO 3: PRINT I: NEXT
+
+ See also: {DEFDBL}  {DEFSNG}  {DEFSTR}  {Variables}
+
+<DEFSNG>
+DEFSNG statement
+ Makes variables single precision by their first letter.
+
+ Form:
+   DEFSNG letter[-letter][, letter[-letter]] ...
+
+ A variable whose name starts with one of the letters is single
+ precision unless its name ends in %, !, # or $. Variables are
+ single precision unless made otherwise, so DEFSNG undoes
+ another DEF statement.
+
+ Example:
+   10 DEFSNG A-Z
+
+ See also: {DEFDBL}  {DEFINT}  {DEFSTR}  {Variables}
+
+<DEFSTR>
+DEFSTR statement
+ Makes variables strings by their first letter.
+
+ Form:
+   DEFSTR letter[-letter][, letter[-letter]] ...
+
+ A variable whose name starts with one of the letters is a
+ string, even without a $, unless its name ends in %, ! or #.
+ Put it before the variables are used.
+
+ Example:
+   10 DEFSTR S
+   20 S = "Hello": PRINT S
+
+ See also: {DEFDBL}  {DEFINT}  {DEFSNG}  {Variables}
+
+<DELETE>
+DELETE statement
+ Removes lines from the program.
+
+ Form:
+   DELETE line
+   DELETE [first]-last
+
+ Removes one line, or the lines from first (the program's first
+ if none) to last. A line number that isn't there is
+ {Illegal function call|Error 5}. A DELETE in a program ends it.
+
+ Example:
+   DELETE 100-200
+
+ On the OO-2:
+ DELETE 100-, to the program's end, isn't there: name the last
+ line.
+
+ See also: {LIST}  {NEW}  {AUTO}  {Lines}
+
+<DIM>
+DIM statement
+ Makes an array.
+
+ Form:
+   DIM name(size[, size] ...)[, name(...)] ...
+
+ Makes an array with elements 0 to size in each dimension (1 to
+ size after OPTION BASE 1), every one 0 or "". An array used
+ without DIM has 0 to 10. A subscript past its size is
+ {Subscript out of range|Error 9}; a second DIM of the same array
+ is {Duplicate Definition|Error 10} unless ERASE comes first.
+
+ Example:
+   10 DIM N$(50), GRID(9, 9)
+   20 N$(1) = "Ann": GRID(3, 4) = 7
+
+ See also: {ERASE}  {OPTION}  {Variables}
+
+<DRAW>
+DRAW statement
+ Draws by a string of commands.
+
+ Form:
+   DRAW s$
+
+ Draws from the last point, by single-letter commands, each with
+ a number n (1 if none). U, D, L and R move up, down, left and
+ right n units; E, F, G and H diagonally. M x,y moves to x,y,
+ or by that much with a + or - in front of x. B before a command
+ moves without drawing; N draws and comes back. C n sets the
+ colour, S n the scale (n/4 pixels a unit), A n turns by n
+ times 90 degrees and TA n by n degrees, -360 to 360. P f,b
+ paints in f out to colour b. X followed by a string variable's
+ name and ; draws that string. =v; may stand for any number.
+
+ Example:
+   10 SCREEN 1
+   20 DRAW "BM100,100 C2 R40 D40 L40 U40"
+   30 DRAW "BM200,100 TA45 R30"
+
+ On the OO-2:
+ C past the mode's last colour is the last.
+
+ See also: {LINE}  {CIRCLE}  {PAINT}  {VARPTR}  {Graphics}
+
+<EDIT>
+EDIT statement
+ Shows a program line to change.
+
+ Form:
+   EDIT line
+   EDIT .
+
+ Lists the line with the cursor on it, to change with the
+ screen editor; Enter stores it. EDIT . is the line last typed,
+ listed or in error. A line that isn't there is
+ {Undefined line number|Error 8}.
+
+ Example:
+   EDIT 120
+
+ See also: {LIST}  {AUTO}  {Lines}
+
+<ELSE>
+ELSE keyword
+ The part of IF done when the condition is false.
+
+ Form:
+   IF condition THEN ... ELSE ...
+
+ What follows ELSE, statements or a line number, is done only
+ when the condition is false. It is part of the IF on the same
+ line; an ELSE alone is passed over.
+
+ Example:
+   10 INPUT N
+   20 IF N MOD 2 = 0 THEN PRINT "even" ELSE PRINT "odd"
+
+ See also: {IF}  {THEN}  {Relational}
+
+<END>
+END statement
+ Ends the program.
+
+ Form:
+   END
+
+ Stops the program, closes every file and comes back to Ok. It
+ may be anywhere, and more than once; a program also ends after
+ its last line. CONT goes on after it.
+
+ Example:
+   10 INPUT "Quit (Y/N)"; A$
+   20 IF A$ = "Y" THEN END
+   30 GOTO 10
+
+ On the OO-2:
+ Music playing in the background goes on after END.
+
+ See also: {STOP}  {CONT}  {SYSTEM}
+
+<EOF>
+EOF function
+ Whether a file has been read to its end.
+
+ Form:
+   EOF(n)
+
+ Gives -1 (true) once file n has nothing more to read, else 0.
+ Test it before reading, so as not to read past the end, which
+ is {Input past end|Error 62}. For a serial port it is -1 while
+ no byte waits.
+
+ Example:
+   10 OPEN "NOTES" FOR INPUT AS #1
+   20 WHILE NOT EOF(1)
+   30 LINE INPUT #1, L$: PRINT L$
+   40 WEND
+
+ On the OO-2:
+ EOF(0), for OOBASIC's own input, isn't there.
+
+ See also: {LOF}  {LOC}  {INPUT}  {OPEN}  {Files|Disk files}
+
+<EQV>
+EQV operator
+ Bitwise equivalence.
+
+ Form:
+   x EQV y
+
+ Each bit of the result is 1 where x and y have the same bit,
+ and 0 where they differ. Both are made integers first, -32768
+ to 32767; outside that, {Overflow|Error 6}. On -1 (true) and 0
+ (false), it is true when both are true or both false.
+
+ Example:
+   10 PRINT (1 = 1) EQV (2 = 3)   ' prints 0
+
+ See also: {IMP}  {XOR}  {NOT}  {Logical}
+
+<ERASE>
+ERASE statement
+ Removes arrays.
+
+ Form:
+   ERASE name[, name] ...
+
+ Removes the arrays named, freeing their memory, so that DIM
+ can make them again, of another size. An array not made is
+ {Illegal function call|Error 5}.
+
+ Example:
+   10 DIM A(100)
+   20 ERASE A
+   30 DIM A(500)
+
+ See also: {DIM}  {CLEAR}  {Variables}
+
+<ERDEV>
+ERDEV variable
+ The last disk error's code.
+
+ Form:
+   ERDEV
+
+ Gives the code of the last error from a device, for an ON ERROR
+ routine to look at. It can't be set.
+
+ Example:
+   100 PRINT "Disk error"; ERDEV; "on "; ERDEV$
+   110 RESUME NEXT
+
+ On the OO-2:
+ ERDEV is OODOS's own error number for the last disk error, 0
+ before any. As a statement it is {Syntax error|Error 2}.
+
+ See also: {ERDEV$}  {ERR}  {ON ERROR}  {Errors}
+
+<ERDEV$>
+ERDEV$ variable
+ The device of the last disk error.
+
+ Form:
+   ERDEV$
+
+ Gives the name of the device where the last device error was,
+ for an ON ERROR routine to look at. It can't be set.
+
+ Example:
+   100 PRINT "Error on "; ERDEV$
+   110 RESUME NEXT
+
+ On the OO-2:
+ ERDEV$ is the volume's name, such as "WORK:", and "" before any
+ error.
+
+ See also: {ERDEV}  {ERR}  {ON ERROR}  {Errors}
+
+<ERL>
+ERL variable
+ The line where the last error was.
+
+ Form:
+   ERL
+
+ Gives the number of the line where the last error happened, for
+ an ON ERROR routine to look at. An error in direct mode gives
+ 65535. Compare it with a number after the =, so that RENUM
+ changes that number too.
+
+ Example:
+   100 IF ERL = 40 THEN RESUME 50
+   110 ON ERROR GOTO 0
+
+ See also: {ERR}  {ON ERROR}  {RESUME}  {Errors}
+
+<ERR>
+ERR variable
+ The number of the last error.
+
+ Form:
+   ERR
+
+ Gives the last error's number, for an ON ERROR routine to tell
+ what went wrong. The numbers are in the {Errors} list.
+
+ Example:
+   10 ON ERROR GOTO 100
+   20 OPEN "NOFILE" FOR INPUT AS #1
+   30 END
+   100 IF ERR = 53 THEN PRINT "Not found": RESUME 30
+
+ See also: {ERL}  {ERROR}  {ON ERROR}  {RESUME}
+
+<ERROR>
+ERROR statement
+ Makes an error happen.
+
+ Form:
+   ERROR n
+
+ Acts as if error n, 1 to 255, had happened: an ON ERROR
+ routine is run, or the message printed. A number BASIC has no
+ message for prints Unprintable error, so a program may use
+ those for its own errors. Outside 1 to 255,
+ {Illegal function call|Error 5}.
+
+ Example:
+   10 ON ERROR GOTO 100
+   20 INPUT A: IF A < 0 THEN ERROR 200
+   30 END
+   100 IF ERR = 200 THEN PRINT "Too small": RESUME 20
+
+ See also: {ERR}  {ON ERROR}  {RESUME}  {Errors}
+
+<EXP>
+EXP function
+ The number e raised to a power.
+
+ Form:
+   EXP(x)
+
+ Gives e (about 2.71828) to the power x. x over about 88 is
+ {Overflow|Error 6}. {LOG} does the opposite.
+
+ Example:
+   10 PRINT EXP(1)                ' prints 2.718282
+
+ On the OO-2:
+ EXP works in single precision only, even on a double-precision
+ number.
+
+ See also: {LOG}  {SQR}  {Numbers}
+
+<FIELD>
+FIELD statement
+ Divides a random file's record buffer among string variables.
+
+ Form:
+   FIELD #f, width AS v$ [, width AS v$] ...
+
+ Each v$ is given the next width bytes of file f's buffer, from
+ the record's first byte on. GET fills the buffer, and the
+ variables then hold the record's parts; to fill them for PUT,
+ use LSET or RSET. LET or INPUT to such a variable moves it off
+ the buffer. Widths past the record's length are Field overflow;
+ a file not opened as random is Bad file mode.
+
+ Example:
+   10 OPEN "PEOPLE.DAT" AS #1 LEN = 32
+   20 FIELD #1, 24 AS N$, 8 AS P$
+   30 GET #1, 1: PRINT N$; P$
+
+ See also: {OPEN}  {GET}  {LSET}  {MKI$}  {CVI}  {Files|Disk files}
+
+<FILES>
+FILES statement
+ Lists the files in a folder.
+
+ Form:
+   FILES [pattern$]
+
+ With no pattern, lists the current folder. The pattern may name
+ a folder, or files with * (any characters) and ? (any one). If
+ nothing matches, File not found.
+
+ Example:
+   10 FILES
+   20 FILES "*.BAS"
+   30 FILES "/Demos"
+
+ On the OO-2: it prints the folder's name, then its entries in
+ columns, a folder's with a / after it, then the bytes free on
+ the volume. * and ? match names in either case. Hidden and
+ system files aren't listed.
+
+ See also: {CHDIR}  {MKDIR}  {KILL}  {NAME}  {Files|Disk files}
+
+<FIX>
+FIX function
+ A number's whole part, its fraction cut off.
+
+ Form:
+   FIX(x)
+
+ Drops the fraction, toward zero: FIX(2.7) is 2 and FIX(-2.7) is
+ -2. INT goes down instead, so INT(-2.7) is -3. The result has
+ x's precision; CINT gives an integer, rounded.
+
+ Example:
+   10 PRINT FIX(7.9), FIX(-7.9)      ' prints 7  -7
+
+ See also: {INT}  {CINT}  {Numbers}
+
+<FN>
+FN keyword
+ Calls a function a DEF FN statement defined.
+
+ Form:
+   FNname[(argument [, argument] ...)]
+
+ Gives the value of the function DEF FN gave that name, with the
+ arguments put in its parameters' places. The arguments must be
+ as many as the parameters and of their types. A function not
+ yet defined is Undefined user function.
+
+ Example:
+   10 DEF FNAREA(R) = 3.14159 * R * R
+   20 PRINT FNAREA(2)
+
+ See also: {DEF FN}  {DEF}  {Error 18}
+
+<FOR>
+FOR statement
+ Repeats the lines up to NEXT, counting.
+
+ Form:
+   FOR v = first TO last [STEP s]
+
+ Sets the numeric variable v to first and runs the statements up
+ to the matching NEXT, which adds s (1 if not given) to v. The
+ loop runs again while v hasn't passed last; s may be negative,
+ to count down. If first is already past last, the loop's body
+ is skipped. Loops may nest, each with its own NEXT. A FOR with
+ no NEXT is FOR without NEXT.
+
+ Example:
+   10 FOR I = 1 TO 10 STEP 3
+   20   PRINT I;
+   30 NEXT I                         ' prints 1  4  7  10
+
+ See also: {NEXT}  {TO}  {STEP}  {WHILE}  {Error 26}
+
+<FRE>
+FRE function
+ The bytes of memory still free.
+
+ Form:
+   FRE(x)
+   FRE(x$)
+
+ Gives the bytes not used by the program, its variables and its
+ strings. With a string argument (any, such as "") it first
+ gathers up the space old strings left, so the figure is exact;
+ that may take a moment.
+
+ Example:
+   10 PRINT FRE(0)
+   20 PRINT FRE("")
+
+ On the OO-2: a program and its variables start with about 60 KB.
+
+ See also: {CLEAR}  {ERASE}  {Variables}
+
+<GET>
+GET statement
+ Reads a record from a random file, or copies part of the screen.
+
+ Form:
+   GET #f [, r]
+   GET (x1, y1)-(x2, y2), array
+
+ The file form reads record r (the next one if r is left out)
+ into file f's buffer, where FIELD's variables see it. Record
+ numbers start at 1; 0 is Bad record number. A file not open as
+ random is Bad file mode.
+
+ The graphics form copies the screen's rectangle with those
+ corners into a numeric array: first its width in bits and its
+ height, two bytes each, then its pixels row by row. It needs
+ 4 + INT((w * b + 7) / 8) * h bytes, for w pixels across, h down
+ and b bits a pixel (2 in SCREEN 1, 1 in SCREEN 2). An array too
+ small is Illegal function call. PUT draws the copy back.
+
+ Example:
+   10 OPEN "PEOPLE.DAT" AS #1 LEN = 32
+   20 FIELD #1, 32 AS R$
+   30 GET #1, 5: PRINT R$
+   40 SCREEN 1: DIM A%(100): CIRCLE (20, 20), 10
+   50 GET (10, 10)-(30, 30), A%: PUT (100, 50), A%
+
+ On the OO-2: in SCREEN 10 to 13 a pixel is 8, 4, 1 and 8 bits.
+ The graphics form needs the screen: in the console, Advanced
+ feature.
+
+ See also: {PUT}  {FIELD}  {OPEN}  {LOC}  {Graphics}  {Files|Disk files}
+
+<GOSUB>
+GOSUB statement
+ Runs a subroutine, then comes back.
+
+ Form:
+   GOSUB line
+
+ Goes to the line given, remembering where it was; the RETURN
+ that ends the subroutine goes on from the statement after the
+ GOSUB. Subroutines may call others. A line that isn't there is
+ Undefined line number; RETURN with no GOSUB is RETURN without
+ GOSUB.
+
+ Example:
+   10 GOSUB 100: PRINT "Back"
+   20 END
+   100 PRINT "In the subroutine": RETURN
+
+ See also: {RETURN}  {GOTO}  {ON}  {Lines}
+
+<GOTO>
+GOTO statement
+ Goes on from another line.
+
+ Form:
+   GOTO line
+
+ The program carries on from the line given. "GO TO", with a
+ blank, is the same word. A line that isn't there is Undefined
+ line number. Typed alone, GOTO starts the program from that line
+ without clearing its variables, as RUN would.
+
+ Example:
+   10 PRINT "Again ";
+   20 GOTO 10
+
+ See also: {GOSUB}  {ON}  {IF}  {Undefined line number|Error 8}
+
+<HEX$>
+HEX$ function
+ A number written in hexadecimal.
+
+ Form:
+   HEX$(n)
+
+ Rounds n to a whole number and gives it as a string of
+ hexadecimal digits, with no &H. n is -32768 to 65535; a negative
+ number is given as its two's complement, so HEX$(-1) is "FFFF".
+ Outside that range, Overflow.
+
+ Example:
+   10 PRINT HEX$(255)                ' prints FF
+
+ See also: {OCT$}  {STR$}  {VAL}  {Numbers}
+
+<IF>
+IF statement
+ Runs statements only when a condition is true.
+
+ Form:
+   IF condition THEN statements [ELSE statements]
+   IF condition THEN line [ELSE line]
+   IF condition GOTO line [ELSE statements]
+
+ The condition is any numeric expression: 0 is false, anything
+ else true. When true, the THEN part runs; when false, the ELSE
+ part, or else the next line. A line number after THEN or ELSE
+ goes there. Everything after THEN, to the line's end, belongs to
+ the IF.
+
+ Example:
+   10 INPUT "A number"; N
+   20 IF N < 0 THEN PRINT "Negative" ELSE PRINT "Not negative"
+
+ See also: {THEN}  {ELSE}  {Relational}  {Logical}
+
+<IMP>
+IMP operator
+ Logical implication, bit by bit.
+
+ Form:
+   a IMP b
+
+ A bit of the result is 0 only where a's bit is 1 and b's is 0.
+ As a condition, a IMP b is false only when a is true and b
+ false. The operands are made integers, -32768 to 65535; outside
+ that, Overflow.
+
+ Example:
+   10 PRINT 1 IMP 0, 0 IMP 0         ' prints -2  -1
+
+ See also: {EQV}  {NOT}  {OR}  {Logical}
+
+<INKEY$>
+INKEY$ variable
+ The key pressed, if any, without waiting.
+
+ Form:
+   INKEY$
+
+ Gives "" if no key is waiting, or the next key's character. A
+ key with no character (a cursor key, a function key) gives two:
+ CHR$(0) and the key's scan code. The key isn't shown on the
+ screen. ^C still breaks the program.
+
+ Example:
+   10 K$ = INKEY$: IF K$ = "" THEN 10
+   20 PRINT "You pressed "; K$
+
+ On the OO-2: the keyboard is read as a PC's, with a US layout.
+ The keypad always gives digits.
+
+ See also: {INPUT$}  {INPUT}  {KEY}  {Strings}
+
+<INP>
+INP function
+ Reads a byte from a hardware port.
+
+ Form:
+   INP(port)
+
+ On a PC, gives the byte read from the input port numbered port.
+
+ Example:
+   10 PRINT INP(&H3DA)
+
+ On the OO-2: Illegal function call. The hardware is OODOS's, and a
+ program doesn't reach its ports.
+
+ See also: {OUT}  {WAIT}  {PEEK}
+
+<INPUT>
+INPUT statement
+ Reads values typed at the keyboard, or from a file.
+
+ Form:
+   INPUT[;] ["prompt";] v [, v] ...
+   INPUT[;] "prompt", v [, v] ...
+   INPUT #f, v [, v] ...
+
+ Prints the prompt and a "?" (a comma after the prompt leaves out
+ the "?"), then waits for a line. Values are separated by commas;
+ a string may be in quotes. If the values don't fit the variables
+ in number or type, "?Redo from start" asks for the line again.
+ A ; after INPUT keeps the cursor on the line after Enter.
+ INPUT # reads the items of file f, as WRITE # puts them there.
+
+ Example:
+   10 INPUT "Your name and age"; N$, A
+   20 PRINT N$; " is"; A
+
+ On the OO-2: INPUT # from a file opened for output or append is
+ Input past end.
+
+ See also: {LINE INPUT}  {INPUT$}  {WRITE}  {EOF}  {Strings}
+
+<INPUT$>
+INPUT$ function
+ A number of characters, from the keyboard or a file.
+
+ Form:
+   INPUT$(n [, #f])
+
+ Waits for n characters from the keyboard, or reads n from file
+ f, and gives them as a string. From the keyboard nothing is
+ shown, and every key counts, Enter included. n is 1 to 255.
+
+ Example:
+   10 PRINT "Press Y or N"
+   20 A$ = INPUT$(1)
+   30 PRINT "You pressed "; A$
+
+ On the OO-2: from a file opened for output or append, Input past
+ end.
+
+ See also: {INKEY$}  {INPUT}  {LINE INPUT}  {Files|Disk files}
+
+<INSTR>
+INSTR function
+ Where one string appears in another.
+
+ Form:
+   INSTR([start,] s$, t$)
+
+ Gives the position of the first t$ in s$, looking from character
+ start (1 if not given), or 0 if there is none. start is 1 to
+ 255; outside that, Illegal function call.
+
+ Example:
+   10 PRINT INSTR("OO-2 BASIC", "BASIC")   ' prints 6
+
+ See also: {MID$}  {LEFT$}  {LEN}  {Strings}
+
+<INT>
+INT function
+ The largest whole number not more than x.
+
+ Form:
+   INT(x)
+
+ Rounds down: INT(2.7) is 2, INT(-2.7) is -3. FIX cuts toward zero
+ instead. INT(x + .5) rounds to the nearest.
+
+ Example:
+   10 PRINT INT(7.9), INT(-7.9)      ' prints 7  -8
+
+ See also: {FIX}  {CINT}  {Numbers}
+
+<IOCTL>
+IOCTL statement
+ Sends a control string to a device's driver.
+
+ Form:
+   IOCTL #f, s$
+
+ On a PC with DOS, sends s$ to the driver of the device open as
+ file f.
+
+ Example:
+   10 IOCTL #1, "PL66"
+
+ On the OO-2: Advanced feature. OODOS has no such control strings,
+ and the function IOCTL$ isn't there.
+
+ See also: {OPEN}  {Files|Disk files}
+
+<KEY>
+KEY statement
+ Sets the function keys' texts and their line, and key traps.
+
+ Form:
+   KEY ON
+   KEY OFF
+   KEY LIST
+   KEY n, s$
+   KEY(n) ON, OFF or STOP
+
+ KEY ON shows the keys' texts on the screen's last line, KEY OFF
+ hides it, KEY LIST prints them all. KEY n, s$ gives F1 to F10
+ (n 1 to 10) the text s$ they type. KEY 15 to 20 define keys to
+ trap: s$ is CHR$(shift state) + CHR$(scan code). KEY(n) turns
+ trapping of key n on or off, or holds it (STOP): 1 to 10 are F1
+ to F10, 11 to 14 the cursor keys up, left, right and down, 15
+ to 20 the keys defined. ON KEY(n) GOSUB names the line to go to.
+
+ Example:
+   10 KEY 1, "FILES" + CHR$(13)
+   20 ON KEY(2) GOSUB 100: KEY(2) ON
+
+ On the OO-2: Num Lock is ignored in a trap's shift state, and ^C
+ is never trapped. F6's text is still ,"LPT1:", though there is
+ no printer. In the console, Advanced feature.
+
+ See also: {ON}  {OFF}  {Events}  {INKEY$}
+
+<KILL>
+KILL statement
+ Deletes files.
+
+ Form:
+   KILL name$
+
+ Deletes the file named. A name that isn't there is File not
+ found; an open file is File already open. KILL doesn't delete
+ folders: RMDIR does.
+
+ Example:
+   10 KILL "OLD.BAS"
+
+ On the OO-2: name$ may be a path, and may hold * and ?, which
+ delete every file that matches.
+
+ See also: {NAME}  {FILES}  {RMDIR}  {Files|Disk files}
+
+<LCOPY>
+LCOPY statement
+ Prints the text screen on the printer.
+
+ Form:
+   LCOPY [n]
+
+ Sends the screen's text, row by row, to the printer. n is taken
+ and doesn't change anything.
+
+ Example:
+   10 LCOPY
+
+ On the OO-2: there is no printer, so nothing is printed. In the
+ console, Advanced feature.
+
+ See also: {LPRINT}  {LLIST}  {SCREEN}
+
+<LEFT$>
+LEFT$ function
+ The first characters of a string.
+
+ Form:
+   LEFT$(s$, n)
+
+ Gives the leftmost n characters of s$: the whole string if n is
+ its length or more, and "" if n is 0. n is 0 to 255; outside
+ that, Illegal function call.
+
+ Example:
+   10 A$ = "OO-2 BASIC"
+   20 PRINT LEFT$(A$, 4)          ' prints OO-2
+
+ See also: {RIGHT$}  {MID$}  {LEN}  {Strings}
+
+<LEN>
+LEN function
+ The number of characters in a string.
+
+ Form:
+   LEN(s$)
+
+ Gives 0 to 255, every character counted, blanks and control
+ characters too. LEN("") is 0.
+
+ Example:
+   10 A$ = "OO-2 BASIC"
+   20 PRINT LEN(A$)               ' prints 10
+
+ See also: {LEFT$}  {MID$}  {INSTR}  {Strings}
+
+<LET>
+LET statement
+ Gives a variable a value.
+
+ Form:
+   [LET] v = expression
+
+ Works out the expression and puts its value in v. The word LET
+ may be left out, and usually is. A string's value can't go in a
+ numeric variable, or a number in a string's: Type mismatch.
+
+ Example:
+   10 LET A = 5
+   20 B$ = "Five": PRINT A; B$
+
+ See also: {SWAP}  {LSET}  {Variables}  {Type mismatch|Error 13}
+
+<LINE>
+LINE statement
+ Draws a line or a box.
+
+ Form:
+   LINE [(x1, y1)]-(x2, y2) [, [colour] [, B or BF] [, style]]
+
+ Draws from (x1, y1) to (x2, y2); with no first point, from the
+ last point drawn. STEP before a point makes it relative to the
+ last. colour is the mode's (the default its foreground). B draws
+ a box with those corners, BF a filled box. style is a 16-bit
+ pattern of the pixels drawn, for a dashed line. For reading a
+ whole line of text, see {LINE INPUT}.
+
+ Example:
+   10 SCREEN 1
+   20 LINE (0, 0)-(319, 199), 2
+   30 LINE (50, 50)-STEP(100, 60), 1, BF
+   40 LINE (0, 100)-(319, 100), 3, , &HF0F0
+
+ On the OO-2: a line off the screen is clipped on its own slope.
+ The style starts afresh at each LINE, and a B box takes it on
+ round its sides. In the console, Advanced feature.
+
+ See also: {LINE INPUT}  {PSET}  {CIRCLE}  {STEP}  {Graphics}
+
+<LINE INPUT>
+LINE INPUT statement
+ Reads a whole line into a string.
+
+ Form:
+   LINE INPUT[;] ["prompt";] v$
+   LINE INPUT #f, v$
+
+ Takes everything typed up to Enter, commas and quotes too, into
+ v$, with no "?" after the prompt. A ; after LINE INPUT keeps the
+ cursor on the line after Enter. LINE INPUT # reads the next line
+ of file f, up to its end of line.
+
+ Example:
+   10 LINE INPUT "Say something: "; S$
+   20 PRINT "You said: "; S$
+
+ On the OO-2: from a file opened for output or append, Input past
+ end.
+
+ See also: {INPUT}  {INPUT$}  {LINE}  {EOF}  {Strings}
+
+<LIST>
+LIST statement
+ Shows the program's lines.
+
+ Form:
+   LIST [first] [-[last]] [, name$]
+
+ LIST alone shows the whole program. LIST 100 shows that line,
+ LIST 100-200 those lines, LIST -200 up to 200 and LIST 100- from
+ 100 on. A . is the line last typed or shown. With name$, the
+ lines go to that file or device instead. ^C stops a listing.
+
+ Example:
+   LIST 10-50
+   LIST , "PROG.TXT"
+
+ See also: {LLIST}  {EDIT}  {SAVE}  {Lines}
+
+<LLIST>
+LLIST statement
+ Lists the program on the printer.
+
+ Form:
+   LLIST [first] [-[last]]
+
+ Takes the lines as LIST does, and prints them on the printer.
+
+ Example:
+   LLIST 100-200
+
+ On the OO-2: Device unavailable. OODOS has no printer yet.
+
+ See also: {LIST}  {LPRINT}  {Device unavailable|Error 68}
+
+<LOAD>
+LOAD statement
+ Loads a program from a file.
+
+ Form:
+   LOAD name$ [, R]
+
+ Clears the program in memory and its variables, closes the
+ files, and reads the program saved as name$. .BAS is added to a
+ name with no "."; a "." at the name's end keeps it off. With R,
+ the files stay open and the program runs at once.
+
+ Example:
+   LOAD "TUNE"
+   LOAD "/Demos/TUNE", R
+
+ On the OO-2: name$ is a path: a volume and folders may come
+ before the name, with / or \ between.
+
+ See also: {SAVE}  {RUN}  {MERGE}  {CHAIN}  {Files|Disk files}
+
+<LOC>
+LOC function
+ Where a file has got to.
+
+ Form:
+   LOC(f)
+
+ For a random file, the number of the last record read or
+ written. For a sequential file, the 128-byte blocks read or
+ written since it was opened. For COM2:, the bytes waiting to be
+ read.
+
+ Example:
+   10 OPEN "DATA.TXT" FOR INPUT AS #1
+   20 LINE INPUT #1, A$: PRINT LOC(1)
+
+ See also: {LOF}  {EOF}  {GET}  {OPEN}  {Files|Disk files}
+
+<LOCATE>
+LOCATE statement
+ Moves the cursor, and sets its shape.
+
+ Form:
+   LOCATE [row] [, [col] [, [cursor] [, [start] [, stop]]]]
+
+ Moves the cursor to row and col, counted from 1; a value left
+ out keeps its present one. cursor 1 shows the cursor while the
+ program runs, 0 hides it. start and stop are the cursor's first
+ and last scan lines. With the keys' line on, the last row can't
+ be named. Out of range, Illegal function call.
+
+ Example:
+   10 CLS: LOCATE 12, 30
+   20 PRINT "In the middle"
+
+ On the OO-2: in the console, Advanced feature.
+
+ See also: {CSRLIN}  {POS}  {PRINT}  {CLS}  {WIDTH}
+
+<LOF>
+LOF function
+ A file's length.
+
+ Form:
+   LOF(f)
+
+ Gives the length in bytes of the file open as f.
+
+ Example:
+   10 OPEN "PEOPLE.DAT" AS #1 LEN = 32
+   20 PRINT LOF(1) / 32; "records"
+
+ On the OO-2: for COM2:, the room left in its buffer for more
+ bytes, 128 at most.
+
+ See also: {LOC}  {EOF}  {OPEN}  {Files|Disk files}
+
+<LOG>
+LOG function
+ The natural logarithm.
+
+ Form:
+   LOG(x)
+
+ Gives the logarithm of x to the base e (2.71828...). x must be
+ more than 0; else Illegal function call. LOG(x) / LOG(10) is
+ the logarithm to base 10.
+
+ Example:
+   10 PRINT LOG(EXP(1))              ' prints 1
+
+ On the OO-2: single precision, even for a double argument.
+
+ See also: {EXP}  {SQR}  {Arithmetic}  {Numbers}
+
+<LPOS>
+LPOS function
+ The print head's column on the printer.
+
+ Form:
+   LPOS(n)
+
+ On a PC, gives the column the next character LPRINT sends will
+ take.
+
+ Example:
+   10 PRINT LPOS(0)
+
+ On the OO-2: always 1, since nothing prints.
+
+ See also: {LPRINT}  {POS}
+
+<LPRINT>
+LPRINT statement
+ Prints on the printer.
+
+ Form:
+   LPRINT [expressions]
+   LPRINT USING format$; expressions
+
+ Takes what PRINT and PRINT USING take, and prints it on the
+ printer instead of the screen.
+
+ Example:
+   10 LPRINT "Total:"; T
+
+ On the OO-2: Device unavailable. OODOS has no printer yet.
+
+ See also: {PRINT}  {LLIST}  {LPOS}  {Error 68}
+
+<LSET>
+LSET statement
+ Puts a string in a variable's space, at its left.
+
+ Form:
+   LSET v$ = x$
+
+ Copies x$ into the space v$ already has, without changing its
+ length: a shorter x$ is padded with blanks on the right, a
+ longer one cut short. It is how a FIELD variable is filled for
+ PUT; numbers go in by MKI$, MKS$ and MKD$. RSET puts x$ at the
+ right instead.
+
+ Example:
+   10 OPEN "PEOPLE.DAT" AS #1 LEN = 26
+   20 FIELD #1, 24 AS N$, 2 AS A$
+   30 LSET N$ = "Ada": LSET A$ = MKI$(36)
+   40 PUT #1, 1
+
+ See also: {RSET}  {FIELD}  {PUT}  {MKI$}  {Files|Disk files}
+
+<MERGE>
+MERGE statement
+ Adds lines from a file to the program in memory.
+
+ Form:
+   MERGE name$
+
+ Reads the program saved as text in name$ (by SAVE with A) into
+ the one in memory. A line whose number is in both is replaced
+ by the file's. Variables are kept; BASIC then waits for a
+ command. A file not saved as text is Bad file mode.
+
+ Example:
+   SAVE "SUBS", A
+   MERGE "SUBS"
+
+ On the OO-2: .BAS is added to a name with no ".", and name$ may
+ be a path.
+
+ See also: {LOAD}  {SAVE}  {CHAIN}  {Files|Disk files}
+
+<MID$>
+MID$ statement and function
+ Characters from the middle of a string; or changes them.
+
+ Form:
+   MID$(s$, n [, m])
+   MID$(v$, n [, m]) = x$
+
+ The function gives m characters of s$ from the nth, or all from
+ the nth on if m is left out; "" if n is past the end. The
+ statement writes x$ over v$'s characters from the nth, at most m
+ of them, without making v$ longer. n is 1 to 255, m 0 to 255;
+ outside that, Illegal function call.
+
+ Example:
+   10 A$ = "OO-1 BASIC"
+   20 PRINT MID$(A$, 6, 3)           ' prints BAS
+   30 MID$(A$, 4) = "2": PRINT A$    ' prints OO-2 BASIC
+
+ See also: {LEFT$}  {RIGHT$}  {INSTR}  {LEN}  {Strings}
+
+<MKD$>
+MKD$ function
+ A double precision number as an 8-byte string.
+
+ Form:
+   MKD$(x)
+
+ Gives x's 8 bytes as they are held in memory, to put in a random
+ file's record by LSET or RSET. CVD turns them back.
+
+ Example:
+   10 FIELD #1, 8 AS D$
+   20 LSET D$ = MKD$(1 / 3#): PUT #1, 1
+
+ See also: {CVD}  {MKI$}  {MKS$}  {LSET}  {FIELD}
+
+<MKDIR>
+MKDIR statement
+ Makes a folder.
+
+ Form:
+   MKDIR path$
+
+ Makes a new, empty folder named path$.
+
+ Example:
+   10 MKDIR "Games"
+   20 CHDIR "Games"
+
+ On the OO-2: a path through a folder that isn't there is Path not
+ found; a name that is there already is Path/File access error. A
+ CP/M volume has no folders.
+
+ See also: {CHDIR}  {RMDIR}  {FILES}  {Files|Disk files}
+
+<MKI$>
+MKI$ function
+ An integer as a 2-byte string.
+
+ Form:
+   MKI$(n)
+
+ Gives n's 2 bytes as they are held in memory, to put in a random
+ file's record by LSET or RSET. n is -32768 to 32767; outside
+ that, Overflow. CVI turns them back.
+
+ Example:
+   10 FIELD #1, 2 AS N$
+   20 LSET N$ = MKI$(1984): PUT #1, 1
+
+ See also: {CVI}  {MKS$}  {MKD$}  {LSET}  {FIELD}
+
+<MKS$>
+MKS$ function
+ A single precision number as a 4-byte string.
+
+ Form:
+   MKS$(x)
+
+ Gives x's 4 bytes as they are held in memory, to put in a random
+ file's record by LSET or RSET. CVS turns them back.
+
+ Example:
+   10 FIELD #1, 4 AS P$
+   20 LSET P$ = MKS$(9.95): PUT #1, 1
+
+ See also: {CVS}  {MKI$}  {MKD$}  {LSET}  {FIELD}
+
+<MOD>
+MOD operator
+ The remainder of a whole-number division.
+
+ Form:
+   a MOD b
+
+ Rounds a and b to integers, divides, and gives what is left; the
+ result has a's sign. 10.4 MOD 4 is 2, and -7 MOD 2 is -1. b of
+ 0 is Division by zero. The operands are -32768 to 32767; outside
+ that, Overflow.
+
+ Example:
+   10 PRINT 17 MOD 5                 ' prints 2
+
+ See also: {Arithmetic}  {INT}  {FIX}  {Error 11}
+
+<MOTOR>
+MOTOR statement
+ Turns a cassette recorder's motor on or off.
+
+ Form:
+   MOTOR [state]
+
+ On a PC with a cassette port, a state other than 0 starts the
+ motor, 0 stops it, and none switches it.
+
+ Example:
+   10 MOTOR 1
+
+ On the OO-2: Advanced feature. There is no cassette port, as
+ there isn't on a PC with disk BASIC.
+
+ See also: {OPEN}  {Files|Disk files}
+
+<NAME>
+NAME statement
+ Renames a file.
+
+ Form:
+   NAME old$ AS new$
+
+ Gives the file old$ the name new$. A file not there is File not
+ found; a new name already used is File already exists. An open
+ file can't be renamed.
+
+ Example:
+   10 NAME "GAME.BAS" AS "GAME1.BAS"
+
+ On the OO-2: both names may be paths. Renaming from one volume to
+ another is Rename across disks.
+
+ See also: {KILL}  {FILES}  {Files|Disk files}  {Error 74}
+
+<NEW>
+NEW statement
+ Clears the program from memory.
+
+ Form:
+   NEW
+
+ Deletes the program, clears every variable, closes the files and
+ turns off traps and TRON. BASIC then waits for a command. A
+ program not saved is lost.
+
+ Example:
+   NEW
+
+ See also: {SAVE}  {LOAD}  {CLEAR}  {RUN}
+
+<NEXT>
+NEXT statement
+ Ends a FOR loop.
+
+ Form:
+   NEXT [v [, v] ...]
+
+ Adds the step to the loop's variable, and goes back to the
+ statement after the FOR if it hasn't passed the end. With no v,
+ it ends the loop last begun. NEXT J, I ends two nested loops,
+ the inner first. A NEXT with no FOR is NEXT without FOR.
+
+ Example:
+   10 FOR I = 1 TO 3: FOR J = 1 TO 2
+   20   PRINT I * J;
+   30 NEXT J, I
+
+ See also: {FOR}  {STEP}  {WEND}  {NEXT without FOR|Error 1}
+
+<NOT>
+NOT operator
+ Logical negation, bit by bit.
+
+ Form:
+   NOT x
+
+ Turns every bit of x over, so NOT 0 is -1 and NOT -1 is 0; for
+ any integer, NOT x is -x - 1. As a condition, NOT turns true to
+ false and false to true, when the true value is -1, as the
+ relational operators give. x is made an integer, -32768 to
+ 65535; outside that, Overflow.
+
+ Example:
+   10 IF NOT (A > 5) THEN PRINT "Not more than 5"
+
+ See also: {AND}  {OR}  {XOR}  {Logical}
+
+<OCT$>
+OCT$ function
+ A number written in octal.
+
+ Form:
+   OCT$(n)
+
+ Rounds n to a whole number and gives it as a string of octal
+ digits, with no &O. n is -32768 to 65535; a negative number is
+ given as its two's complement. Outside that range, Overflow.
+
+ Example:
+   10 PRINT OCT$(64)                 ' prints 100
+
+ See also: {HEX$}  {STR$}  {VAL}  {Numbers}
+
+<OFF>
+OFF keyword
+ Turns a thing or a trap off.
+
+ Form:
+   KEY OFF
+   KEY(n) OFF, COM(n) OFF, PEN OFF, PLAY OFF
+   STRIG(n) OFF, TIMER OFF
+
+ KEY OFF hides the function keys' line. After the other words,
+ OFF stops the trap: the event is no longer looked for, and one
+ that happens is forgotten. STOP, instead, holds it until ON.
+
+ Example:
+   10 ON TIMER(1) GOSUB 100: TIMER ON
+   20 IF INKEY$ = "" THEN 20
+   30 TIMER OFF
+
+ See also: {ON}  {KEY}  {TIMER}  {STOP}  {Events}
+
+<ON>
+ON statement
+ Goes to one of several lines, by a number; or sets a trap.
+
+ Form:
+   ON n GOTO line [, line] ...
+   ON n GOSUB line [, line] ...
+
+ n is rounded to a whole number: 1 goes to the first line in the
+ list, 2 the second, and so on. If n is 0 or more than the lines
+ listed, the program goes on to the next statement. n below 0 or
+ above 255 is Illegal function call.
+
+ ON also starts the traps of events, each named with its own
+ word: ON {COM}(n), ON {KEY}(n), ON {PEN}, ON {PLAY}(n),
+ ON {STRIG}(n) and ON {TIMER}(n), all GOSUB line; and
+ {ON ERROR} GOTO line. A trap set so must then be turned on.
+
+ Example:
+   10 INPUT "1, 2 or 3"; C
+   20 ON C GOSUB 100, 200, 300
+   30 GOTO 10
+
+ On the OO-2: the event traps are looked for at every eighth
+ statement.
+
+ See also: {GOTO}  {GOSUB}  {OFF}  {Events}
+
+<ON ERROR>
+ON ERROR statement
+ Sets the line that runs when an error happens.
+
+ Form:
+   ON ERROR GOTO line
+   ON ERROR GOTO 0
+
+ After it, an error makes the program go to line, instead of
+ stopping. There, ERR is the error's number and ERL its line;
+ RESUME goes back. ON ERROR GOTO 0 turns the trap off; in the
+ trap's lines, it makes BASIC stop with the error, as if not
+ trapped. An error in the trap's own lines stops the program.
+
+ Example:
+   10 ON ERROR GOTO 100
+   20 OPEN "NOFILE" FOR INPUT AS #1
+   30 END
+   100 PRINT "Error"; ERR; "in line"; ERL: RESUME 30
+
+ On the OO-2: it traps a division by zero and an overflow too
+ (ERR 11 and 6).
+
+ See also: {RESUME}  {ERR}  {ERL}  {ERROR}  {Errors}
+
+<OPEN>
+OPEN statement
+ Opens a file or a device for reading or writing.
+
+ Form:
+   OPEN name$ [FOR mode] AS [#]f [LEN = len]
+   OPEN m$, [#]f, name$ [, len]
+
+ mode is INPUT (read from the start), OUTPUT (a new file, any
+ old one deleted) or APPEND (write after the end). With no FOR
+ the file is random: records of len bytes, read and written by
+ GET and PUT, through FIELD's variables. In the second form m$'s
+ first letter is the mode: I, O, A or R. f is the number other
+ statements use for the file.
+
+ A file to read that isn't there is File not found; a number
+ already open is File already open. Besides files, name$ may be
+ a device: KYBD:, SCRN: or COM2: (with its options).
+
+ Example:
+   10 OPEN "NOTES.TXT" FOR OUTPUT AS #1
+   20 PRINT #1, "First line": CLOSE #1
+   30 OPEN "NOTES.TXT" FOR INPUT AS #1
+   40 LINE INPUT #1, A$: PRINT A$
+
+ On the OO-2: three files may be open, #1 to #3; another number is
+ Bad file number. name$ is a path. len is at most 128 unless
+ OOBASIC was started with -S:n. A plain OPEN "COM2:" is 300 baud,
+ 7 data bits, even parity, 1 stop bit. COM1: and LPT1: are Device
+ unavailable.
+
+ See also: {CLOSE}  {FIELD}  {INPUT}  {PRINT}  {LOF}  {Files|Disk files}
+
+<OPTION>
+OPTION statement
+ Sets the first subscript of arrays to 0 or 1.
+
+ Form:
+   OPTION BASE n
+
+ n is 0 (as it is without the statement) or 1. It must come
+ before any array is dimensioned or used; after, Duplicate
+ Definition.
+
+ Example:
+   10 OPTION BASE 1
+   20 DIM A(10)                      ' A(1) to A(10)
+
+ On the OO-2: CHAIN keeps OPTION BASE for the next program.
+
+ See also: {DIM}  {ERASE}  {Variables}
+
+<OR>
+OR operator
+ Logical or, bit by bit.
+
+ Form:
+   a OR b
+
+ A bit of the result is 1 where either operand's bit is 1. As a
+ condition, a OR b is true when either is. The operands are made
+ integers, -32768 to 65535; outside that, Overflow.
+
+ Example:
+   10 IF A < 0 OR A > 9 THEN PRINT "Not a digit"
+   20 PRINT 5 OR 2                   ' prints 7
+
+ See also: {AND}  {XOR}  {NOT}  {Logical}
+
+<OUT>
+OUT statement
+ Sends a byte to a hardware port.
+
+ Form:
+   OUT port, byte
+
+ On a PC, writes byte (0 to 255) to the output port numbered port.
+
+ Example:
+   10 OUT &H3D9, 1
+
+ On the OO-2: Illegal function call. The hardware is OODOS's, and a
+ program doesn't reach its ports.
+
+ See also: {INP}  {WAIT}  {POKE}
+
+<PAINT>
+PAINT statement
+ Fills an area of the picture with a colour or a pattern.
+
+ Form:
+   PAINT [STEP](x, y) [, paint [, border [, background]]]
+
+ Starts at the point (x,y) and fills outward until it meets the
+ border colour or the screen's edge. paint is a colour number, or
+ a string that is a tile: a pattern of pixels, a byte for each
+ row of the tile, repeated over the area. border is the colour
+ that stops the fill; without it, the paint colour does.
+ background, with a tile, is a pattern already in the area that
+ the fill may paint over. STEP makes (x,y) relative to the last
+ point drawn. It needs a graphics {SCREEN} mode.
+
+ Example:
+   10 SCREEN 1
+   20 CIRCLE (160, 100), 60, 3
+   30 PAINT (160, 100), 2, 3
+
+ On the OO-2: a tile with no background given has CHR$(0) as its
+ background, and a start point off the screen paints nothing.
+
+ See also: {CIRCLE}  {LINE}  {DRAW}  {SCREEN}  {Graphics}
+
+<PEEK>
+PEEK function
+ The byte at a place in memory.
+
+ Form:
+   PEEK(n)
+
+ Gives the byte, 0 to 255, at offset n in the segment that
+ {DEF SEG} last set. n is 0 to 65535 (or the same place as a
+ negative integer).
+
+ Example:
+   10 DEF SEG = &HB800
+   20 PRINT CHR$(PEEK(0))         ' the top left character
+
+ On the OO-2: a program has only its own memory. DEF SEG alone or
+ DEF SEG=0 is BASIC's own 64 KB, where PEEK of a VARPTR address
+ reads the variable; &HB800, &HB000 and &H8000 to &H8FFF are the
+ screen's page. Any other segment, or a place past the page's
+ end, is Illegal function call. A PC's fixed places, such as
+ &H449, are only OOBASIC's own bytes here.
+
+ See also: {POKE}  {DEF SEG}  {VARPTR}  {BLOAD}
+
+<PEN>
+PEN statement and function
+ The light pen: its trap, and where it touches.
+
+ Form:
+   PEN ON  or  PEN OFF  or  PEN STOP
+   PEN(n)
+
+ PEN ON lets PEN(n) read the pen and {ON} PEN GOSUB trap it; PEN
+ OFF stops both; PEN STOP holds a trap until PEN ON. PEN(n), n 0
+ to 9, gives whether the pen was pressed, and where.
+
+ Example:
+   10 PEN ON
+   20 PRINT PEN(0)                ' prints 0 on the OO-2
+
+ On the OO-2: there is no light pen. ON PEN never traps. PEN(n) is
+ Illegal function call unless PEN is ON, and then it is 0.
+
+ See also: {STICK}  {STRIG}  {ON}  {Events}
+
+<PLAY>
+PLAY statement and function
+ Plays music written as a string of notes.
+
+ Form:
+   PLAY string$
+   PLAY ON  or  PLAY OFF  or  PLAY STOP
+   PLAY(n)
+
+ The string is a little language, its letters in either case:
+   A to G   a note; # or + after it is sharp, - is flat
+   O n      the octave, 0 to 6; > and < go one up or down
+   N n      note n by number, 1 to 84; 0 is a rest
+   L n      the length: 1 a whole note, 4 a quarter, to 64
+   P n      a pause of that length, 1 to 64
+   T n      the tempo, quarter notes a minute, 32 to 255
+   .        after a note, half as long again
+   MN MS ML normal, staccato or legato
+   MF MB    the program waits for the music, or goes on
+   X s$;    plays the string s$ (use {VARPTR$|VARPTR})
+ A number after a note is its own length (C8). A number in the
+ string may be =v; with a variable's value.
+ PLAY(n) gives the notes waiting in the background. PLAY ON lets
+ {ON} PLAY(n) GOSUB trap as the queue runs low.
+
+ Example:
+   10 PLAY "T120 O3 L4 C D E F G2"
+   20 PLAY "MB O4 C8 E8 G8 > C4"
+
+ On the OO-2: it plays on the sound card's tone generator, one
+ voice. With no sound card, or another program holding it, PLAY is
+ Illegal function call; in the console, Advanced feature. P0 is
+ Illegal function call. In MB up to 32 notes wait; PLAY(n) counts
+ those with the one sounding, and is 0 in MF. STOP and END leave
+ background music playing; ^C, RUN and SYSTEM stop it.
+
+ See also: {SOUND}  {BEEP}  {ON}  {Events}
+
+<PMAP>
+PMAP function
+ Converts between WINDOW's coordinates and the screen's pixels.
+
+ Form:
+   PMAP(n, f)
+
+ f says which way: 0 a WINDOW x to a pixel x, 1 a WINDOW y to a
+ pixel y, 2 a pixel x to a WINDOW x, 3 a pixel y to a WINDOW y.
+ With no {WINDOW} set, the two are the same. It needs a graphics
+ mode.
+
+ Example:
+   10 SCREEN 2: WINDOW (0, 0)-(1, 1)
+   20 PRINT PMAP(0.5, 0)          ' the pixel x of x = 0.5
+
+ On the OO-2: in the console, PMAP is Syntax error.
+
+ See also: {WINDOW}  {VIEW}  {POINT}  {Graphics}
+
+<POINT>
+POINT function
+ A pixel's colour, or where the last point drawn is.
+
+ Form:
+   POINT(x, y)
+   POINT(n)
+
+ POINT(x,y) gives the colour of the pixel at (x,y), or -1 if it
+ is outside the screen or the viewport. POINT(n) gives the last
+ point drawn: n 0 its pixel x, 1 its pixel y, 2 its {WINDOW} x,
+ 3 its WINDOW y.
+
+ Example:
+   10 SCREEN 1: PSET (10, 10), 2
+   20 PRINT POINT(10, 10)         ' prints 2
+
+ On the OO-2: the text is a layer of its own over the picture, so
+ POINT doesn't see it. In the console, POINT is Syntax error.
+
+ See also: {PSET}  {PMAP}  {SCREEN}  {Graphics}
+
+<POKE>
+POKE statement
+ Puts a byte into memory.
+
+ Form:
+   POKE n, b
+
+ Writes the byte b, 0 to 255, at offset n, 0 to 65535, in the
+ segment that {DEF SEG} last set. A POKE in the wrong place can
+ stop BASIC or spoil the program, so save it first.
+
+ Example:
+   10 DEF SEG = &HB800
+   20 POKE 0, 65                  ' an A at the top left
+
+ On the OO-2: DEF SEG alone or DEF SEG=0 is BASIC's own 64 KB;
+ &HB800, &HB000 and &H8000 to &H8FFF are the screen's page. Any
+ other segment, or past the page's end, is Illegal function call.
+ The screen's page in SCREEN 10 to 13 is described under SCREEN.
+
+ See also: {PEEK}  {DEF SEG}  {VARPTR}  {CALL}  {SCREEN}
+
+<POS>
+POS function
+ The cursor's column.
+
+ Form:
+   POS(n)
+
+ Gives the column the cursor is in, 1 at the left. n is any
+ number; it isn't used. {CSRLIN} gives the row.
+
+ Example:
+   10 PRINT "Hello";
+   20 PRINT POS(0)                ' prints 6
+
+ On the OO-2: in the console, POS is Illegal function call.
+
+ See also: {CSRLIN}  {LOCATE}  {LPOS}  {TAB}
+
+<PRESET>
+PRESET statement
+ Sets a pixel, in the background colour unless told otherwise.
+
+ Form:
+   PRESET [STEP](x, y) [, colour]
+
+ As {PSET}, but with no colour given the pixel is set to the
+ background, 0, so it rubs a point out. STEP makes (x,y) relative
+ to the last point drawn. It needs a graphics {SCREEN} mode.
+
+ Example:
+   10 SCREEN 1
+   20 PSET (100, 50), 3
+   30 PRESET (100, 50)            ' and it is gone
+
+ See also: {PSET}  {POINT}  {LINE}  {Graphics}
+
+<PRINT>
+PRINT statement
+ Shows numbers and strings on the screen, or writes them to a file.
+
+ Form:
+   PRINT [list] [; or ,]
+   PRINT #n, [list]
+   PRINT [#n,] USING format$; list
+
+ The list's items are separated by ; or by ,: a ; puts the next
+ item right after, a , moves to the next zone of 14 columns. An
+ item may be {SPC} or {TAB}. A number is printed with a space or a
+ minus before it and a space after. A ; or , at the end keeps the
+ cursor on the line; otherwise a new line follows. PRINT alone
+ prints an empty line. ? may be typed for PRINT, and is listed
+ as PRINT.
+ PRINT #n writes to file n, as it would show on the screen.
+ {USING} prints by a format.
+
+ Example:
+   10 A = 5: B$ = "apples"
+   20 PRINT "I have"; A; B$       ' I have 5 apples
+   30 PRINT 1, 2, 3
+   40 ? "Done"
+
+ On the OO-2: in the console PRINT's output is plain text.
+
+ See also: {LPRINT}  {WRITE}  {USING}  {LOCATE}  {WIDTH}  {Files|Disk files}
+
+<PSET>
+PSET statement
+ Sets a pixel.
+
+ Form:
+   PSET [STEP](x, y) [, colour]
+
+ Sets the pixel at (x,y) to colour, or to the foreground colour
+ when none is given. STEP makes (x,y) relative to the last point
+ drawn. It needs a graphics {SCREEN} mode.
+
+ Example:
+   10 SCREEN 1
+   20 FOR X = 0 TO 319: PSET (X, 100 + 50 * SIN(X / 20)), 2: NEXT
+
+ On the OO-2: in SCREEN 10 to 13 the foreground is the mode's last
+ colour (255, 15, 1 and 255). A colour past the mode's last is the
+ last.
+
+ See also: {PRESET}  {POINT}  {LINE}  {STEP}  {Graphics}
+
+<PUT>
+PUT statement
+ Writes a random file's record, or puts a picture on the screen.
+
+ Form:
+   PUT [#]n [, record]
+   PUT [STEP](x, y), array [, action]
+
+ The file form writes file n's buffer, as {FIELD}, {LSET} and
+ {RSET} filled it, to the record given, or to the record after
+ the last one read or written. Records count from 1. The file
+ must be open for random access (Bad file mode otherwise).
+ The graphics form draws a picture that {GET} saved in an array,
+ with its top left corner at (x,y). action says how its pixels
+ meet those on the screen:
+   XOR     each pixel XORed with the screen's (the default); a
+           second PUT in the same place takes the picture away
+   PSET    the picture as it was saved
+   PRESET  the picture with its colours inverted
+   AND     only where both have bits set
+   OR      the picture over what is there
+ The picture must fit on the screen, or it is Illegal function
+ call.
+
+ Example:
+   10 SCREEN 1: DIM A%(100)
+   20 CIRCLE (10, 10), 8, 3: GET (0, 0)-(20, 20), A%
+   30 CLS: PUT (100, 80), A%, PSET
+
+ On the OO-2: the array keeps the PC's format at each mode's bits
+ a pixel (8, 4, 1 and 8 in SCREEN 10 to 13). A comma with no
+ action after it is Syntax error.
+
+ See also: {GET}  {FIELD}  {OPEN}  {XOR}  {Files|Disk files}  {Graphics}
+
+<RANDOMIZE>
+RANDOMIZE statement
+ Starts RND on a new series of numbers.
+
+ Form:
+   RANDOMIZE [n]
+
+ Sets RND's seed to n. Without n, it asks for one, -32768 to
+ 32767. The same seed gives the same series each time, so a
+ program that wants a new series each run uses RANDOMIZE TIMER.
+
+ Example:
+   10 RANDOMIZE TIMER
+   20 PRINT INT(RND * 6) + 1      ' a die's throw
+
+ On the OO-2: a seed gives the same numbers each time, but not the
+ same numbers as a PC's.
+
+ See also: {RND}  {TIMER}  {Numbers}
+
+<READ>
+READ statement
+ Takes values from the program's DATA lines into variables.
+
+ Form:
+   READ variable [, variable] ...
+
+ Each variable takes the next item of the {DATA} statements, in
+ the program's order. When none is left, Out of DATA. A string
+ where a number is wanted is Syntax error, shown at the DATA line.
+ {RESTORE} starts the reading again.
+
+ Example:
+   10 FOR I = 1 TO 3
+   20   READ N$, A: PRINT N$; A
+   30 NEXT
+   40 DATA Ann, 31, Bob, 27, Cy, 45
+
+ See also: {DATA}  {RESTORE}  {Out of DATA|Error 4}  {Variables}
+
+<REM>
+REM statement
+ A remark: the rest of the line is ignored.
+
+ Form:
+   REM text
+   ' text
+
+ Everything after REM, to the end of the line, is a note for the
+ reader; colons in it don't start a statement. ' is a short REM,
+ and can follow a statement without a colon. A GOTO or GOSUB may
+ go to a REM line, and goes on from the next.
+
+ Example:
+   10 REM Count to ten
+   20 FOR I = 1 TO 10: PRINT I: NEXT  ' one a line
+
+ See also: {DATA}  {LIST}  {Lines}
+
+<RENUM>
+RENUM statement
+ Numbers the program's lines afresh.
+
+ Form:
+   RENUM [new] [, [old] [, step]]
+
+ Gives the line old, and those after it, the numbers new,
+ new+step, and so on. new and step are 10, and old the first
+ line, when not given. The numbers in GOTO, GOSUB, THEN, ELSE,
+ ON ... GOTO, RESTORE, RESUME and ERL comparisons change to
+ match. A number that names no line is reported as Undefined
+ line, and left. If the new numbers would move lines out of
+ order or past 65529, Illegal function call.
+
+ Example:
+   RENUM
+   RENUM 1000, 500, 20
+
+ See also: {AUTO}  {DELETE}  {LIST}  {Lines}
+
+<RESET>
+RESET statement
+ Closes every open file.
+
+ Form:
+   RESET
+
+ Closes all files, writing out what waits in their buffers, as
+ {CLOSE} with no numbers does. Nothing may follow it.
+
+ Example:
+   10 OPEN "NOTES.TXT" FOR OUTPUT AS #1
+   20 PRINT #1, "Hello"
+   30 RESET
+
+ On the OO-2: OODOS has no disks to reset; RESET only closes the
+ files.
+
+ See also: {CLOSE}  {OPEN}  {Files|Disk files}
+
+<RESTORE>
+RESTORE statement
+ Makes the next READ start again from a DATA line.
+
+ Form:
+   RESTORE [line]
+
+ Without a line, the next {READ} takes the first item of the
+ first {DATA} statement. With one, it starts at the first DATA
+ on that line or after it. A line that isn't there is Undefined
+ line number.
+
+ Example:
+   10 READ A, B: RESTORE: READ C
+   20 PRINT A; B; C               ' prints 1 2 1
+   30 DATA 1, 2
+
+ See also: {READ}  {DATA}  {Error 8}
+
+<RESUME>
+RESUME statement
+ Ends an error handler and goes on with the program.
+
+ Form:
+   RESUME [0]
+   RESUME NEXT
+   RESUME line
+
+ In an {ON ERROR} handler, RESUME or RESUME 0 runs again the
+ statement that failed; RESUME NEXT goes on with the one after
+ it; RESUME line goes to that line. RESUME with no error being
+ handled is RESUME without error. A handler that reaches END or
+ the program's end without RESUME is No RESUME.
+
+ Example:
+   10 ON ERROR GOTO 100
+   20 PRINT 1 / 0: PRINT "Still here"
+   30 END
+   100 PRINT "Error"; ERR: RESUME NEXT
+
+ See also: {ON ERROR}  {ERR}  {ERL}  {ERROR}  {Error 20}  {Error 19}
+
+<RETURN>
+RETURN statement
+ Goes back from a subroutine.
+
+ Form:
+   RETURN [line]
+
+ Goes back to the statement after the {GOSUB} that called the
+ subroutine, or that an event trap came from. With a line, it
+ goes to that line instead, forgetting the call. A RETURN with no
+ GOSUB waiting is RETURN without GOSUB.
+
+ Example:
+   10 GOSUB 100: PRINT "Back"
+   20 END
+   100 PRINT "In the subroutine": RETURN
+
+ See also: {GOSUB}  {ON}  {Events}  {Error 3}
+
+<RIGHT$>
+RIGHT$ function
+ The last characters of a string.
+
+ Form:
+   RIGHT$(s$, n)
+
+ Gives the rightmost n characters of s$: the whole string if n is
+ its length or more, and "" if n is 0. n is 0 to 255; outside
+ that, Illegal function call.
+
+ Example:
+   10 A$ = "OO-2 BASIC"
+   20 PRINT RIGHT$(A$, 5)         ' prints BASIC
+
+ See also: {LEFT$}  {MID$}  {LEN}  {Strings}
+
+<RMDIR>
+RMDIR statement
+ Removes an empty folder.
+
+ Form:
+   RMDIR path$
+
+ Removes the folder named. It must be empty.
+
+ Example:
+   10 MKDIR "OLD"
+   20 RMDIR "OLD"
+
+ On the OO-2: a path is a volume's name and : if it isn't the
+ current volume, then folders, with / or \ between them. A folder
+ that isn't there is Path not found; one with something in it,
+ Path/File access error.
+
+ See also: {MKDIR}  {CHDIR}  {FILES}  {KILL}  {Files|Disk files}
+
+<RND>
+RND function
+ A random number between 0 and 1.
+
+ Form:
+   RND [(x)]
+
+ Gives the next number of the series, at least 0 and less than 1.
+ With x more than 0, or with none, the next number; with x 0, the
+ last number again; with x negative, the series starts afresh
+ from x, so the same x gives the same numbers. {RANDOMIZE} chooses
+ a series.
+
+ Example:
+   10 RANDOMIZE TIMER
+   20 FOR I = 1 TO 5: PRINT INT(RND * 100); : NEXT
+
+ On the OO-2: a seed gives the same numbers each time, but not the
+ same numbers as a PC's.
+
+ See also: {RANDOMIZE}  {INT}  {Numbers}
+
+<RSET>
+RSET statement
+ Puts a string into a field, at the right.
+
+ Form:
+   RSET field$ = s$
+
+ Copies s$ into the string variable field$ without changing its
+ length: padded with spaces on the left if shorter, and cut to
+ the field's length if longer. It is for a random file's buffer,
+ after {FIELD}, but works on any string variable. A number must
+ be made a string first, with {MKI$}, {MKS$} or {MKD$}.
+
+ Example:
+   10 OPEN "PARTS.DAT" AS #1 LEN = 20
+   20 FIELD #1, 10 AS N$, 10 AS P$
+   30 LSET N$ = "Bolt": RSET P$ = "1.25"
+   40 PUT #1, 1: CLOSE
+
+ See also: {LSET}  {FIELD}  {PUT}  {Files|Disk files}
+
+<RUN>
+RUN statement
+ Runs the program in memory, or loads one and runs it.
+
+ Form:
+   RUN [line]
+   RUN file$ [, R]
+
+ RUN clears the variables, closes the files and runs the program
+ from its start, or from the line given. RUN file$ loads that
+ program first, replacing the one in memory; .BAS is added to a
+ name with no dot. R keeps the open files open.
+
+ Example:
+   RUN
+   RUN 100
+   RUN "TUNE"
+
+ On the OO-2: the name may be a path (RUN "/Demos/TUNE"). RUN
+ stops background music, and ends VIEW and WINDOW.
+
+ See also: {LOAD}  {CHAIN}  {CONT}  {NEW}  {Files|Disk files}
+
+<SAVE>
+SAVE statement
+ Writes the program in memory to a file.
+
+ Form:
+   SAVE file$ [, A]
+   SAVE file$ [, P]
+
+ Saves the program, in BASIC's compact form unless A is given; A
+ saves it as text, which {MERGE} needs and other programs can
+ read. P saves it protected: it can be loaded and run, but not
+ listed or changed. .BAS is added to a name with no dot.
+
+ Example:
+   SAVE "MYGAME"
+   SAVE "MYGAME.TXT", A
+
+ On the OO-2: the name may be a path, with folders and long names
+ on an OOFS volume. Saving to a folder's name is Path/File access
+ error.
+
+ See also: {LOAD}  {MERGE}  {RUN}  {FILES}  {Files|Disk files}
+
+<SCREEN>
+SCREEN statement and function
+ Chooses the screen's mode; or reads a character from the screen.
+
+ Form:
+   SCREEN [mode] [, [burst] [, [apage] [, vpage]]]
+   SCREEN(row, col [, z])
+
+ The statement sets the mode, clearing the screen:
+   0   text, 40 or 80 columns
+   1   320 x 200 pixels, 4 colours; text 40 x 25
+   2   640 x 200 pixels, 2 colours; text 80 x 25
+   10  256 x 240, 256 colours (each pixel 2 x 2); text 40 x 30
+   11  512 x 480, 16 colours; text 80 x 30
+   12  640 x 480, 2 colours; text 80 x 30
+   13  640 x 480, 256 colours; text 80 x 30
+ burst is taken and has no effect. apage is the page written to
+ and vpage the page shown, in SCREEN 0; a graphics mode has page
+ 0 only. Any other mode is Illegal function call.
+ The function gives the code of the character at row and column,
+ or with z not 0 its colours.
+
+ Example:
+   10 SCREEN 13: KEY OFF
+   20 FOR C = 16 TO 255: LINE (0, C)-(639, C), C: NEXT
+   30 SCREEN 0: PRINT "A": PRINT SCREEN(1, 1)   ' prints 65
+
+ On the OO-2: modes 10 to 13 are the OO-2's own. Their pixels are
+ square and there is one page. In 10 and 13, colours 0 to 15 are
+ SCREEN 0's and 16 to 255 are 16 + 40*r + 5*g + b (r 0-5, g 0-7,
+ b 0-4). The text is a layer over the picture. SCREEN 13 isn't
+ QBasic's 320 x 200. In the console, SCREEN is Advanced feature,
+ and SCREEN( is Syntax error.
+
+ See also: {WIDTH}  {COLOR}  {CLS}  {KEY}  {Graphics}
+
+<SGN>
+SGN function
+ The sign of a number.
+
+ Form:
+   SGN(x)
+
+ Gives 1 if x is more than 0, 0 if it is 0, and -1 if it is less
+ than 0.
+
+ Example:
+   10 PRINT SGN(-4); SGN(0); SGN(2.5)   ' prints -1  0  1
+
+ See also: {ABS}  {INT}  {Numbers}
+
+<SIN>
+SIN function
+ The sine of an angle in radians.
+
+ Form:
+   SIN(x)
+
+ Gives the sine of x, an angle in radians. Degrees times
+ 3.141593 / 180 are radians.
+
+ Example:
+   10 PI = 4 * ATN(1)
+   20 PRINT SIN(PI / 6)           ' prints .5
+
+ On the OO-2: SIN is single precision, even of a double precision
+ number.
+
+ See also: {COS}  {TAN}  {ATN}  {Numbers}
+
+<SOUND>
+SOUND statement
+ Plays a tone of a given pitch and length.
+
+ Form:
+   SOUND freq, length
+
+ freq is the pitch in hertz, 37 to 32767. length is in clock
+ ticks, 18.2 a second, 0 to 65535. A length of 0 stops the sound
+ playing. The program waits for the tone unless {PLAY} "MB" has
+ set music to the background.
+
+ Example:
+   10 FOR F = 200 TO 800 STEP 50
+   20   SOUND F, 2
+   30 NEXT
+
+ On the OO-2: it plays on the sound card's tone generator; past
+ 20000 Hz the note is a rest. With no sound card, or another
+ program holding it, Illegal function call; in the console,
+ Advanced feature.
+
+ See also: {PLAY}  {BEEP}  {Events}
+
+<SPACE$>
+SPACE$ function
+ A string of spaces.
+
+ Form:
+   SPACE$(n)
+
+ Gives n spaces. n is 0 to 255; outside that, Illegal function
+ call.
+
+ Example:
+   10 PRINT "A"; SPACE$(5); "B"   ' A     B
+
+ See also: {SPC}  {STRING$}  {Strings}
+
+<SPC>
+SPC function
+ Skips spaces in a PRINT list.
+
+ Form:
+   SPC(n)
+
+ Used in a {PRINT} or {LPRINT} list, or PRINT #: prints n
+ spaces. It isn't a function elsewhere. A ; after it is implied.
+
+ Example:
+   10 PRINT "Name"; SPC(6); "Age"
+
+ On the OO-2: n is 0 to 255; a negative n, or one past 255, is
+ Illegal function call, where a PC's GW-BASIC takes such a value
+ as 0 or by the line's width.
+
+ See also: {TAB}  {SPACE$}  {PRINT}
+
+<SQR>
+SQR function
+ The square root of a number.
+
+ Form:
+   SQR(x)
+
+ Gives the square root of x. x must not be negative (Illegal
+ function call).
+
+ Example:
+   10 PRINT SQR(2)                ' prints 1.414214
+
+ On the OO-2: SQR is single precision, even of a double precision
+ number.
+
+ See also: {EXP}  {LOG}  {Numbers}  {Arithmetic}
+
+<STEP>
+STEP keyword
+ FOR's step; or a point relative to the last one drawn.
+
+ Form:
+   FOR v = a TO b STEP s
+   STEP(dx, dy)
+
+ In {FOR}, STEP gives the amount added to the counter each time
+ round, 1 when not given; it may be negative, to count down.
+ In the graphics statements, STEP before a point makes it
+ relative: dx and dy are added to the last point drawn.
+
+ Example:
+   10 FOR I = 10 TO 0 STEP -2: PRINT I;: NEXT
+   20 SCREEN 1: PSET (100, 100)
+   30 LINE -STEP(50, 0), 3
+
+ See also: {FOR}  {TO}  {LINE}  {PSET}  {Graphics}
+
+<STICK>
+STICK function
+ A joystick's position.
+
+ Form:
+   STICK(n)
+
+ n 0 reads both joysticks and gives joystick A's x; n 1 gives A's
+ y, 2 B's x, and 3 B's y, as STICK(0) last read them. So call
+ STICK(0) first.
+
+ Example:
+   10 X = STICK(0): Y = STICK(1)
+   20 PRINT X; Y: GOTO 10
+
+ On the OO-2: STICK reads the game port's four paddles, each 0 to
+ 255 (a PC's joystick reads about 1 to 200). USB gamepads aren't
+ joysticks. In the console, Advanced feature.
+
+ See also: {STRIG}  {PEN}  {Events}
+
+<STOP>
+STOP statement
+ Stops the program, so it can be looked at and continued.
+
+ Form:
+   STOP
+
+ Stops the program and prints Break in and the line's number.
+ Files stay open and the variables keep their values; {CONT} goes
+ on from the next statement.
+
+ Example:
+   10 A = 5
+   20 STOP
+   30 PRINT A
+
+ On the OO-2: STOP leaves background music playing, for CONT. In
+ the IDE, a program that stops goes back to the IDE after a key.
+
+ See also: {CONT}  {END}  {TRON}
+
+<STR$>
+STR$ function
+ A number as a string.
+
+ Form:
+   STR$(x)
+
+ Gives x as {PRINT} would show it, with a space before it if it
+ is not negative, but no space after.
+
+ Example:
+   10 A$ = STR$(42)
+   20 PRINT "["; A$; "]"; LEN(A$)   ' prints [ 42] 3
+
+ See also: {VAL}  {HEX$}  {OCT$}  {Strings}
+
+<STRIG>
+STRIG statement and function
+ The joysticks' buttons.
+
+ Form:
+   STRIG ON  or  STRIG OFF
+   STRIG(n)
+   STRIG(n) ON  or  STRIG(n) OFF  or  STRIG(n) STOP
+
+ STRIG(n) gives -1 or 0: n 0 whether A's button was pressed since
+ the last look, 1 whether it is down now; 2 and 3 the same for
+ B's; 4 and 5 for A's second button, 6 and 7 for B's.
+ STRIG(n) ON lets {ON} STRIG(n) GOSUB trap a press, for n 0, 2,
+ 4 or 6; OFF stops it, STOP holds it until ON.
+
+ Example:
+   10 STRIG ON
+   20 IF STRIG(1) THEN PRINT "Fire!"
+   30 GOTO 20
+
+ On the OO-2: joystick A has the game port's buttons 1 and 2, and
+ B button 3. In the console, Advanced feature.
+
+ See also: {STICK}  {ON}  {Events}
+
+<STRING$>
+STRING$ function
+ A string of one character repeated.
+
+ Form:
+   STRING$(n, code)
+   STRING$(n, s$)
+
+ Gives n copies of the character with that code, 0 to 255, or of
+ the first character of s$. n is 0 to 255.
+
+ Example:
+   10 PRINT STRING$(10, "*")
+   20 PRINT STRING$(5, 61)        ' prints =====
+
+ On the OO-2: STRING$ of a null string is Illegal function call.
+
+ See also: {SPACE$}  {CHR$}  {Strings}
+
+<SWAP>
+SWAP statement
+ Exchanges the values of two variables.
+
+ Form:
+   SWAP a, b
+
+ The two must be of the same type: two strings, two integers, and
+ so on; otherwise Type mismatch. Array elements may be swapped.
+
+ Example:
+   10 A = 1: B = 2
+   20 SWAP A, B: PRINT A; B       ' prints 2  1
+
+ See also: {LET}  {Variables}  {Error 13}
+
+<SYSTEM>
+SYSTEM statement
+ Leaves BASIC.
+
+ Form:
+   SYSTEM
+
+ Closes every file and ends OOBASIC. The program in memory is
+ lost, so save it first.
+
+ Example:
+   10 PRINT "Goodbye"
+   20 SYSTEM
+
+ On the OO-2: SYSTEM goes back to the shell, whose screen is as it
+ was. It stops any music. In a program run from the IDE, SYSTEM
+ ends the run and goes back to the IDE.
+
+ See also: {END}  {SAVE}  {CLOSE}
+
+<TAB>
+TAB function
+ Moves to a column in a PRINT list.
+
+ Form:
+   TAB(n)
+
+ Used in a {PRINT} or {LPRINT} list, or PRINT #: moves to column
+ n, 1 at the left. If the cursor is already past it, a new line
+ is started first. It isn't a function elsewhere.
+
+ Example:
+   10 PRINT "Name"; TAB(20); "Age"
+
+ On the OO-2: n is 1 to 255; a negative n, 0, or one past 255 is
+ Illegal function call, where a PC's GW-BASIC goes on with another
+ column.
+
+ See also: {SPC}  {POS}  {PRINT}
+
+<TAN>
+TAN function
+ The tangent of an angle in radians.
+
+ Form:
+   TAN(x)
+
+ Gives the tangent of x, an angle in radians. Degrees times
+ 3.141593 / 180 are radians.
+
+ Example:
+   10 PI = 4 * ATN(1)
+   20 PRINT TAN(PI / 4)           ' prints 1
+
+ On the OO-2: TAN is single precision, even of a double precision
+ number.
+
+ See also: {SIN}  {COS}  {ATN}  {Numbers}
+
+<THEN>
+THEN keyword
+ Begins what IF does when its condition is true.
+
+ Form:
+   IF condition THEN statements [ELSE statements]
+   IF condition THEN line [ELSE line]
+
+ After THEN come the statements to run, or a line number to go
+ to. See {IF}.
+
+ Example:
+   10 INPUT A
+   20 IF A > 0 THEN PRINT "Positive" ELSE PRINT "Not positive"
+
+ See also: {IF}  {ELSE}  {GOTO}  {Relational}
+
+<TIME$>
+TIME$ statement and function
+ The time of day, as a string; or sets the clock.
+
+ Form:
+   TIME$
+   TIME$ = s$
+
+ TIME$ gives the time as "hh:mm:ss", the hours 00 to 23. TIME$ =
+ sets the clock, from "hh", "hh:mm" or "hh:mm:ss"; a part left
+ off is 0. A time that isn't one is Illegal function call.
+
+ Example:
+   10 PRINT TIME$
+   20 TIME$ = "14:30"
+
+ On the OO-2: setting the time sets the hour and the minute; the
+ clock's seconds become 0.
+
+ See also: {DATE$}  {TIMER}
+
+<TIMER>
+TIMER statement and function
+ The seconds since midnight; or turns the timer's trap on and off.
+
+ Form:
+   TIMER
+   TIMER ON  or  TIMER OFF  or  TIMER STOP
+
+ TIMER gives the seconds since midnight, with a fraction. TIMER
+ ON lets {ON} TIMER(n) GOSUB trap every n seconds; TIMER OFF
+ stops it; TIMER STOP holds a trap until TIMER ON.
+
+ Example:
+   10 T = TIMER
+   20 FOR I = 1 TO 1000: NEXT
+   30 PRINT TIMER - T; "seconds"
+
+ On the OO-2: TIMER counts to the millisecond, as far as a single
+ precision number holds it. The first TIMER, and the first after
+ the clock is set, may wait up to a second for the clock.
+
+ See also: {TIME$}  {RANDOMIZE}  {ON}  {Events}
+
+<TO>
+TO keyword
+ Gives FOR's last value.
+
+ Form:
+   FOR v = first TO last [STEP s]
+
+ The loop goes on while the counter hasn't passed last. See
+ {FOR}.
+
+ Example:
+   10 FOR I = 1 TO 5: PRINT I;: NEXT    ' prints 1  2  3  4  5
+
+ See also: {FOR}  {STEP}  {NEXT}
+
+<TROFF>
+TROFF statement
+ Turns line tracing off.
+
+ Form:
+   TROFF
+
+ Ends what {TRON} began.
+
+ Example:
+   10 TRON
+   20 A = 1
+   30 TROFF
+
+ See also: {TRON}  {STOP}
+
+
+<TRON>
+TRON statement
+ Turns line tracing on.
+
+ Form:
+   TRON
+
+ While tracing is on, each line's number is printed in brackets
+ as the line runs, so the program's path can be followed. {TROFF}
+ turns it off; so does NEW. It may be typed at Ok or put in the
+ program.
+
+ Example:
+   10 TRON
+   20 FOR I = 1 TO 2: PRINT I: NEXT
+   30 TROFF
+
+ See also: {TROFF}  {STOP}  {CONT}
+
+<USING>
+USING keyword
+ Prints numbers and strings by a format: PRINT USING.
+
+ Form:
+   PRINT [#n,] USING format$; list
+   LPRINT USING format$; list
+
+ The format's characters, for numbers:
+   #     a digit's place
+   .     the decimal point
+   +     at the start or the end: the sign, + or -
+   -     at the end: a minus after a negative number
+   **    fills the places before the number with *
+   $$    a $ just before the number
+   **$   both
+   ,     before the point: a comma every three digits
+   ^^^^  at the end: the number with an exponent
+ For strings:
+   !     the string's first character
+   \  \  as many characters as the backslashes and the spaces
+         between them, 2 or more
+   &     the whole string
+ _ prints the next character as it is; any other character is
+ printed as it is. A number too big for its field is printed
+ whole, with a % before it. The format is used again for the
+ list's further items.
+
+ Example:
+   10 PRINT USING "###.##"; 3.14159       '   3.14
+   20 PRINT USING "$$#,###.##"; 1234.5    ' $1,234.50
+   30 PRINT USING "! & !"; "Ann"; "Bee"; "Cy"
+
+ See also: {PRINT}  {LPRINT}  {STR$}  {Strings}
+
+<USR>
+USR function
+ Calls a machine code routine, with a value, for a value.
+
+ Form:
+   USR[n](x)
+
+ Calls the routine whose address {DEF USR} n set, n 0 to 9 (0
+ when not given), with x, and gives the value the routine leaves.
+ The routine must be loaded first, by {POKE} or {BLOAD}.
+
+ Example:
+   10 DEF SEG: DEF USR0 = &HF000
+   20 PRINT USR0(5)
+
+ On the OO-2: the routine is 65816 code in BASIC's own 64 KB, run
+ under DEF SEG alone or DEF SEG=0 (any other segment is Illegal
+ function call). It is called by JSL and must return by RTL. A
+ holds x's type (2 integer, 3 string, 4 single, 8 double) and x
+ is in the direct page at $2C; the result goes where x was.
+
+ See also: {DEF USR}  {CALL}  {VARPTR}  {DEF SEG}
+
+<VAL>
+VAL function
+ The number a string holds.
+
+ Form:
+   VAL(s$)
+
+ Reads s$ as a number, as it would be typed, and gives it. Spaces
+ are skipped, and reading stops at the first character that
+ can't be part of the number; if none can, it gives 0. &H and &O
+ numbers are read too.
+
+ Example:
+   10 PRINT VAL("  42 apples") + 1   ' prints 43
+   20 PRINT VAL("&HFF")              ' prints 255
+
+ See also: {STR$}  {ASC}  {INPUT}  {Strings}
+
+<VARPTR>
+VARPTR function
+ Where a variable, or a file's block, is in memory.
+
+ Form:
+   VARPTR(variable)
+   VARPTR(#n)
+   VARPTR$(variable)
+
+ VARPTR gives the address of a variable's value; for a string,
+ of its descriptor: its length, then its text's address, low byte
+ first. For an array element, the element's. VARPTR(#n) gives the
+ address of file n's control block. VARPTR$ gives a 3-byte
+ string: the variable's type, then its address, low byte first,
+ for {PLAY} and {DRAW}'s X and =. A variable that doesn't exist
+ yet is Illegal function call. Arrays move when a new simple
+ variable is made, so make those first.
+
+ Example:
+   10 A% = 258: P = VARPTR(A%)
+   20 DEF SEG: PRINT PEEK(P); PEEK(P + 1)   ' prints 2  1
+   30 M$ = "CDE": PLAY "X" + VARPTR$(M$)
+
+ On the OO-2: the addresses are in BASIC's own 64 KB, for DEF SEG
+ alone or DEF SEG=0.
+
+ See also: {PEEK}  {POKE}  {CALL}  {USR}  {Variables}
+
+<VIEW>
+VIEW statement
+ Makes a part of the screen the place where graphics are drawn.
+
+ Form:
+   VIEW [[SCREEN] (x1, y1)-(x2, y2) [, [fill] [, border]]]
+
+ Sets a viewport: the rectangle with those corners, in pixels.
+ Drawing outside it is clipped. Without SCREEN, points are
+ measured from the viewport's top left corner; with SCREEN, from
+ the screen's. fill colours the viewport; border draws a line
+ round it. VIEW alone makes the whole screen the viewport again.
+
+ Example:
+   10 SCREEN 1
+   20 VIEW (60, 40)-(260, 160), 1, 3
+   30 CIRCLE (100, 60), 80, 2
+
+ On the OO-2: CLS in a viewport clears the viewport alone, and
+ leaves the text. RUN, CLEAR, NEW and a change of mode end VIEW.
+
+ See also: {WINDOW}  {PMAP}  {CLS}  {SCREEN}  {Graphics}
+
+<WAIT>
+WAIT statement
+ Waits for a value on an input port.
+
+ Form:
+   WAIT port, a [, b]
+
+ On a PC it holds the program until the byte read from the port,
+ XORed with b and ANDed with a, isn't 0.
+
+ Example:
+   10 WAIT &H3DA, 8
+
+ On the OO-2: WAIT is Illegal function call. The hardware is
+ OODOS's, and a program doesn't reach the ports.
+
+ See also: {INP}  {OUT}  {Error 5}
+
+<WEND>
+WEND statement
+ Ends a WHILE loop.
+
+ Form:
+   WEND
+
+ Goes back to the {WHILE} that began the loop, which tests its
+ condition again. A WEND with no WHILE is WEND without WHILE.
+
+ Example:
+   10 I = 1
+   20 WHILE I <= 3: PRINT I: I = I + 1
+   30 WEND
+
+ See also: {WHILE}  {FOR}  {Error 30}
+
+<WHILE>
+WHILE statement
+ Repeats statements while a condition is true.
+
+ Form:
+   WHILE condition
+   ...
+   WEND
+
+ If the condition is true (not 0), the statements up to {WEND}
+ run, and the condition is tested again; when it is false, the
+ program goes on after the WEND. Loops may be nested; each WEND
+ ends the nearest WHILE. A WHILE with no WEND is WHILE without
+ WEND.
+
+ Example:
+   10 N = 1
+   20 WHILE N < 100: N = N * 2: WEND
+   30 PRINT N                     ' prints 128
+
+ See also: {WEND}  {FOR}  {IF}  {Relational}  {Error 29}
+
+<WIDTH>
+WIDTH statement
+ Sets the screen's width, or a file's or a device's line length.
+
+ Form:
+   WIDTH n [, m]
+   WIDTH #f, n
+   WIDTH device$, n
+
+ WIDTH n sets the screen to 40 or 80 columns, clearing it. In
+ SCREEN 1 or 2, 40 chooses SCREEN 1 and 80 SCREEN 2. WIDTH #f
+ sets the line length of open file f; WIDTH device$, as
+ "COM2:", that of the device for the next OPEN. A line length
+ of 255 means lines are never broken.
+
+ Example:
+   10 WIDTH 40
+   20 WIDTH 80, 30
+
+ On the OO-2: m sets the rows, 25 or 30; with 25 the text sits in
+ the middle of the screen, the bands round it in the border's
+ colour. SCREEN 1 and 2 have 25 rows only, SCREEN 10 to 13 30.
+ WIDTH 80 in SCREEN 10 is SCREEN 11, and 40 in 11 is SCREEN 10.
+ In the console, WIDTH is Advanced feature.
+
+ See also: {SCREEN}  {COLOR}  {LOCATE}  {OPEN}
+
+<WINDOW>
+WINDOW statement
+ Sets the coordinates that graphics use.
+
+ Form:
+   WINDOW [[SCREEN] (x1, y1)-(x2, y2)]
+
+ Maps the corners given onto the viewport, so points are in
+ these units, not pixels. Without SCREEN, y grows upward, as on a
+ graph; with SCREEN, downward, as the screen's pixels. WINDOW
+ alone goes back to pixels. {PMAP} converts between the two.
+
+ Example:
+   10 SCREEN 2: WINDOW (-1, -1)-(1, 1)
+   20 LINE (-1, 0)-(1, 0): LINE (0, -1)-(0, 1)
+   30 CIRCLE (0, 0), 0.5
+
+ On the OO-2: RUN, CLEAR, NEW and a change of mode end WINDOW.
+
+ See also: {VIEW}  {PMAP}  {POINT}  {Graphics}
+
+<WRITE>
+WRITE statement
+ Shows values, or writes them to a file, separated by commas.
+
+ Form:
+   WRITE [list]
+   WRITE #n, list
+
+ As {PRINT}, but with a comma between the items, strings in
+ quotes, and no space before a positive number. WRITE # writes
+ lines that {INPUT} # reads back item by item. WRITE alone
+ prints an empty line.
+
+ Example:
+   10 OPEN "PEOPLE.TXT" FOR OUTPUT AS #1
+   20 WRITE #1, "Ann", 31         ' "Ann",31
+   30 CLOSE #1
+
+ See also: {PRINT}  {INPUT}  {OPEN}  {Files|Disk files}
+
+<XOR>
+XOR operator
+ Exclusive or: true when one side is true, but not both.
+
+ Form:
+   a XOR b
+
+ Works on the bits of two integers, -32768 to 32767: each bit of
+ the result is 1 where the two bits differ. A number outside that
+ range is Overflow. With conditions (true -1, false 0) it is true
+ when exactly one is true.
+
+ Example:
+   10 PRINT 12 XOR 10             ' prints 6
+   20 IF (A > 0) XOR (B > 0) THEN PRINT "One is positive"
+
+ See also: {AND}  {OR}  {NOT}  {EQV}  {Logical}  {PUT}
+
+; ---- the errors
+<Errors>
+[>>]<Errors 2>
+OOBASIC's errors, 1 to 30
+ ERR gives an error's number, ERL its line; ON ERROR GOTO lets
+ a program handle errors itself. Run from the IDE, an error
+ stops the run and the cursor goes to its line.
+
+ {1 NEXT without FOR|Error 1}               {16 String formula too complex|Error 16}
+ {2 Syntax error|Error 2}                   {17 Can't continue|Error 17}
+ {3 RETURN without GOSUB|Error 3}           {18 Undefined user function|Error 18}
+ {4 Out of data|Error 4}                    {19 No RESUME|Error 19}
+ {5 Illegal function call|Error 5}          {20 RESUME without error|Error 20}
+ {6 Overflow|Error 6}                       {21 Unprintable error|Error 21}
+ {7 Out of memory|Error 7}                  {22 Missing operand|Error 22}
+ {8 Undefined line number|Error 8}          {23 Line buffer overflow|Error 23}
+ {9 Subscript out of range|Error 9}         {24 Device timeout|Error 24}
+ {10 Duplicate definition|Error 10}          {25 Device fault|Error 25}
+ {11 Division by zero|Error 11}              {26 FOR without NEXT|Error 26}
+ {12 Illegal direct|Error 12}                {27 Out of paper|Error 27}
+ {13 Type mismatch|Error 13}                 {29 WHILE without WEND|Error 29}
+ {14 Out of string space|Error 14}           {30 WEND without WHILE|Error 30}
+ {15 String too long|Error 15}
+
+ Next: {Errors 50 to 76|Errors 2}
+
+<Errors 2>
+[<<]<Errors>
+OOBASIC's errors, 50 to 76
+ ERR gives an error's number, ERL its line; ON ERROR GOTO lets
+ a program handle errors itself. Run from the IDE, an error
+ stops the run and the cursor goes to its line.
+
+ {50 Field overflow|Error 50}                {66 Direct statement in file|Error 66}
+ {51 Internal error|Error 51}                {67 Too many files|Error 67}
+ {52 Bad file number|Error 52}               {68 Device unavailable|Error 68}
+ {53 File not found|Error 53}                {69 Communication buffer overflow|Error 69}
+ {54 Bad file mode|Error 54}                 {70 Disk write protect|Error 70}
+ {55 File already open|Error 55}             {71 Disk not ready|Error 71}
+ {57 Device I/O error|Error 57}              {72 Disk media error|Error 72}
+ {58 File already exists|Error 58}           {73 Advanced feature|Error 73}
+ {61 Disk full|Error 61}                     {74 Rename across disks|Error 74}
+ {62 Input past end|Error 62}                {75 Path/file access error|Error 75}
+ {63 Bad record number|Error 63}             {76 Path not found|Error 76}
+ {64 Bad file name|Error 64}
+
+ See also: {ON ERROR}  {ERR}  {ERL}  {ERROR}
+
+<Error 1>
+NEXT without FOR (error 1)
+ A NEXT was reached with no FOR loop running, or it names a
+ variable that isn't a running loop's.
+
+ See also: {FOR}  {NEXT}
+
+<Error 2>
+Syntax error (error 2)
+ A line isn't BASIC as OOBASIC reads it: a keyword misspelt, a
+ bracket or quote missing, an operator out of place, or a word
+ OOBASIC hasn't got. Run from the IDE, the run ends and the
+ cursor goes to the statement.
+
+ See also: {Lines}
+
+<Error 3>
+RETURN without GOSUB (error 3)
+ A RETURN was reached with no GOSUB to return to: often a
+ subroutine the program ran into from the line before. Put END
+ or GOTO before the subroutines.
+
+ See also: {GOSUB}  {RETURN}
+
+<Error 4>
+Out of data (error 4)
+ READ found no more items in the program's DATA statements.
+ RESTORE starts them again.
+
+ See also: {READ}  {DATA}  {RESTORE}
+
+<Error 5>
+Illegal function call (error 5)
+ A value is out of range for what it was given to: a negative
+ square root, a log of 0, a string position of 0, a screen
+ position off the screen, and many more. On the OO-2 it is also
+ what a statement for missing hardware gives (INP, OUT, WAIT).
+
+ See also: {Numbers}
+
+<Error 6>
+Overflow (error 6)
+ A number is too large for its type: past 32767 for an integer,
+ or about 1.7E+38 for the others. On the OO-2 ON ERROR can trap
+ it.
+
+ See also: {Numbers}  {Variables}
+
+<Error 7>
+Out of memory (error 7)
+ The program, its variables and its arrays, or the nesting of
+ FOR, GOSUB and brackets, need more memory than there is. FRE(0)
+ says how much is left.
+
+ See also: {FRE}  {CLEAR}  {ERASE}
+
+<Error 8>
+Undefined line number (error 8)
+ A GOTO, GOSUB, THEN, ELSE, RESTORE, RUN or the like names a line
+ that isn't in the program. In the IDE, Renumber reports such
+ references too.
+
+ See also: {GOTO}  {GOSUB}  {RENUM}
+
+<Error 9>
+Subscript out of range (error 9)
+ An array's subscript is below the first element or past the
+ last: past 10 for an array with no DIM, or past the size DIM
+ gave.
+
+ See also: {DIM}  {OPTION}
+
+<Error 10>
+Duplicate definition (error 10)
+ DIM of an array that already exists (an array is made the first
+ time it is used, too), or OPTION BASE after arrays are made.
+
+ See also: {DIM}  {ERASE}  {OPTION}
+
+<Error 11>
+Division by zero (error 11)
+ A number divided by 0, or 0 raised to a negative power. The
+ result is the largest number, with the sign it would have had.
+ On the OO-2 ON ERROR can trap it.
+
+ See also: {Arithmetic}
+
+<Error 12>
+Illegal direct (error 12)
+ A statement that only works in a program (DEF FN, for one) was
+ typed at OOBASIC's prompt with no line number.
+
+ See also: {Lines}  {DEF FN}
+
+<Error 13>
+Type mismatch (error 13)
+ A string was given where a number belongs, or a number where a
+ string belongs: A = "X", or LEFT$(5, 1).
+
+ See also: {Variables}  {Strings}
+
+<Error 14>
+Out of string space (error 14)
+ The strings fill the memory left for them. FRE("") tidies the
+ string space and says what is free; CLEAR sets aside more.
+
+ See also: {FRE}  {CLEAR}
+
+<Error 15>
+String too long (error 15)
+ A string would be longer than 255 characters.
+
+ See also: {Strings}
+
+<Error 16>
+String formula too complex (error 16)
+ An expression of strings is too long or too nested to work out.
+ Split it into steps, with variables between.
+
+ See also: {Strings}
+
+<Error 17>
+Can't continue (error 17)
+ CONT can't go on: the program was changed after it stopped, or
+ it ended, or never ran.
+
+ See also: {CONT}  {STOP}
+
+<Error 18>
+Undefined user function (error 18)
+ FN names a function no DEF FN has made yet. The DEF FN must run
+ before the function is used.
+
+ See also: {DEF FN}  {FN}
+
+<Error 19>
+No RESUME (error 19)
+ An ON ERROR routine reached the end of the program without a
+ RESUME.
+
+ See also: {ON ERROR}  {RESUME}
+
+<Error 20>
+RESUME without error (error 20)
+ RESUME was reached with no error being handled: often an error
+ routine the program ran into from the line before.
+
+ See also: {RESUME}  {ON ERROR}
+
+<Error 21>
+Unprintable error (error 21)
+ An error has no message: ERROR gave it a number OOBASIC has no
+ message for.
+
+ See also: {ERROR}
+
+<Error 22>
+Missing operand (error 22)
+ An expression ends where a value should follow: A = 3 +.
+
+ See also: {Arithmetic}
+
+<Error 23>
+Line buffer overflow (error 23)
+ A line typed or read is longer than 255 characters.
+
+ See also: {Lines}
+
+<Error 24>
+Device timeout (error 24)
+ On COM2: a watched line was down when it was opened, or a write
+ waited past its time.
+
+ See also: {OPEN}  {COM}
+
+<Error 25>
+Device fault (error 25)
+ On COM2: DSR or CD was lost while reading.
+
+ See also: {OPEN}  {COM}
+
+<Error 26>
+FOR without NEXT (error 26)
+ A FOR loop has no NEXT to end it.
+
+ See also: {FOR}  {NEXT}
+
+<Error 27>
+Out of paper (error 27)
+ The printer says it has no paper. The OO-2 has no printer yet,
+ so this isn't seen.
+
+ See also: {LPRINT}
+
+<Error 29>
+WHILE without WEND (error 29)
+ A WHILE has no WEND to end its loop.
+
+ See also: {WHILE}  {WEND}
+
+<Error 30>
+WEND without WHILE (error 30)
+ A WEND was reached with no WHILE loop running.
+
+ See also: {WHILE}  {WEND}
+
+<Error 50>
+Field overflow (error 50)
+ FIELD names more bytes than a record of the file has (its LEN).
+
+ See also: {FIELD}  {OPEN}
+
+<Error 51>
+Internal error (error 51)
+ Something went wrong inside OOBASIC itself. It isn't the
+ program's fault; it is worth reporting.
+
+ See also: {Errors}
+
+<Error 52>
+Bad file number (error 52)
+ A file number isn't open, or is outside 1 to 3.
+
+ See also: {OPEN}  {CLOSE}  {Files|Disk files}
+
+<Error 53>
+File not found (error 53)
+ No file of that name is there: LOAD, OPEN for input, KILL, NAME
+ and the rest. Check the name, its folder and its volume.
+
+ See also: {Files|Disk files}  {FILES}
+
+<Error 54>
+Bad file mode (error 54)
+ The file isn't open for what was asked: PRINT # to a file open
+ for input, GET on a sequential file, or LOAD of a data file.
+
+ See also: {OPEN}  {Files|Disk files}
+
+<Error 55>
+File already open (error 55)
+ The file is open already: OPEN of it again, or KILL or NAME of an
+ open file. CLOSE it first.
+
+ See also: {OPEN}  {CLOSE}
+
+<Error 57>
+Device I/O error (error 57)
+ A device failed: on COM2, a framing error or a break.
+
+ See also: {COM}
+
+<Error 58>
+File already exists (error 58)
+ NAME was given a new name that another file has already.
+
+ See also: {NAME}
+
+<Error 61>
+Disk full (error 61)
+ The volume has no room for more. The file is written as far as
+ it went.
+
+ See also: {FILES}  {KILL}
+
+<Error 62>
+Input past end (error 62)
+ INPUT #, LINE INPUT # or INPUT$ read past a file's end. EOF tells
+ when the end is reached. On the OO-2, also reading a file open
+ for output or append.
+
+ See also: {EOF}  {INPUT}
+
+<Error 63>
+Bad record number (error 63)
+ A record number for GET or PUT is 0 or too large.
+
+ See also: {GET}  {PUT}
+
+<Error 64>
+Bad file name (error 64)
+ The name isn't one the volume takes: too long or with a wrong
+ character on a CP/M volume, or a device's options that aren't
+ right.
+
+ See also: {Files|Disk files}
+
+<Error 66>
+Direct statement in file (error 66)
+ A program file being loaded holds a line with no line number.
+ The IDE's line checks catch this before a run.
+
+ See also: {LOAD}  {Checking lines|Line tools}
+
+<Error 67>
+Too many files (error 67)
+ The folder or volume can hold no more entries.
+
+ See also: {Files|Disk files}
+
+<Error 68>
+Device unavailable (error 68)
+ The device isn't there: on the OO-2, COM1: (the console's), LPT1:
+ and the printer statements.
+
+ See also: {COM}  {LPRINT}
+
+<Error 69>
+Communication buffer overflow (error 69)
+ COM2: bytes came faster than the program took them, and some
+ were lost.
+
+ See also: {COM}
+
+<Error 70>
+Disk write protect (error 70)
+ The volume can't be written.
+
+ See also: {Files|Disk files}
+
+<Error 71>
+Disk not ready (error 71)
+ The card or volume isn't ready.
+
+ See also: {Files|Disk files}
+
+<Error 72>
+Disk media error (error 72)
+ The card couldn't be read or written where it was asked.
+
+ See also: {Files|Disk files}
+
+<Error 73>
+Advanced feature (error 73)
+ The statement isn't in this BASIC, or needs what isn't there:
+ on the OO-2, the screen's statements when OOBASIC runs in the
+ console, and the statements MOTOR and IOCTL.
+
+ See also: {MOTOR}  {IOCTL}
+
+<Error 74>
+Rename across disks (error 74)
+ NAME can't move a file from one volume to another.
+
+ See also: {NAME}
+
+<Error 75>
+Path/file access error (error 75)
+ The path can't be used so: a folder opened as a file, MKDIR of a
+ name that is there, or RMDIR of a folder with files in it.
+
+ See also: {MKDIR}  {RMDIR}  {Files|Disk files}
+
+<Error 76>
+Path not found (error 76)
+ A folder in the path isn't there.
+
+ See also: {CHDIR}  {Files|Disk files}

@@ -35,7 +35,8 @@ once. The bytes:
 **The BASIC IDE**, `BASIC.APP` (typed `BASIC`), is a full-screen editor on D-Flat that runs the program in OOBASIC
 by F5 and, on an error, `STOP` or ^C, puts the cursor on the line and statement where it stopped; it checks the
 lines (F7), renumbers them as `RENUM` does, numbers new lines as `AUTO` does, and has the clipboard, Find and Replace,
-and Go to line ([docs/basic-ide.md](docs/basic-ide.md); its source is `ide/`). It is built from oodos's D-Flat by `make ide`, and is
+and Go to line; F1 opens help on the word at the cursor, from a help file of a page for each keyword and error
+([docs/basic-ide.md](docs/basic-ide.md); its source is `ide/`). It is built from oodos's D-Flat by `make ide`, and is
 not yet on OODOS's card.
 
 The version for the OO-1 (a 65C02 computer, OODOS 1.x) is finished, at the tag **`oobasic-1.0`**.
@@ -83,4 +84,5 @@ is and whether it is Microsoft's, partly or not at all.
 | `OOBASIC.INC`, `OOBASIC.CFG` | the definitions every file includes (partly Microsoft's); the memory layout |
 | `VGA8X16.BIN` | the font |
 
-`ide/` is the IDE, `BASIC.APP`, a separate program in C (`basic.c`, and `renum.c` its `RENUM`) with its own Makefile. `demos/` has BASIC programs to try, `test/` the tests, `tools/` what the build runs, and `docs/` the font's licence.
+`ide/` is the IDE, `BASIC.APP`, a separate program in C (`basic.c`, and `renum.c` its `RENUM`) with its own Makefile,
+and its help (`help.txt`, which `help.py` checks against OOBASIC's own tables). `demos/` has BASIC programs to try, `test/` the tests, `tools/` what the build runs, and `docs/` the font's licence.
