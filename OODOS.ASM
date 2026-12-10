@@ -8,7 +8,9 @@
 .export FIB, FSCHD, FSCLOS, FSCWD, FSCWDA, FSDEL, FSINFO, FSMKD, FSNEXT, FSOPEN, FSPOS, FSREAD, FSRENM, FSROOM
 .export FSSEEK, FSSTAT, FSTRUN, FSWRIT, IOADR, IOCNT, IODONE, IOPOS, MSGET, OSA, OSF, OSR, OSX, OSY, PATHA, PATHB
 .export CLKGET, TOCONS, CLKSET, VOLINF, WSBUF, YIELD, YLDINI
+.export IDEADR, IDEFIL, IDENL, IDEON, IDERDY, IDEWHY
 .import OSVB, SCRMOD, TXLEN, YLD
+.import B_EVP816, CLSALL, ERRMSG, ERRTXT, EVWAIT, KYBGET, KYBQIN, KYBQOUT, OLDLIN, OLDTXT, SYSTME, TXSYNC
 
 BP              = $FE                  ; CONRDL's and the clock's pointer: the page's last 2 bytes, no one else's
 DAY2000         = 8036                 ; 2000-01-01, OODOS 1.x's day count (1978-01-01 day 1)
@@ -26,7 +28,7 @@ DAY2000         = 8036                 ; 2000-01-01, OODOS 1.x's day count (1978
 ;   CONOUT  A shown                              CONST   A not 0 if a key is waiting
 ;   CONKEY  A the key waiting, or 0 if none      CONRDL  a line typed, into the buffer at A (low) and X
 ;   LPTOUT  A to the printer: there is none, so nothing
-;   OSEXIT  the program's end: never returns
+;   OSEXIT  the program's end, its exit code XCODE (0 but under the IDE's hook, below): never returns
 ;
 ; CONRDL's buffer: its size, then the count (filled in), then the characters, of which those there already, to a 0, are
 ; taken as if typed, when the first key is. They are echoed; Backspace, DEL, ^U and ^X rub out; CR ends it, and ^C, which
@@ -53,7 +55,7 @@ CONKEY:         PHP
 :               PLP
 LPTOUT:         RTS
 
-OSEXIT:         LDA     #0
+OSEXIT:         LDA     f:XCODE
                 OSC     OS_EXIT
 
 CONRDL:         PHP
@@ -201,6 +203,261 @@ TOCONS:         BIT     SCRMOD
                 STZ     OSY+1
                 JMP     OSX
 @x:             RTS
+
+; --- The IDE's hook (docs/basic-ide.md, section 2) -------------------------------------------------------------------
+;
+; OOBASIC run with -I:address (GWINIT.ASM) is run by the IDE, which gives the address of a block of its own, IDEBLK
+; bytes, for the result. It zeroes the block before each run, so a block without "OB" is a run that never ended
+; here: Pause ended OOBASIC, or it was one without the hook.
+;
+;   0  2  "OB"                                 5  2  the line: ERL, or where ^C or STOP stopped; $FFFF none
+;   2  1  the block's version, IDEVER          7  2  the statement in that line, 1 for the first; 0 none
+;   3  1  how it ended (IW_, OOBASIC.INC)      9 41  the message as OOBASIC says it, 0-ended ("Type mismatch",
+;   4  1  the error's number (ERR), or 0               "Break"); none at an end
+;                                             50 14  zeros
+;
+; The statement: in the line as stored, the ":"s outside strings before it, plus 1 (CRUNCH stores ELSE with a ":"
+; before it, so ELSE starts a statement too).
+;
+;   IDERDY  READY's (GWMAIN.ASM), where it would say "Ok": with the hook, the block filled, "Press any key to return
+;           to the IDE", a key waited for, then the end as SYSTEM's, files closed (never back). Without it, back.
+;   IDEFIL  the block filled from IDEWHY, which is also the exit code (XCODE); SYSTEM's (GIODSK.ASM). Without the
+;           hook nothing. A, X and Y used, and the pseudo-registers: only on the way out.
+;   IDENL   the program named on the command line not loaded (GWMAIN.ASM ERRFIN): IDEFIL, IW_NOLOAD.
+IDEBLK          = 64
+IDEVER          = 1
+IDEMSZ          = 41
+
+IDERDY:         LDA     f:IDEON
+                BNE     :+
+                RTS
+:               JSR     IDEFIL
+                LDA     #<IDEPRS
+                STA     PTR
+                LDA     #>IDEPRS
+                STA     PTR+1
+                JSR     STROUTC
+                JSR     IDEKEY
+                JSR     CLSALL
+                JMP     SYSTME
+
+IDENL:          LDA     #IW_NOLOAD
+                STA     f:IDEWHY
+IDEFIL:         LDA     f:IDEON
+                BNE     :+
+                RTS
+:               LDA     f:IDEADR       ; [T0]: the block
+                STA     T0
+                LDA     f:IDEADR+1
+                STA     T1
+                LDA     f:IDEADR+2
+                STA     T2
+                LDY     #IDEBLK - 1
+                LDA     #0
+@z:             STA     [T0],Y
+                DEY
+                BPL     @z
+                LDY     #0
+                LDA     #'O'
+                STA     [T0],Y
+                INY
+                LDA     #'B'
+                STA     [T0],Y
+                INY
+                LDA     #IDEVER
+                STA     [T0],Y
+                INY
+                LDA     f:IDEWHY
+                STA     f:XCODE
+                STA     [T0],Y
+                LDX     #$FF           ; RB the line, none; RC the statement, none
+                STX     RBL
+                STX     RBH
+                STZ     RCL
+                STZ     RCH
+                CMP     #IW_ERROR
+                BEQ     @err
+                CMP     #IW_NOLOAD
+                BEQ     @msg
+                CMP     #IW_END
+                BNE     @brk
+                LDA     #<IDENIL       ; an end: no message
+                STA     PTR
+                LDA     #>IDENIL
+                STA     PTR+1
+                BRA     @put
+
+@brk:           LDX     OLDTXT         ; ^C or STOP: CONT's line and text (BIMISC.ASM ENDCON)
+                STX     T3
+                LDX     OLDTXT+1
+                STX     T4
+                CMP     #IW_STOP       ; (STOP's is past it, at the ":" or zero after: the byte before)
+                BNE     @ln
+                DECW    T3
+@ln:            LDA     OLDLIN
+                STA     RBL
+                LDA     OLDLIN+1
+                STA     RBH
+                JSR     IDESTN
+                LDA     #<IDEBRK
+                STA     PTR
+                LDA     #>IDEBRK
+                STA     PTR+1
+                BRA     @put
+
+@err:           LDA     ERRTXT         ; the statement (RESUME's), and ERL
+                STA     T3
+                LDA     ERRTXT+1
+                STA     T4
+                LDA     ERRLIN
+                STA     RBL
+                LDA     ERRLIN+1
+                STA     RBH
+                JSR     IDESTN
+@msg:           LDY     #4             ; ERR, and its message
+                LDA     ERRFLG
+                STA     [T0],Y
+                JSR     ERRMSG
+@put:           LDY     #5
+                LDA     RBL
+                STA     [T0],Y
+                INY
+                LDA     RBH
+                STA     [T0],Y
+                INY
+                LDA     RCL
+                STA     [T0],Y
+                INY
+                LDA     RCH
+                STA     [T0],Y
+                CLC                    ; the message, from PTR (bank A's)
+                LDA     T0
+                ADC     #9
+                STA     T0
+                LDA     T1
+                ADC     #0
+                STA     T1
+                LDA     T2
+                ADC     #0
+                STA     T2
+                LDY     #0
+@m:             LDA     CPTR(PTR),Y
+                BEQ     @x
+                STA     [T0],Y
+                INY
+                CPY     #IDEMSZ - 1
+                BCC     @m
+@x:             RTS
+
+; IDESTN: RC the statement number (IDERDY's) of the text at T3 in line RB; 0 if the line isn't in the program. A
+; statement's text, as NEWSTT keeps it (SAVTXT), starts at the ":" before it, or for a line's first, before the line's
+; text (the zero ending the line before it, or the line's own number, GOTO's): so the ":"s in the line up to T3 and at
+; it. T5 the line, T7 bit 7 in a string. A, X and Y used; back with them 8 bits.
+IDESTN:         STZ     RCL
+                STZ     RCH
+                REP     #$30
+                .a16
+                .i16
+                LDA     TXTTAB
+@l:             STA     T5             ; a line: its link, then its number
+                LDA     (T5)
+                BEQ     @x             ; the program's end: not there
+                LDY     #2
+                LDA     (T5),Y
+                CMP     RBL
+                BEQ     @f
+                LDA     (T5)
+                BRA     @l
+@f:             INC     RCL            ; its first statement
+                LDA     T5
+                CLC
+                ADC     #4
+                CMP     T3
+                BEQ     :+
+                BCS     @x             ; T3 before its text
+:               LDY     #4
+                SEP     #$20
+                .a8
+                STZ     T7
+@c:             REP     #$20           ; the next byte past T3: done
+                .a16
+                TYA
+                CLC
+                ADC     T5
+                CMP     T3
+                BEQ     :+
+                BCS     @x
+:               SEP     #$20
+                .a8
+                LDA     (T5),Y
+                BEQ     @x             ; the line's end
+                INY
+                CMP     #'"'
+                BNE     @q
+                LDA     T7
+                EOR     #$80
+                STA     T7
+                BRA     @c
+@q:             BIT     T7
+                BMI     @c             ; in a string
+                CMP     #':'
+                BNE     @t
+                INC     RCL            ; (a line has fewer than 256)
+                BRA     @c
+@t:             CMP     #REM_TK        ; (' is ":REM'": the rest a remark)
+                BEQ     @x
+                CMP     #$FD           ; $FD, $FE and $FF take the next byte
+                BCS     @1
+                CMP     #' '
+                BCS     @c
+                CMP     #OCTCON        ; the embedded constants' bytes (OOBASIC.INC)
+                BCC     @c
+                CMP     #IN2CON
+                BCC     @2             ; &O, &H, a line's pointer or number
+                BEQ     @1
+                CMP     #INTCON
+                BCC     @c             ; 0 to 9
+                BEQ     @2
+                CMP     #SNGCON
+                BEQ     @4
+                CMP     #DBLCON
+                BNE     @c
+                INY
+                INY
+                INY
+                INY
+@4:             INY
+                INY
+@2:             INY
+@1:             INY
+                BRA     @c
+@x:             SEP     #$30
+                .a8
+                .i8
+                RTS
+
+; IDEKEY: a key waited for, any (^C one too); none typed before counts. On its own screen the events waiting read
+; first (EVP816: the keys to the queue) and the queue emptied, then EVP816's sleeping wait, a key's press; in the
+; console's mode CON_IN's. A, X and Y used.
+IDEKEY:         BIT     SCRMOD
+                BPL     @con
+                JSR     TXSYNC         ; what was said, on the screen
+                JSL     B_EVP816
+                STZ     KYBQIN
+                STZ     KYBQOUT
+@s:             LDA     #1
+                STA     f:EVWAIT
+                JSL     B_EVP816
+                ASL     A
+                BCS     @x             ; ^C
+                JSR     KYBGET
+                BCS     @s
+@x:             RTS
+@con:           JSR     CONKEY
+                CMP     #0
+                BNE     @con
+                OSC     CON_IN
+                RTS
 
 ; YLDINI (START.ASM's start-up): YLD nonzero if group $04's interface is 2 or later (PROC_YIELD's): OS_VERSION
 ; into OSVB, as far as group $04's word. YIELD: INKEY$ with nothing waiting (GIOKYB.ASM): the rest of the slice
@@ -683,6 +940,9 @@ WSBUF:          SEP     #$30           ; (8 bits already: said)
 .rodata
 
 MDAYS:          .byte   31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31
+IDEPRS:         .byte   "Press any key to return to the IDE"
+IDENIL:         .byte   0              ; (IDEPRS's end too)
+IDEBRK:         .byte   "Break", 0
 
 .data
 
@@ -696,6 +956,11 @@ TMB:            .res    TMB_SIZE       ; CLKGET's and CLKSET's date
 DAYS:           .res    2              ;   the day count
 
 .segment "FARRAM"
+
+IDEADR:         .res    3              ; -I:'s address, the IDE's block
+IDEON:          .res    1              ;   nonzero with -I:
+IDEWHY:         .res    1              ; how the run is ending (IW_, OOBASIC.INC)
+XCODE:          .res    1              ; OSEXIT's exit code
 
                 .res    2              ; (PATHCP reads PATHA-2 and -1: in the segment)
 PATHA:          .res    256            ; the name NAMSCN found, as a path, 0-ended
