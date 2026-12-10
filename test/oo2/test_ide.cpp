@@ -752,7 +752,8 @@ namespace
 {
     // Renumber's programs: every kind of reference OOBASIC takes a line number after (GOTO, GOSUB, THEN, ELSE, ON ...
     // GOTO and GOSUB lists, RESTORE, RESUME, ERL comparisons, RUN, RETURN, LIST, DELETE, LLIST and EDIT ranges),
-    // with ON ERROR GOTO 0, words inside names (FNGOTO, GOTO20), references in strings, REM, ' and DATA, and
+    // with ON ERROR GOTO 0, words inside names (FNGOTO, GOTO20), GO SUB with two blanks and GO TO before a digit (no
+    // words: OOBASIC reads them as names, as the source does), references in strings, REM, ' and DATA, and
     // references to lines that aren't there (999; RESUME 0; the 5 of 20.5; 65529). Written as OOBASIC lists them, so
     // the IDE's text and OOBASIC's SAVE ,A can be compared byte for byte.
     const std::vector<std::string> R1 = {
@@ -783,7 +784,8 @@ namespace
         "45 IF X THEN 15 ELSE IF Y THEN 25 ELSE 35",
         "55 GOTO20: X$=\"ELSE 15\"",
         "65 DATA 5, 15: RESTORE 55",
-        "75 GOTO 65529"};
+        "75 GOTO 65529",
+        "85 GO  SUB 35: GO TO45"};
     const std::vector<std::string> R3 = {
         "100 FOR I=1 TO 10", "110 GOSUB 1000", "120 NEXT I", "130 END",
         "1000 PRINT I;", "1010 IF I MOD 2 THEN 1030", "1020 PRINT \"EVEN\";", "1030 RETURN"};

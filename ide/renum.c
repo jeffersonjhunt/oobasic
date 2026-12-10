@@ -5,8 +5,8 @@
  *
  * - A line number follows the words GOTO, GOSUB, THEN, ELSE, RETURN, RESTORE, RESUME, RUN, ERL, LIST, LLIST, DELETE,
  *   EDIT, AUTO and RENUM, and goes on doing so after commas, "-", "=", "<>" and the like (ON X GOTO 10,20,30;
- *   LIST 10-20; IF ERL = 20), until another word, a name, a ":" or the line's end. GO TO and GO SUB, with blanks
- *   between, are GOTO and GOSUB.
+ *   LIST 10-20; IF ERL = 20), until another word, a name, a ":" or the line's end. GO TO, with blanks between, is
+ *   GOTO; GO SUB is GOSUB with one blank between, not with more (GO  SUB 10 is a name, another name and a number).
  * - A word is one only if no letter, digit or "." follows it: GOTO20 is a name, not GOTO and 20. FN and USR are words
  *   whatever follows them.
  * - Nothing is a reference inside a string, after REM or ', or in DATA (to the next ":" outside a string).
@@ -117,13 +117,13 @@ unsigned rn_refs(const char *s, unsigned len, rn_ref ref, void *ctx)
             continue;
         }
         if (isletter(c)) {
-            /* GO TO and GO SUB */
+            /* GO TO, and GO SUB with one blank */
             if (upper(c) == 'G' && i + 2 < len && upper((unsigned char)s[i + 1]) == 'O' && s[i + 2] == ' ') {
                 for (j = i + 3; j < len && s[j] == ' '; j++)
                     ;
                 for (k = j; k < len && isnamechar((unsigned char)s[k]); k++)
                     ;
-                if (is_word(s + j, k - j, "TO") || is_word(s + j, k - j, "SUB")) {
+                if (is_word(s + j, k - j, "TO") || (j == i + 3 && is_word(s + j, k - j, "SUB"))) {
                     err = err == 1 && k - j == 2 ? 2 : 0;
                     state = AFTER_LINE;
                     i = k;
