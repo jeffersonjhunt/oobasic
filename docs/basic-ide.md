@@ -151,7 +151,8 @@ yet; once it does, building from the SDK becomes a third way, not needed for thi
 The licence stays as it is: D-Flat 20 is public domain with credit to Dr. Dobb's Journal, its OO-2 port MIT, and the
 bundle carries D-Flat's `NOTICE` as `DFLAT.TXT` beside oobasic's `LICENSE.TXT`.
 
-`OODOS_PIN` must move to an oodos `main` that has 2.5.1's D-Flat, so the IDE waits for 2.5.1's merge.
+`OODOS_PIN` must move to an oodos `main` that has 2.5.1's D-Flat, so the IDE waits for 2.5.1's merge. **Done in
+milestone 2:** `OODOS_PIN` is oodos `468a84c` (2.5.1, build 45, with the shell 6), a commit of its own.
 
 ## 5. Menus and keys
 
@@ -226,12 +227,60 @@ Each a branch and a merge on the owner's word, the smallest first.
 | | Branch | What | Repo |
 |---|---|---|---|
 | 1 | `feat/ide-hook` | the `-I:` switch, the block, the key before the end; its test; the times of a run and a return measured | oobasic |
-| 2 | `feat/basic-ide` | `BASIC.APP`: the editor, Open and Save, F5, landing on the error; `make ide`; tests 1-4, 6 | oobasic |
-| 3 | `feat/ide-lines` | the checks and sorting, Go to line, AUTO, RENUM; tests 5, 7, 9 | oobasic |
+| 2 | `feat/basic-ide` | `BASIC.APP`: the editor, Open and Save, F5, landing on the error, **and the line checks and sorting** (moved here from 3 by the owner's brief); `make ide`; tests 1-6 | oobasic |
+| 3 | `feat/ide-lines` | Go to line, AUTO, RENUM, Check lines (F7); the status bar's line and column; tests 7, 9 | oobasic |
 | 4 | `feat/ide-help` | `BASIC.HLP`, F1 and the index; test 8 | oobasic |
 | 5 | `feat/basic-app-card` | the card takes `BASIC.APP`; the user's guide; the pin moved | oodos |
 
 Milestone 2 waits for 2.5.1's D-Flat on oodos's `main`; milestone 5 for an OODOS release the owner names.
+
+### Milestone 2, as built
+
+`ide/basic.c` (ours, MIT, started from oodos's MIT demo `DFEDIT`; nothing from EDIT) and `ide/Makefile`; `make ide`
+builds `build/ide/BASIC.APP` from oodos at `OODOS_PIN`. Where it differs from the sections above:
+
+- **Menus:** File (New Ctrl+N, Open... Ctrl+O, Save Ctrl+S, Save as..., Exit Alt+X) and Run (Run F5, Last error F8).
+  Edit, Search, Help, and Run's Check lines, Renumber... and Auto numbers are for milestones 3 and 4. The edit box's
+  own keys work as in any D-Flat program. D-Flat shows F5 and F8 beside their items; it has no names for Ctrl+letter
+  keys, so the File menu shows none (the keys work).
+- **The status bar** says a run's result ("Type mismatch in 20", "Break in 120", "Ended", "Stopped by Break"), a
+  check's fault, and "Saved NAME"; the line, column, insert and changed flags wait for milestone 3. D-Flat's own
+  "F1=Help" and clock are on it; F1 has no help file until milestone 4.
+- **The checks** (section 3) are on Save and Run here, with these messages: "Line number missing", "Line number over
+  65529", "Line too long: 255 characters at most", "Line N appears twice" (the cursor on the second), and "Too many
+  lines for OOBASIC" past 8,000 kept lines. Leading blanks before the number are allowed. When sorting moves the
+  cursor's line, the cursor goes with it.
+- **The statement** is found in the typed line as OOBASIC counts it: after the number, a new statement at each `:`
+  outside strings and at each `ELSE`, none after `REM` or `'`; the cursor goes to the statement's first character.
+  `ELSE` and `REM` are taken as words only where no letter or digit is before them, which is how they are normally
+  written; OOBASIC's own scan of a name with a reserved word inside it can differ.
+- **Files:** a name saved with no `.` gets `.BAS`, as OOBASIC names programs. A trailing ^Z is dropped on opening.
+- **The run:** `RUN.BAS` in the bundle (`BASIC.APP` in the current folder at the start if there is one, else
+  `SYSTEM:/System/Commands/BASIC.APP`, as EDIT finds its own), then `dfp_close`, "Running NAME..." on the console,
+  `PROC_RUN` of OOBASIC with `RUN.BAS -I:address`, `dfp_open`, and `SHOW_WINDOW` to repaint.
+- **A port gap, worked round in the IDE:** after `dfp_close` and `dfp_open`, D-Flat's port keeps its note of what
+  sprites 0 and 1 (the pointer and the cursor) showed, but the new `VID_OPEN` has turned them off, so neither would
+  show again until it moved. The IDE hides and shows both once with `dfp_sync` between. The fix belongs in oodos's
+  `dfp_open` (forget the note); that is oodos's change, for the owner.
+- **On COM1** it says `basic: at text=N`, `opened`/`saved PATH (N bytes)`, `run`, `ran code C how H end E err N line L
+  stmt S` (or `end none`), the times below, and `done`.
+- **Bundle:** `COMMAND.816`, `LICENSE.TXT` (oobasic's `LICENSE`) and `DFLAT.TXT` (D-Flat's `NOTICE`, then oodos's
+  `LICENSE`, which the notice names). `BASIC.HLP` comes with milestone 4.
+- **The tests** (`ob_ide`, `test/oo2/test_ide.cpp`) use a card of their own, `idecard.img` (the shell, `OOBASIC.816`,
+  `BASIC.APP`, and the empty volume `GWV.IMG`), so the other suites don't wait for the IDE's build.
+
+**Measured** (the machine's time, emulated; printed by the tests, not checked): the IDE gives up the screen in 3-17 ms
+(`dfp_close`) and takes it back in about 700 ms (`dfp_open`, which copies the console's font into its own, and the
+repaint). From the key at "Press any key" to the IDE's screen back is 764-796 ms; from F5 to OOBASIC's "Press any key"
+for a short program, 280-350 ms. `BASIC` typed to its screen up: about 1.14 s. The font copy is most of the return;
+the OODOS addition section 1 names (the console's font as a layer's font) would remove it.
+
+**Sizes:** `COMMAND.816` 298,970 bytes on the card (each code bank stored whole). In the CPU's RAM while the IDE runs,
+**added** to what OODOS uses: code `CODE` 32,935 bytes (the IDE's own 12,440, the port and the file dialogs the rest;
+about 31 KB of the bank free), `LIBCODE` 32,085, D-Flat's `CODE2`-`CODE4` 57,238, 59,652 and 55,996; the data
+segment 37,130 of 64 KB (the IDE's own 7,331, its menus most of it); and on the heap the program's text and the
+windows' saved cells. The IDE stays loaded while OOBASIC runs, so its memory and OOBASIC's (about 182 KB **in use
+today**) are both in use then; on the video card the IDE's surfaces are freed before OOBASIC starts.
 
 ## 10. Questions for the owner
 

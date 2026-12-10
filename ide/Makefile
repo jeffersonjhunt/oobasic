@@ -1,0 +1,53 @@
+# BASIC.APP, the OOBASIC IDE (docs/basic-ide.md): basic.c on oodos's D-Flat, built by oocc. OODOS_SRC is an oodos tree
+# (the top Makefile's `make ide` gives the one at its OODOS_PIN); D-Flat and os.lib are built from it into OUT, nothing
+# of it copied here. oocc is the one oodos's tools/toolchain/oocc.sh gives, unless OOCC names another build.
+#
+#   make OODOS_SRC=<oodos> OUT=<dir> [OOCC=<oocc's build>] [OSLIB=<os.lib>]   # OUT/BASIC.APP/, OUT/BASIC.map
+#
+# The bundle: COMMAND.816 (the program), LICENSE.TXT (oobasic's LICENSE) and DFLAT.TXT (D-Flat's NOTICE, then oodos's
+# LICENSE, which the NOTICE names). The IDE writes RUN.BAS into it for each run.
+#
+# basic.c's code goes in CODE, beside the port's and fileopen.c's; D-Flat's own is in CODE2-CODE4 (D-Flat's
+# Makefile). Its warnings fail the build, but pointer-sign's, which D-Flat's menu macros make.
+
+OUT    ?= build
+OOCC   ?= $(shell sh $(OODOS_SRC)/tools/toolchain/oocc.sh)
+DFDIR   = $(OODOS_SRC)/oodos2/dflat
+LIBOUT  = $(abspath $(OUT))/dflat
+OSLIB  ?= $(LIBOUT)/os.lib
+DFLAT   = $(LIBOUT)/dflat.lib
+APP     = $(OUT)/BASIC.APP
+CL65    = $(OOCC)/bin/cl65
+CFLAGS  = -t oodos -O -DOODOS2 -I $(DFDIR) -I $(DFDIR)/port -I $(OODOS_SRC)/oodos2/include -W -pointer-sign
+
+all: $(APP)/COMMAND.816 $(APP)/LICENSE.TXT $(APP)/DFLAT.TXT
+
+check-src:
+	@test -f "$(DFDIR)/dflat.h" || { echo "OODOS_SRC names no oodos tree with D-Flat (oodos2/dflat)" >&2; exit 1; }
+
+# D-Flat's library (and os.lib, unless OSLIB names one), by its own Makefile, which knows when they are up to date.
+$(DFLAT): check-src FORCE
+	$(MAKE) -s -C $(DFDIR) OOCC=$(OOCC) OUT=$(LIBOUT) OSLIB=$(abspath $(OSLIB)) $(DFLAT) \
+	    $(if $(filter $(LIBOUT)/os.lib,$(abspath $(OSLIB))),$(LIBOUT)/os.lib)
+
+$(OUT)/basic.o: basic.c $(DFLAT)
+	@mkdir -p $(OUT)
+	$(CL65) $(CFLAGS) -c -o $@ basic.c 2> $@.warn || { cat $@.warn; exit 1; }
+	@if [ -s $@.warn ]; then cat $@.warn; rm -f $@; exit 1; fi
+
+$(APP)/COMMAND.816: $(OUT)/basic.o $(DFLAT)
+	@mkdir -p $(APP)
+	$(CL65) -t oodos -m $(OUT)/BASIC.map -o $@ $(OUT)/basic.o $(DFLAT) $(abspath $(OSLIB))
+
+$(APP)/LICENSE.TXT: ../LICENSE
+	@mkdir -p $(APP)
+	cp ../LICENSE $@
+
+$(APP)/DFLAT.TXT: check-src
+	@mkdir -p $(APP)
+	{ cat $(DFDIR)/NOTICE; printf '\n\nThe LICENSE the NOTICE names (oodos'"'"'s)\n======================================\n\n'; \
+	  cat $(OODOS_SRC)/LICENSE; } > $@.new && mv $@.new $@
+
+FORCE:
+
+.PHONY: all check-src FORCE

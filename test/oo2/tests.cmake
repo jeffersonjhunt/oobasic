@@ -46,3 +46,33 @@ ob_test(console)
 ob_test(screen SHARES 7 OODOS_FONT="${OODOS_ROOT}/oo2/font/vga8x16.bin")
 ob_test(gfx SHARES 7 OOBASIC_GFX="${OB_TEST}/gfx")
 ob_test(dev OODOS_SCRATCH="${OB_BUILD}")
+
+# The BASIC IDE (docs/basic-ide.md): BASIC.APP built by ide/'s Makefile against this rig's oodos tree (its D-Flat and
+# os.lib, by oocc as the rig's programs are), and its own card, idecard.img: the shell, OOBASIC.816 and BASIC.APP in
+# /System/Commands, and GWV.IMG, the empty OOFS volume, in the FAT root. Only ob_ide uses them.
+set(OB_IDE "${OB_TEST}/../../ide")
+file(GLOB OB_IDE_SOURCES CONFIGURE_DEPENDS "${OB_IDE}/*.c" "${OB_IDE}/Makefile" "${OB_TEST}/../../LICENSE"
+     "${OODOS_ROOT}/oodos2/dflat/*.c" "${OODOS_ROOT}/oodos2/dflat/*.h" "${OODOS_ROOT}/oodos2/dflat/port/*"
+     "${OODOS_ROOT}/oodos2/dflat/NOTICE" "${OODOS_ROOT}/oodos2/dflat/Makefile")
+add_custom_command(
+    OUTPUT "${OB_BUILD}/ide/BASIC.APP/COMMAND.816"
+    COMMAND ${CMAKE_COMMAND} -E env ${OOCC_ENV_VARS} "${OODOS_MAKE}" -s -C "${OB_IDE}" "OODOS_SRC=${OODOS_ROOT}"
+            "OUT=${OB_BUILD}/ide" "OSLIB=${OOCC_BUILD}/oslib/os.lib"
+    DEPENDS ${OB_IDE_SOURCES} "${OOCC_BUILD}/oslib/os.lib" "${OOCC_SH}" "${OOCC_BUILD}/pin.txt"
+    COMMENT "BASIC.APP, the OOBASIC IDE, by oocc (ide/): ob_ide's"
+    VERBATIM)
+add_custom_command(
+    OUTPUT "${OB_BUILD}/idecard.img"
+    COMMAND "${Python3_EXECUTABLE}" -I "${MKSYSCARD}" ${SYSCARD_ARGS} --command "OOBASIC.816=${BASIC_BUILD}/OOBASIC.816"
+            --command "BASIC.APP=${OB_BUILD}/ide/BASIC.APP" --file "GWV.IMG=${FS_IMAGES}/WORK.IMG"
+            "${OB_BUILD}/idecard.img"
+    DEPENDS ${SYSCARD_DEPS} "${BASIC_BUILD}/OOBASIC.816" "${OB_BUILD}/ide/BASIC.APP/COMMAND.816"
+            "${FS_IMAGES}/WORK.IMG"
+    COMMENT "the IDE's card: the shell, OOBASIC.816, BASIC.APP and an empty volume"
+    VERBATIM)
+add_custom_target(ob_idecard DEPENDS "${OB_BUILD}/idecard.img")
+add_dependencies(ob_idecard oo2_card oo2_oofsbin oo2_progs oo2_images oo2_oslib oo2_oobasic)
+oo2_progtest(ob_ide SOURCE "${OB_TEST}/test_ide.cpp" OOBASIC_IDECARD="${OB_BUILD}/idecard.img"
+             OODOS_OOFS="$<TARGET_FILE:oofs.tool>" OODOS_SCRATCH="${OB_BUILD}/idescratch")
+add_dependencies(test_ob_ide ob_idecard oofs.tool)
+add_dependencies(ob_tests test_ob_ide)
