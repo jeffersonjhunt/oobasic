@@ -11,7 +11,8 @@ sent to the console (OUTDO), so it is dropped from PC-BASIC's text.
 
 Where GW-BASIC's 1983 source and PC-BASIC differ, the port keeps the source's behaviour, and
 DIR/NAME.differ is what OOBASIC must print instead: its first line, "# why", says why; the rest is
-the expected text, line by line. NAME.out stays PC-BASIC's, for the record.
+the expected text, line by line. NAME.out stays PC-BASIC's, for the record. (One exception, in
+AGENTS.md: CRUNCH keeps the character after GO SUB and GO  TO, as PC-BASIC does.)
 
 A line "REM @memsize N" in a program puts the top of the string space N bytes past the program's
 end (harness.s's MEMSIZ), so the variables and strings have N bytes: a small space, for the garbage

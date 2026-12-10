@@ -5,8 +5,9 @@
  *
  * - A line number follows the words GOTO, GOSUB, THEN, ELSE, RETURN, RESTORE, RESUME, RUN, ERL, LIST, LLIST, DELETE,
  *   EDIT, AUTO and RENUM, and goes on doing so after commas, "-", "=", "<>" and the like (ON X GOTO 10,20,30;
- *   LIST 10-20; IF ERL = 20), until another word, a name, a ":" or the line's end. GO TO and GO SUB, with blanks
- *   between, are GOTO and GOSUB.
+ *   LIST 10-20; IF ERL = 20), until another word, a name, a ":" or the line's end. GO TO and GO SUB with blanks
+ *   between are GOTO and GOSUB as OOBASIC reads them (go_word): GO SUB10 and GO  TO10 are references to line 10,
+ *   GO  SUB 10 (two blanks) and GO TO10 (one) are not.
  * - A word is one only if no letter, digit or "." follows it: GOTO20 is a name, not GOTO and 20. FN and USR are words
  *   whatever follows them.
  * - Nothing is a reference inside a string, after REM or ', or in DATA (to the next ":" outside a string).
@@ -79,6 +80,37 @@ unsigned long rn_number(const char *s, unsigned len, unsigned *end)
     return v;
 }
 
+/* GO TO or GO SUB at s[i], as OOBASIC reads them: 1 for GOTO, 2 for GOSUB, 0 for neither; *end past it. GO and one
+ * blank; then one character passed over, whatever it is, and any blanks, tabs and line feeds after it; then TO is
+ * GOTO, and UB is GOSUB (after a T that isn't TO's, too): GO SUB10, GO  TO10 (the second blank passed over) and
+ * GO SUBX are words whatever follows. Else GO, one blank and TO is GOTO when no letter, digit or "." follows. */
+static unsigned go_word(const char *s, unsigned i, unsigned len, unsigned *end)
+{
+    unsigned p;
+
+    if (!(i + 3 < len && upper((unsigned char)s[i]) == 'G' && upper((unsigned char)s[i + 1]) == 'O' && s[i + 2] == ' '))
+        return 0;
+    for (p = i + 4; p < len && (s[p] == ' ' || s[p] == '\t' || s[p] == '\n'); p++)
+        ;
+    if (p < len && upper((unsigned char)s[p]) == 'T') {
+        p++;
+        if (p < len && upper((unsigned char)s[p]) == 'O') {
+            *end = p + 1;
+            return 1;
+        }
+    }
+    if (p + 1 < len && upper((unsigned char)s[p]) == 'U' && upper((unsigned char)s[p + 1]) == 'B') {
+        *end = p + 2;
+        return 2;
+    }
+    if (i + 5 <= len && upper((unsigned char)s[i + 3]) == 'T' && upper((unsigned char)s[i + 4]) == 'O' &&
+            !(i + 5 < len && isnamechar((unsigned char)s[i + 5]))) {
+        *end = i + 5;
+        return 1;
+    }
+    return 0;
+}
+
 /* How the scan stands, as to what a digit is: */
 #define AFTER_OTHER 0                   /* a number */
 #define AFTER_LINE  1                   /* a line number */
@@ -117,18 +149,12 @@ unsigned rn_refs(const char *s, unsigned len, rn_ref ref, void *ctx)
             continue;
         }
         if (isletter(c)) {
-            /* GO TO and GO SUB */
-            if (upper(c) == 'G' && i + 2 < len && upper((unsigned char)s[i + 1]) == 'O' && s[i + 2] == ' ') {
-                for (j = i + 3; j < len && s[j] == ' '; j++)
-                    ;
-                for (k = j; k < len && isnamechar((unsigned char)s[k]); k++)
-                    ;
-                if (is_word(s + j, k - j, "TO") || is_word(s + j, k - j, "SUB")) {
-                    err = err == 1 && k - j == 2 ? 2 : 0;
-                    state = AFTER_LINE;
-                    i = k;
-                    continue;
-                }
+            j = go_word(s, i, len, &k);
+            if (j != 0) {
+                err = err == 1 && j == 1 ? 2 : 0;
+                state = AFTER_LINE;
+                i = k;
+                continue;
             }
             for (j = i; j < len && isnamechar((unsigned char)s[j]); j++)
                 ;

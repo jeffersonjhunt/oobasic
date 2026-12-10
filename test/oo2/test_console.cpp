@@ -14,6 +14,7 @@
  *   - the workspace filled (the plan's section 2, the top of the bank): arrays and strings of about 60 KB, read back;
  *   - the clock: DATE$ and TIME$ from the DS3231 as the test set it, set by DATE$ = and TIME$ =, and TIMER;
  *   - the line editor: BS, ^U and ^C;
+ *   - GO TO and GO SUB with blanks, read as GW-BASIC reads them, listed, typed back in and run;
  *   - files (the owner's answer 12 (a)): the OO-1's programs loaded from the CP/M image and run; SAVE and LOAD,
  *     tokenised and ASCII, on both volumes; a long name refused on CP/M; OPEN, PRINT #, INPUT #, APPEND and random
  *     access on both; File already open; CHDIR, MKDIR, RMDIR and FILES on folders, FILES's columns; KILL and NAME;
@@ -381,6 +382,70 @@ TEST(the_line_editor_rubs_out_and_ctrl_c_breaks)
     m.rig.type("\x03");
     REQUIRE(m.until(OK));
     CHECK(has(m.out, "Break in 10"));
+}
+
+namespace
+{
+    /// Program lines typed at the prompt (no Ok after them: they are stored), each echo waited for.
+    void enter(Gw &m, const std::vector<std::string> &lines)
+    {
+        for (const std::string &l : lines)
+        {
+            m.rig.type(l + "\r");
+            REQUIRE(m.until(l + "\r", 10000));
+        }
+    }
+} // namespace
+
+// GO TO and GO SUB with blanks, as CRUNCH reads them (GWMAIN.ASM's "GO " test, and IBMRES.ASM's word "GO TO"):
+// GO, one blank, then TO is GOTO when no letter, digit or "." follows TO; GO, two blanks or more, then TO is GOTO
+// whatever follows; GO, one blank, then SUB is GOSUB whatever follows, and with two blanks it isn't. The character
+// after TO or SUB is kept (OO-2: the source passes over it; AGENTS.md): GO SUB10 is GOSUB 10, as PC-BASIC
+// reads it. Strings and remarks stay as typed; GOX and GOTOX are names. Each listing is PC-BASIC 2.0.7's for the same
+// lines. The listing typed back in lists the same, and the forms run.
+TEST(go_to_and_go_sub_with_blanks_read_as_gw_basic_s_cruncher_reads_them)
+{
+    Gw m;
+    m.start();
+    REQUIRE(m.say("NEW", 60000, "\x15") == "");
+    enter(m, {"10 GO TO10", "20 GO SUB10", "30 GO TO 10", "40 GO SUB 10", "50 GO  TO 10", "60 GO  SUB 10",
+              "70 GOTO10", "80 GOSUB10", "90 GO  TO10", "100 GO  SUB10", "110 PRINT \"GO TO10\":REM GO SUB10",
+              "120 GOX=1", "130 GOTOX", "140 GO TOX", "150 go to10", "160 GO SUBX", "170 ' GO TO 10",
+              "180 X=1:GO TO 10", "190 GO SUB:", "200 GO   TO 10", "210 GO  TOX"});
+    const std::string listed = "10 GO TO10\r\n"     // TO before a digit: GO, then TO
+                               "20 GOSUB 10\r\n"
+                               "30 GOTO 10\r\n"
+                               "40 GOSUB 10\r\n"
+                               "50 GOTO 10\r\n"
+                               "60 GO  SUB 10\r\n"  // two blanks: not GOSUB
+                               "70 GOTO10\r\n"      // a name
+                               "80 GOSUB10\r\n"
+                               "90 GOTO 10\r\n"
+                               "100 GO  SUB10\r\n"
+                               "110 PRINT \"GO TO10\":REM GO SUB10\r\n"
+                               "120 GOX=1\r\n"
+                               "130 GOTOX\r\n"
+                               "140 GO TOX\r\n"
+                               "150 GO TO10\r\n"
+                               "160 GOSUB X\r\n"
+                               "170 ' GO TO 10\r\n"
+                               "180 X=1:GOTO 10\r\n"
+                               "190 GOSUB:\r\n"
+                               "200 GOTO 10\r\n"
+                               "210 GOTO X\r\n";
+    CHECK(same(m.say("LIST"), listed));
+
+    std::vector<std::string> again;
+    std::istringstream in(listed);
+    for (std::string l; std::getline(in, l);)
+        again.push_back(l.substr(0, l.size() - 1)); // (its CR)
+    REQUIRE(m.say("NEW") == "");
+    enter(m, again);
+    CHECK(same(m.say("LIST"), listed));
+
+    CHECK(same(m.run("10 GO SUB 100:GO  TO 30\n20 PRINT \"NO\"\n30 PRINT \"B\";:GO TO 50\n40 PRINT \"NO\"\n"
+                     "50 GO SUB100:GO  TO70\n60 PRINT \"NO\"\n70 PRINT \"C\":END\n100 PRINT \"A\";:RETURN\n"),
+               "ABAC\r\n"));
 }
 
 TEST(os_call_cost_measured_con_status_from_gwbasic)
