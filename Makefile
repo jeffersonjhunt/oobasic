@@ -4,6 +4,7 @@
 #   make                                      # BUILD/OOBASIC.816, and the check that it is native-mode code
 #   make test816 EMU=<ooe-6502>/components    # the arithmetic and the test programs, on the emulator's 65816
 #   make test-oo2 OODOS=<oodos> OOE_6502_BUILD=<an ooe-6502 build>    # the whole program, under OODOS on the emulated OO-2
+#   make ide OODOS=<oodos>                    # BUILD/ide/BASIC.APP, the IDE (ide/), on D-Flat from oodos at OODOS_PIN
 BUILD      ?= build
 EMU        ?= ../ooe-6502/components
 PYTHON      = python3 -I
@@ -89,7 +90,7 @@ test816: $(BUILD)/test/oobasic.a $(BUILD)/run816
 # The tests under OODOS (test/oo2), on oodos's test rig: oodos at OODOS_PIN, the commit they are tested with, by git
 # archive from OODOS, a checkout, whatever is checked out there. JOBS run at once; ONLY is ctest's -R, for some of them.
 OODOS      ?= ../oodos
-OODOS_PIN  ?= 8029a99b0b9814687c6a024a46f9597677a0aab5
+OODOS_PIN  ?= 468a84cffdd0cbcf98d0c0cce0e8f8df27faf82f
 JOBS       ?= $(shell echo $$((($$(nproc) + 1) / 2)))
 ONLY       ?= ^ob_
 OODOS_SRC   = $(abspath $(BUILD))/oodos-$(OODOS_PIN)
@@ -103,6 +104,11 @@ test-oo2: $(OODOS_SRC)/README.md
 	cmake --build $(OODOS_SRC)-build -j $(JOBS) --target ob_tests
 	ctest --test-dir $(OODOS_SRC)-build -j $(JOBS) --no-tests=error --output-on-failure -R '$(ONLY)'
 
+# The IDE, BASIC.APP (docs/basic-ide.md): ide/'s Makefile, given oodos's tree at OODOS_PIN (the tests' own) for
+# D-Flat and os.lib.
+ide: $(OODOS_SRC)/README.md
+	$(MAKE) -C ide OODOS_SRC=$(OODOS_SRC) OUT=$(abspath $(BUILD))/ide
+
 # By hand: answers to the OO-AP's test vectors, for its repository (test/README.md). OOAP: a checkout of it; OUT: a folder.
 ooap-data: $(BUILD)/test/oobasic.a $(BUILD)/run816
 	$(PYTHON) test/ooap_data.py $(RUN) --ooap $(OOAP) --out $(OUT)
@@ -115,4 +121,4 @@ oracle322:
 
 FORCE:
 
-.PHONY: all FORCE test816 test-oo2 ooap-data oracle322
+.PHONY: all FORCE test816 test-oo2 ide ooap-data oracle322
