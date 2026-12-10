@@ -19,6 +19,10 @@
  * Replace, and Go to line (Ctrl+G), which asks for a BASIC line number. The status bar shows the BASIC line number
  * the cursor is on and its column, beside the last message.
  *
+ * Help (help.txt, made into BASIC.HLP in the bundle by help.py and D-Flat's mkhelp.py) is D-Flat's help box: F1 opens
+ * the page of the BASIC word at the cursor, or the contents; Shift+F1 the index; the Help menu the contents, the
+ * index, the keys, the errors and the About box.
+ *
  * It says on COM1 (the console is COM1's alone while a program holds the display), for the tests and for anyone
  * watching: "basic: at text=N" once its screen is up (N its text surface), "basic: opened PATH (N bytes)" and
  * "basic: saved PATH (N bytes)", "basic: run" before a run and "basic: ran code C how H end E err N line L stmt S"
@@ -38,6 +42,7 @@
 char DFlatApplication[] = "BASIC";
 
 #define TITLE       "OOBASIC IDE"
+#define IDE_VERSION "0.4"
 #define OOBASIC     "SYSTEM:/System/Commands/OOBASIC.816"
 #define BUNDLE      "BASIC.APP"
 #define SYS_BUNDLE  "SYSTEM:/System/Commands/BASIC.APP"
@@ -68,11 +73,15 @@ char DFlatApplication[] = "BASIC";
 #define ID_RNEW     (ID_INPUTTEXT + 7)      /* the Renumber dialog's boxes */
 #define ID_RFROM    (ID_INPUTTEXT + 8)
 #define ID_RSTEP    (ID_INPUTTEXT + 9)
+#define ID_HELPWORD (ID_INPUTTEXT + 10)
+#define ID_ERRORS   (ID_INPUTTEXT + 11)
+#define ID_CONTENTS (ID_INPUTTEXT + 12)     /* (D-Flat's menu bar keeps ID_HELP for itself) */
+
+#ifndef SHIFT_F1
+#define SHIFT_F1    (212 + OFFSET)          /* the port's code for Shift+F1 (oo2input.c), which keys.h doesn't name */
+#endif
 
 #define CTRL(c)     ((c) - '@')
-
-/* The OO-2's port (oo2screen.c): the sprites brought up to date. */
-void dfp_sync(void);
 
 static char Untitled[] = "Untitled";
 static char file[MAXPATH + 1];          /* the program's whole path, "" untitled */
@@ -127,6 +136,15 @@ DEFMENU(BasicMenu)
         SEPARATOR
         SELECTION( "Re~number...",  ID_RENUM,   0,         0 )
         SELECTION( "~Auto numbers", ID_AUTO,    0,         TOGGLE )
+    ENDPOPDOWN
+    POPDOWN( "~Help", NULL, "Help on the word at the cursor (F1), the index (Shift+F1)" )
+        SELECTION( "~Word at the cursor", ID_HELPWORD,  F1,       0 )
+        SELECTION( "~Contents",           ID_CONTENTS,  0,        0 )
+        SELECTION( "~Index",              ID_HELPINDEX, SHIFT_F1, 0 )
+        SELECTION( "~Keys",               ID_KEYSHELP,  0,        0 )
+        SELECTION( "~Errors",             ID_ERRORS,    0,        0 )
+        SEPARATOR
+        SELECTION( "~About...",           ID_ABOUT,     0,        0 )
     ENDPOPDOWN
 ENDMENU
 
@@ -713,18 +731,10 @@ static void run(void)
     t2 = tm_ms();
     if (!dfp_open())
         return;                         /* (no screen to come back to: the program's end gives all back) */
-    /* The port's sprites are new after the open, its note of what they show isn't: the cursor and the pointer sent
-     * again (a hidden state, then the real one, each brought up to date). */
-    hidecursor();
-    set_cursor_type(0x0007);
-    dfp_sync();
-    set_cursor_type(0x0607);
-    SendMessage(NULL, HIDE_MOUSE, 0, 0);
-    dfp_sync();
+    /* The new screen's cells are blank: the windows drawn again. The port shows the cursor and the pointer again by
+     * itself, where they were. */
     SendMessage(app, SHOW_WINDOW, 0, 0);
     SendMessage(editor, SETFOCUS, TRUE, 0);
-    SendMessage(NULL, SHOW_MOUSE, 0, 0);
-    dfp_sync();
     t3 = tm_ms();
 
     dfp_say("basic: screen given up in ");
@@ -979,6 +989,154 @@ static BOOL auto_number(unsigned *next)
     return TRUE;
 }
 
+/* ---- help ---- */
+
+/* BASIC.HLP (help.txt, made by help.py and mkhelp.py) is D-Flat's help file: D-Flat finds it beside Argv[0], in a
+ * path of at most 64 characters, so Argv[0] is made the bundle's COMMAND.816 (the system's bundle, if the current
+ * folder's path is too long for it). */
+static char help_exe[MAXPATH + 16];
+static char *help_argv[2];
+
+static void load_help(void)
+{
+    strcpy(help_exe, strlen(bundle) <= 54 ? bundle : SYS_BUNDLE);
+    strcat(help_exe, "/COMMAND.816");
+    help_argv[0] = help_exe;
+    Argv = help_argv;
+    LoadHelpFile(DFlatApplication);
+}
+
+/* A help page shown, until it is closed: FALSE if there is none of that name. */
+static BOOL help_page(const char *name)
+{
+    return DisplayHelp(app, (char *)name);
+}
+
+/* The contents, or a word that there is no help file. */
+static void help_contents(void)
+{
+    if (!help_page(DFlatApplication))
+        say_status("No help: BASIC.HLP isn't in the IDE's bundle");
+}
+
+static BOOL is_word(char c)
+{
+    return isalnum((unsigned char)c) || c == '.';
+}
+
+/* The page of the word at the cursor (or just before it): the word, its "$" too; else the longest start of it that
+ * has a page, as OOBASIC reads a keyword at the start of a name (GOTO20, FORI, FNA); a word with the next or the last
+ * (LINE INPUT, ON ERROR, DEF FN, DEF SEG, DEF USR, GO TO, GO SUB). An operator's character opens its operators' page,
+ * ' REM's and ? PRINT's. Anything else, the contents. */
+static void help_word(void)
+{
+    static const char *const pairs[][3] = {
+        {"LINE", "INPUT", "LINE INPUT"}, {"ON", "ERROR", "ON ERROR"}, {"DEF", "FN", "DEF FN"},
+        {"DEF", "SEG", "DEF SEG"}, {"DEF", "USR", "DEF USR"}, {"GO", "TO", "GOTO"}, {"GO", "SUB", "GOSUB"}};
+    const char *t, *page = NULL;
+    char w[30], o[30];
+    unsigned len = 0, a, b, c, i, n, oa, ob;
+
+    if (editor->text == NULL || editor->CurrLine >= editor->wlines) {
+        help_contents();
+        return;
+    }
+    t = (const char *)TextLine(editor, editor->CurrLine);
+    while (t[len] && t[len] != '\n')
+        len++;
+    c = (unsigned)editor->CurrCol < len ? (unsigned)editor->CurrCol : len;
+    if (!(c < len && (is_word(t[c]) || t[c] == '$')) && c > 0 && (is_word(t[c - 1]) || t[c - 1] == '$'))
+        c--;
+    if (c < len && !is_word(t[c])) {
+        switch (t[c]) {
+        case '+': case '-': case '*': case '/': case '\\': case '^':
+            page = "Arithmetic";
+            break;
+        case '=': case '<': case '>':
+            page = "Relational";
+            break;
+        case '\'':
+            page = "REM";
+            break;
+        case '?':
+            page = "PRINT";
+            break;
+        case '$':
+            if (c > 0 && is_word(t[c - 1]))
+                c--;
+            break;
+        }
+        if (page != NULL) {
+            if (!help_page(page))
+                help_contents();
+            return;
+        }
+    }
+    if (c >= len || !is_word(t[c])) {
+        help_contents();
+        return;
+    }
+    for (a = c; a > 0 && is_word(t[a - 1]); a--)
+        ;
+    while (a < c && isdigit((unsigned char)t[a]))   /* a line number or a number before it: not the word's */
+        a++;
+    for (b = c + 1; b < len && is_word(t[b]); b++)
+        ;
+    if (b < len && t[b] == '$')
+        b++;
+    if (!isalpha((unsigned char)t[a])) {
+        help_contents();
+        return;
+    }
+    n = b - a < sizeof w - 1 ? b - a : sizeof w - 1;
+    for (i = 0; i < n; i++)
+        w[i] = (char)toupper((unsigned char)t[a + i]);
+    w[n] = '\0';
+
+    /* The word with the one after it, or before it. */
+    for (ob = b; ob < len && t[ob] == ' '; ob++)
+        ;
+    for (oa = a; oa > 0 && t[oa - 1] == ' '; oa--)
+        ;
+    for (i = 0; i < sizeof pairs / sizeof pairs[0]; i++) {
+        const char *other = NULL;
+        unsigned k;
+        if (strcmp(w, pairs[i][0]) == 0 && ob > b)
+            other = t + ob;
+        else if (strncmp(w, pairs[i][1], strlen(pairs[i][1])) == 0 && oa < a) {
+            for (k = oa; k > 0 && is_word(t[k - 1]); k--)
+                ;
+            if (oa - k == strlen(pairs[i][0]) && strnicmp(t + k, pairs[i][0], oa - k) == 0 && help_page(pairs[i][2]))
+                return;
+            continue;
+        }
+        if (other != NULL && strnicmp(other, pairs[i][1], strlen(pairs[i][1])) == 0 && help_page(pairs[i][2]))
+            return;
+    }
+    /* The word, then each shorter start of it, down to two letters. */
+    strcpy(o, w);
+    for (n = strlen(o); n >= 2; n--) {
+        o[n] = '\0';
+        if (help_page(o))
+            return;
+    }
+    help_contents();
+}
+
+static void about(void)
+{
+    MessageBox("About the OOBASIC IDE",
+               TITLE " " IDE_VERSION ": BASIC.APP, for OOBASIC\n"
+               "on the OO-2. Copyright (c) 2026 Jefferson J. Hunt,\n"
+               "MIT licence.\n\n"
+               "OOBASIC is an altered version of Microsoft\n"
+               "GW-BASIC (1983, MIT licence); Microsoft is not\n"
+               "responsible for it: LICENSE.TXT.\n\n"
+               "D-Flat is Al Stevens's, first published by\n"
+               "Dr. Dobb's Journal; public domain, with its OO-2\n"
+               "port from OODOS (MIT): DFLAT.TXT.");
+}
+
 /* ---- the windows ---- */
 
 /* The program's edit box: Ctrl+X, Ctrl+C and Ctrl+V as Cut, Copy and Paste, and Enter's auto number, before D-Flat's
@@ -991,6 +1149,14 @@ static int ProgramProc(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
 
     if (msg == KEYBOARD)
         key_at = tm_ms();
+    if (msg == KEYBOARD && (c == F1 || c == SHIFT_F1)) {
+        if (c == F1)
+            help_word();
+        else if (!help_page("HelpIndex"))
+            help_contents();
+        show_status();
+        return TRUE;
+    }
     if (msg == KEYBOARD && !((int)p2 & ALTKEY)) {
         if ((int)p2 & CTRLKEY) {
             if (c == CTRL('X') || c == CTRL('C') || c == CTRL('V')) {
@@ -1065,6 +1231,27 @@ static int AppProc(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
         case ID_GOTOLINE:
             goto_line();
             break;
+        case ID_HELPWORD:
+            help_word();
+            break;
+        case ID_CONTENTS:
+            help_contents();
+            break;
+        case ID_HELPINDEX:
+            if (!help_page("HelpIndex"))
+                help_contents();
+            break;
+        case ID_KEYSHELP:
+            if (!help_page("KeysHelp"))
+                help_contents();
+            break;
+        case ID_ERRORS:
+            if (!help_page("Errors"))
+                help_contents();
+            break;
+        case ID_ABOUT:
+            about();
+            break;
         case ID_UNDO:
         case ID_CUT:
         case ID_COPY:
@@ -1097,6 +1284,7 @@ int main(void)
     if (!init_messages())
         return 1;
     find_bundle();
+    load_help();
     app = CreateWindow(APPLICATION, TITLE, 0, 0, -1, -1, &BasicMenu, NULL, AppProc,
                        MOVEABLE | SIZEABLE | HASBORDER | HASSTATUSBAR);
     editor = CreateWindow(EDITBOX, Untitled, 1, 2, SCREENHEIGHT - 3, SCREENWIDTH - 2, NULL, app, ProgramProc,
