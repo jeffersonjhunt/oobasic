@@ -11,7 +11,8 @@
  * Renumber each one step, and the Edit menu's Undo and Redo dim or enabled. Then Find wrapping around, its word on
  * the status bar until the next key. Then the edit box's bottom scroll bar, as EDIT's, and a run that sorts nothing
  * leaving the program unchanged. Then EDIT's window frame: the system menu, moved, sized, maximized and closed. Then
- * Save and F5 writing a long program in one FS_WRITE, and F5 leaving RUN.BAS as it is when it holds the program.
+ * Save and F5 writing a long program in one FS_WRITE, and F5 leaving RUN.BAS as it is when it holds the program. Then
+ * a long typed line staying one line.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
  * The card is idecard.img (tests.cmake): the shell, OOBASIC.816 and BASIC.APP in SYSTEM:/System/Commands, and GWV.IMG,
@@ -1806,8 +1807,7 @@ TEST(the_edit_box_has_a_bottom_scroll_bar_that_scrolls_long_lines)
     CHECK(m.status_has("Line 250"));
     m.frame("hscroll-full");
 
-    // A line of 150 characters, wider than the edit box's 76 columns, with no blank in it (D-Flat's edit box wraps a
-    // typed line at its last blank, as the IDE has it).
+    // A line of 150 characters, wider than the edit box's 76 columns.
     m.with(U_LCTRL, 0x4D); // Ctrl+End
     std::string longline = "260REM";
     for (unsigned i = 0; longline.size() < 150; ++i)
@@ -2154,6 +2154,36 @@ TEST(f5_with_no_change_leaves_run_bas_and_a_change_writes_it)
     CHECK(printed(" 12 "));
     CHECK(!printed(" 99 "));
     CHECK(m.back().find("end 0 ") != std::string::npos);
+}
+
+// 29. A long line stays one line (the owner, 2026-12-11): D-Flat's edit box wrapped a line typed past its right edge at
+// the last blank, so the rest became a line with no number and Run said "Line number missing". A PRINT of 91
+// characters with blanks typed: the row below stays empty, the status bar is on line 10 at column 92, and F5 runs it.
+// Guards word wrap staying off in the IDE's edit box.
+TEST(a_long_typed_line_stays_one_line_and_runs)
+{
+    Ide m;
+    m.start();
+    const std::string words = "ONE TWO THREE FOUR FIVE SIX SEVEN EIGHT NINE TEN ELEVEN TWELVE THIRTEEN FOURTEEN";
+    const std::string line = "10 PRINT \"" + words + "\"";
+    for (size_t at = 0; at < line.size(); at += 20) // a piece at a time, as fast as the edit box takes keys
+    {
+        const std::string piece = line.substr(at, 20);
+        m.type(piece);
+        REQUIRE(m.status_has("Col " + std::to_string(at + piece.size() + 1), 10000));
+    }
+    CHECK(m.status_has("Line 10  Col " + std::to_string(line.size() + 1)));
+    CHECK(m.row_blank(EDIT_Y + 1));
+    m.key(U_HOME);
+    CHECK(m.erow_is(EDIT_Y, line.substr(0, 70)));
+
+    m.run_to_key();
+    CHECK(m.find(words.substr(0, 40), 0, 5000) < ROWS);
+    const std::string res = m.back();
+    CHECK(res.find("end 0 ") != std::string::npos);
+    if (res.find("end 0 ") == std::string::npos)
+        std::printf("  %s\n", res.c_str());
+    CHECK(m.status_has("Ended"));
 }
 
 int main()

@@ -1493,6 +1493,7 @@ int main(void)
     editor = CreateWindow(EDITBOX, Untitled, 1, 2, SCREENHEIGHT - 3, SCREENWIDTH - 2, NULL, app, ProgramProc,
                           SHADOW | MINMAXBOX | CONTROLBOX | VSCROLLBAR | HSCROLLBAR | MOVEABLE | HASBORDER | SIZEABLE |
                               MULTILINE);
+    editor->WordWrapMode = FALSE;       /* a long line stays one line: wrapped at a blank, its rest has no number */
     SendMessage(editor, SETFOCUS, TRUE, 0);
     say_status("");
     dfp_say("basic: at text=");

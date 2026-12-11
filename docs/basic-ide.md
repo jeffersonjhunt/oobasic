@@ -497,8 +497,9 @@ border's row was there already, so the edit box keeps its 25 rows of text. D-Fla
 scrolled to, and takes the mouse on it as in EDIT: an arrow scrolls a column, the bar beside the thumb a page, and
 the thumb can be dragged.
 
-D-Flat's edit box wraps a typed line at its last blank when it reaches the right edge (EDIT has an option for it,
-the IDE none), so a long line scrolls sideways only where it has no blank or was opened from a file. And while the
+D-Flat's edit box wrapped a typed line at its last blank when it reached the right edge (EDIT has an option for it,
+the IDE none), so a long line scrolled sideways only where it had no blank or was opened from a file; since
+`fix/ide-run-speed` the IDE turns word wrap off (below), and every long line scrolls. And while the
 last line of the text is typed, D-Flat doesn't know its width until Enter, so the text doesn't follow the cursor past
 the right edge until then.
 
@@ -563,13 +564,18 @@ branch `fix/ide-run-speed`.
   itself, rather than remembering what was written, means a RUN.BAS that a run changed (a program may write it), or
   anything else did, or that is gone, is always written again. Reading is the cheaper part of OOFS: emptying a file
   as it is opened and the write each take about a tenth of a second.
+- **Word wrap off.** D-Flat turns word wrap on for every edit box of many lines, and the IDE never turned it off: a
+  line typed past the right edge was split at its last blank, its rest a new line with no number, so the next Save or
+  Run said "Line number missing". The IDE turns it off as it makes the edit box, with no menu item: a BASIC line is
+  one line, and a long one scrolls sideways (the bottom scroll bar, above).
 
 **The test** (`ob_ide`, case 27): a program of 200 lines, made by a program run in the IDE and opened; F5 writes
 RUN.BAS in at most a few `FS_WRITE`s (counted at OODOS's call entry) and its output shows within 5 s of the machine's
 (the time said); Save writes the file in at most a few, and the file read back is the program, each line ended by
 CR LF. Case 28: F5 again with no change makes no `FS_WRITE` and says so; a change, then F5, writes RUN.BAS and runs the
 change; a program that writes RUN.BAS as it runs, then F5 with no change: RUN.BAS is written again, and the IDE's
-program is the one that runs.
+program is the one that runs. Case 29: a PRINT of 91 characters with blanks, typed: the row below stays empty, the
+status bar says line 10, column 92, and F5 runs it.
 
 ## 10. Questions for the owner
 
