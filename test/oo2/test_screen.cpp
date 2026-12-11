@@ -200,9 +200,10 @@ namespace
 } // namespace
 
 // The banner and Ok are on OOBASIC's own layer: layer 0 shown, TEXT80 with BLINK, its MAP a surface of OOBASIC's
-// (not the console's: the console's text is as it was), its TILE OOBASIC's own font (the console's 8x16, built in:
-// the owner's answer 5 (a)), 25 rows centred (VSCROLL 440); the banner names the OO-2. Nothing after the command's
-// echo on COM1. Guards OOBASIC's output going to the console. T3's the_banner_and_ok_are_on_gw_basics_own_layer.
+// (not the console's: the console's text is as it was), its TILE a surface of OOBASIC's holding the console's font,
+// the one the kernel carries (its build's CONSOLE_FONT: OO Term by default), 25 rows centred (VSCROLL 440); the banner
+// names the OO-2. Nothing after the command's echo on COM1. Guards OOBASIC's output going to the console, and its
+// screen drawn in another font than the rest of the system's. T3's the_banner_and_ok_are_on_gw_basics_own_layer.
 TEST(the_banner_and_ok_are_on_gw_basics_own_layer_over_its_own_font)
 {
     Scr m;
@@ -221,7 +222,8 @@ TEST(the_banner_and_ok_are_on_gw_basics_own_layer_over_its_own_font)
     CHECK(m.line(3) == "Ok");
     CHECK(ok == 3);
     CHECK(m.attr(0, 0) == 0x07);
-    // the font: the layer's TILE a surface holding the console's 8x16 (oo2/font/vga8x16.bin), 4,096 bytes
+    // the font: the layer's TILE a surface of OOBASIC's holding the kernel's console font (the build's console.fnt,
+    // as BOOT.BIN carries it), 4,096 bytes
     const uint16_t tile = static_cast<uint16_t>(m.reg16(DpVideo::LAYER0 + DpVideo::TILE));
     const std::vector<uint8_t> font = m.card().handle_read(tile, 0, 4096);
     const std::string want = text_of(OODOS_FONT);

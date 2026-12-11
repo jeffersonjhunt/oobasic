@@ -18,15 +18,14 @@
 .import TXLEN, xAH, xAL, xBH, xBL, xCH, xCL, xDH, xDL
 
 PAGES           = 8
-FONTSZ          = 4096                 ; 256 characters of 16 bytes
 PGW             = 160                  ; a page's surface: 80 cells of 2 bytes a row,
 PGROWS          = 30                   ;   30 rows
 REPEAT          = $10                  ; ICB_REPEAT: after 500 ms ((1 + 1) x 250), every 33 ms ((0 + 1) x 33)
 
 .segment "CODEB"
 
-;   SCRSTR    start-up (GWINIT): VID_OPEN; the font (the console's 8x16, built in: (a)) on a surface of its own,
-;             copied in through the aperture and unmapped; SCREEN 0's eight pages each a surface (VFMT_I8, 160 x
+;   SCRSTR    start-up (GWINIT): VID_OPEN; the font, the console's whichever the kernel carries, on a surface of its
+;             own, drawn from the console's by the card (CFONT); SCREEN 0's eight pages each a surface (VFMT_I8, 160 x
 ;             30: 80 x 30 cells; 40 columns use the first 2,400 bytes), each mapped into the aperture for good,
 ;             so the screen writes their cells there; IN_OPEN of the keys with INO_TAKE (and, the game port and
 ;             the sound card's events); the repeat at 500 ms and every 33 ms, and Caps Lock on where the card's
@@ -79,30 +78,10 @@ SCRSTR:         STZ     SCRMOD
                 XBA
                 STA     f:FONTH + 1
                 XBA
-                JSR     VMAP           ; mapped, the font copied in from the code bank, unmapped
+                JSR     CFONT          ; the console's font drawn into it
                 BCC     :+
                 JMP     SFAIL
-:               STA     DMB + 4
-                STX     DMB + 5
-                STY     DMB + 6
-                LDA     #<FONT
-                STA     DMB + 1
-                LDA     #>FONT
-                STA     DMB + 2
-                PHK
-                PLA
-                STA     DMB + 3
-                LDA     #<FONTSZ
-                STA     DMB + 7
-                LDA     #>FONTSZ
-                STA     DMB + 8
-                JSR     DMV816
-                LDA     f:FONTH
-                STA     OSA
-                LDA     f:FONTH + 1
-                STA     OSA+1
-                OSV     VID_UNMAP
-                LDX     #0             ; the pages: each made (zeroed) and mapped, and kept so
+:               LDX     #0             ; the pages: each made (zeroed) and mapped, and kept so
 @pg:            PHX                    ; (the page)
                 LDA     #PGW
                 LDX     #VSF_CLEAR
@@ -178,28 +157,130 @@ SFAIL:          SEP     #$30
                 STZ     SCRMOD
                 RTS
 
+; CFONT: the console's font, whichever the kernel carries, into the font's surface (FONTH). A program can't name the
+; console's font as a layer's TILE, but DRAWTEXT draws from it (font 0): its 256 characters are drawn into a 1-bit
+; surface 2,048 pixels wide, a character every 8 (character c's row r at r x 256 + c), in two commands of 128, and
+; turned into a text layer's font (c's row r at c x 16 + r) by TRN816; that surface is then freed. C set if anything
+; was refused (the font's surface left to SFAIL).
+CFONT:          LDA     #0             ; the glyphs: VFMT_I1, 2,048 x 16, 4,096 bytes
+                STA     f:VBLK + VSB_WIDTH
+                STA     f:VBLK + VSB_HEIGHT + 1
+                LDA     #>2048
+                STA     f:VBLK + VSB_WIDTH + 1
+                LDA     #16
+                STA     f:VBLK + VSB_HEIGHT
+                LDX     #0
+                LDA     #VFMT_I1
+                JSR     VALLF
+                BCC     :+
+                RTS
+:               STA     TMP            ; DRAWTEXT's arguments, in TMP (SCROLL's, free at start-up): +0 the surface;
+                XBA
+                STA     TMP + 1
+                LDX     #13            ;   x and y 0, font 0 (the console's), height 16, opaque, foreground 1,
+:               STZ     TMP + 2,X      ;   background 0
+                DEX
+                BPL     :-
+                LDA     #16
+                STA     TMP + 8
+                INC     TMP + 10
+                LDA     #128           ;   128 characters
+                STA     TMP + 14
+                LDA     #VWB_SIZE      ; VID_DRAW's block
+                STA     f:VBLK + VWB_LEN
+                LDA     #VOP_TEXT
+                STA     f:VBLK + VWB_OP
+                LDA     #15 + 128
+                STA     f:VBLK + VWB_ARGLEN
+                LDA     #<TMP
+                STA     f:VBLK + VWB_ARGS
+                LDA     #>TMP
+                STA     f:VBLK + VWB_ARGS + 1
+                PHB                    ; (the workspace's bank)
+                PLA
+                STA     f:VBLK + VWB_ARGS + 2
+                LDA     #0
+                STA     f:VBLK + VWB_LEN + 1
+                STA     f:VBLK + VWB_OP + 1
+                STA     f:VBLK + VWB_ARGLEN + 1
+                STA     f:VBLK + VWB_ARGS + 3
+                LDA     #0             ; characters 0-127 at x 0
+@half:          STA     TMP + 15
+                LDY     #0
+:               INC     A
+                INY
+                STA     TMP + 15,Y
+                CPY     #127
+                BCC     :-
+                OSB     VID_DRAW, VBLK
+                BCS     @free
+                LDA     TMP + 15
+                BMI     :+
+                LDA     #>1024         ; then 128-255 at x 1,024
+                STA     TMP + 3
+                LDA     #128
+                BRA     @half
+:               LDA     TMP            ; the glyphs mapped: TRN816's source
+                XBA
+                LDA     TMP + 1
+                XBA
+                JSR     VMAP
+                BCS     @free
+                STA     DMB + 1
+                STX     DMB + 2
+                STY     DMB + 3
+                LDA     f:FONTH        ; the font mapped: its destination
+                XBA
+                LDA     f:FONTH + 1
+                XBA
+                JSR     VMAP
+                BCS     @free
+                STA     DMB + 4
+                STX     DMB + 5
+                STY     DMB + 6
+                JSR     TRN816
+                LDA     f:FONTH
+                STA     OSA
+                LDA     f:FONTH + 1
+                STA     OSA+1
+                OSV     VID_UNMAP
+                CLC
+@free:          PHP                    ; the glyphs unmapped (if they were) and freed, C kept
+                LDA     TMP
+                STA     OSA
+                LDA     TMP + 1
+                STA     OSA+1
+                OSV     VID_UNMAP
+                LDA     TMP
+                STA     OSA
+                LDA     TMP + 1
+                STA     OSA+1
+                OSV     VID_FREE
+                PLP
+                RTS
+
 ; VALLOC: A the width, Y the height (0: 256), X VSF_ flags (VSF_MAPPABLE added): a VFMT_I8 surface; A (low) and B
-; (high: XBA) its number, C set if refused.
+; (high: XBA) its number, C set if refused. VALLF: the same, VBLK's width and height set, A the format.
 VALLOC:         STA     f:VBLK + VSB_WIDTH
                 TYA
                 STA     f:VBLK + VSB_HEIGHT
                 LDA     #0
+                STA     f:VBLK + VSB_WIDTH + 1
                 CPY     #0
                 BNE     :+
                 INC     A              ; 256
 :               STA     f:VBLK + VSB_HEIGHT + 1
+                LDA     #VFMT_I8
+VALLF:          STA     f:VBLK + VSB_FORMAT
                 TXA
                 ORA     #VSF_MAPPABLE
                 STA     f:VBLK + VSB_FLAGS
                 LDA     #0
-                STA     f:VBLK + VSB_WIDTH + 1
                 STA     f:VBLK + VSB_FLAGS + 1
                 STA     f:VBLK + VSB_LEN + 1
                 STA     f:VBLK + VSB_FORMAT + 1
                 LDA     #VSB_BLOCK
                 STA     f:VBLK + VSB_LEN
-                LDA     #VFMT_I8
-                STA     f:VBLK + VSB_FORMAT
                 OSB     VID_ALLOC, VBLK
                 LDA     OSR + 1
                 XBA
@@ -275,6 +356,54 @@ DMV816:         SEP     #$30
                 LDA     [PTR],Y
                 STA     [T0],Y
 :               SEP     #$30
+                LDX     #0
+:               PLA
+                STA     T0,X
+                PLA
+                STA     PTR,X
+                INX
+                CPX     #3
+                BNE     :-
+                RTS
+
+; TRN816: CFONT's turn: the glyphs (DMB + 1-3, 16 rows of 256 bytes) into a text layer's font (DMB + 4-6, 256
+; characters of 16 bytes), the font's byte c x 16 + r from the glyphs' r x 256 + c. PTR and T0 kept, as DMV816's. A,
+; X and Y not kept; 8 bits back.
+TRN816:         SEP     #$30
+                LDX     #2
+:               LDA     PTR,X
+                PHA
+                LDA     T0,X
+                PHA
+                LDA     DMB + 1,X
+                STA     PTR,X
+                LDA     DMB + 4,X
+                STA     T0,X
+                DEX
+                BPL     :-
+                REP     #$30
+                LDX     #0             ; X the font's byte, c x 16 + r
+@b:             TXA
+                LSR     A
+                LSR     A
+                LSR     A
+                LSR     A              ; c,
+                PHA
+                TXA
+                AND     #$000F
+                XBA                    ;   r x 256,
+                ORA     1,S
+                TAY                    ;   the glyphs' byte
+                PLA
+                SEP     #$20
+                LDA     [PTR],Y
+                TXY
+                STA     [T0],Y
+                REP     #$20
+                INX
+                CPX     #4096
+                BCC     @b
+                SEP     #$30
                 LDX     #0
 :               PLA
                 STA     T0,X
@@ -1572,13 +1701,6 @@ LOCLIM:         LDA     LINCNT
                 ADC     KEYSW
                 RTS
 
-.segment "RODATAB"
-
-; The console's font, IBM VGA 8x16 (oo2/font/vga8x16.bin, as BOOT.BIN carries it), CC BY-SA 4.0: its credit and
-; licence in oo2/font/README.md, named in this directory's LICENSE ((a)).
-FONT:           .incbin "VGA8X16.BIN"
-.assert * - FONT = FONTSZ, error, "the font isn't 4,096 bytes"
-
 .data
 
 CSRTYP:         .res    1              ; the cursor wanted (GIOKYB.ASM's)
@@ -1615,7 +1737,7 @@ CURA:           .res    1
 DMB:            .res    9              ; function 83's block
 CACHEP:         .res    3              ; the cache's physical address
 CACHE:          .res    160            ; the row: a character and an attribute a cell
-TMP:            .res    160            ; SCROLL's: 80 characters, then their attributes
+TMP:            .res    160            ; SCROLL's: 80 characters, then their attributes (and CFONT's DRAWTEXT, at start-up)
 
 .segment "FARRAM"
 

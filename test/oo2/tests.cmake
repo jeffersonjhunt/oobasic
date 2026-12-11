@@ -43,7 +43,7 @@ function(ob_test name)
     add_dependencies(ob_tests test_ob_${name})
 endfunction()
 ob_test(console)
-ob_test(screen SHARES 7 OODOS_FONT="${OODOS_ROOT}/oo2/font/vga8x16.bin")
+ob_test(screen SHARES 7 OODOS_FONT="${KERNEL_BUILD}/console.fnt")
 ob_test(gfx SHARES 7 OOBASIC_GFX="${OB_TEST}/gfx")
 ob_test(dev OODOS_SCRATCH="${OB_BUILD}")
 

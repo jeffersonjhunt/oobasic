@@ -45,7 +45,6 @@ $(OBJ) $(TOBJ): $(BUILD)/oocc.txt
 $(BUILD)/%.o: %.ASM $(HDR)
 	@mkdir -p $(@D)
 	$(CA65) $< -o $@
-$(BUILD)/OEMSCN.o $(BUILD)/test/OEMSCN.o: VGA8X16.BIN
 $(BUILD)/MACLNGB.o $(BUILD)/test/MACLNGB.o: MACLNG.ASM $(HDR)
 	@mkdir -p $(@D)
 	$(CA65) -D BANKB $< -o $@
@@ -100,7 +99,7 @@ test816: $(BUILD)/test/oobasic.a $(BUILD)/run816
 # The tests under OODOS (test/oo2), on oodos's test rig: oodos at OODOS_PIN, the commit they are tested with, by git
 # archive from OODOS, a checkout, whatever is checked out there. JOBS run at once; ONLY is ctest's -R, for some of them.
 OODOS      ?= ../oodos
-OODOS_PIN  ?= 7bcbf9c6c679ec8d6d7817b3ad76a1eab92aed6d
+OODOS_PIN  ?= f7ee2c5640feb84469e3bed087734711fccc5db0
 JOBS       ?= $(shell echo $$((($$(nproc) + 1) / 2)))
 ONLY       ?= ^ob_
 OODOS_SRC   = $(abspath $(BUILD))/oodos-$(OODOS_PIN)
