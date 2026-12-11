@@ -679,6 +679,38 @@ TEST(screen_reads_a_cell_and_screen_0_pages)
     CHECK(m.last_row("SEVEN") >= 0);
 }
 
+// SCREEN's page change clears nothing, so a page not yet written is shown as start-up (or WIDTH) left it: each of the
+// other pages, shown (SCREEN 0,,0,p: the active page stays 0, where Ok goes), is blank, its text rows in attribute 7
+// and with 25 rows the bands (26-30) in the border's black; after start-up at 80 columns (4 pages), after WIDTH 40 (8)
+// and WIDTH 80,30 (no bands).
+TEST(a_page_not_yet_written_is_shown_blank)
+{
+    Scr m;
+    REQUIRE(m.start() > 0);
+    const auto blank = [&m](unsigned pages, unsigned rows, const std::string &first) {
+        if (!first.empty())
+            m.enter(first, 600);
+        for (unsigned p = 1; p < pages; ++p)
+        {
+            m.enter("SCREEN 0,,0," + std::to_string(p), 300);
+            const unsigned cols = m.columns();
+            const std::vector<uint8_t> c = m.cells(cols);
+            REQUIRE(c.size() == size_t{cols} * 2 * 30);
+            unsigned bad = 0;
+            for (unsigned i = 0; i < cols * 30; ++i)
+                bad += c[i * 2] != ' ' || c[i * 2 + 1] != (i / cols < rows ? 0x07 : 0x00);
+            if (bad)
+                std::printf("  page %u of %u after \"%s\": %u cells not blank: %s\n", p, pages, first.c_str(), bad,
+                            m.screen(30).c_str());
+            CHECK(bad == 0);
+        }
+        m.enter("SCREEN 0,,0,0", 300);
+    };
+    blank(4, 25, "");
+    blank(8, 25, "WIDTH 40");
+    blank(4, 30, "WIDTH 80,30");
+}
+
 // Insert past the row's end wraps the line (at the top and on the window's last line). T3's
 // insert_past_the_row_s_end_wraps_the_line.
 TEST(insert_past_the_row_s_end_wraps_the_line)

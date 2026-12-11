@@ -17,7 +17,11 @@ Read [README.md](README.md) and [NOTICE.md](NOTICE.md) first.
   GO SUB and GO  TO (the source passes over it, so GO SUB10 was GOSUB 0), as released GW-BASIC does, as PC-BASIC
   models it. Dropping a typed character helps nobody. GWMAIN.ASM's GPUTRS is marked OO-2. And the start-up switches
   start with `-`, never `/` (`-S:n`, not the source's `/S:n`), by OODOS's rule that `/` starts a path (the owner,
-  2026-12-10; OODOS 2.7 removed its `/` switches). GWINIT.ASM's ISSWT and SCANSW are marked OO-2.
+  2026-12-10; OODOS 2.7 removed its `/` switches). GWINIT.ASM's ISSWT and SCANSW are marked OO-2. And a line put in
+  (typed, or read from a text file by LOAD, MERGE or RUN) numbered past the program's last goes at its end without
+  FNDLIN's search from the first line, which made loading a text file take time growing with the square of its lines
+  (the owner's third exception to the source, 2026-12-11): the program built is byte for byte the source's.
+  GWMAIN.ASM's FNDEND is marked OO-2.
 - **OODOS takes OOBASIC at a pin,** `OOBASIC_PIN` in oodos's `test/oo2/CMakeLists.txt`: a change reaches its card when
   the pin moves there.
 - **The OO-1's version is finished,** at the tag `oobasic-1.0`. Its tag never moves.

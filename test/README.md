@@ -13,6 +13,7 @@ It needs a C++20 compiler and a checkout of the emulator, ooe-6502. `make` links
 | `mbf.py` | a model in Python of Microsoft's MATH1.ASM and MATH2.ASM (derived: Microsoft's notice) |
 | `programs.py`, `programs/` | BASIC programs: `NAME.bas`, and the output it must give |
 | `basic.py` | turns a program's text into tokens, and reads simple programs as GW-BASIC does (derived, likewise) |
+| `entry.py` | numbered lines put in, in order, in reverse, shuffled, replaced and deleted: the program byte for byte as FNDLIN alone builds it (`--seed N` for others) |
 | `harness.s` | the test link's start: its comment has the layout of the test data |
 | `run816.cpp` | the runner: its comment has its options |
 | `oracle/` | arithmetic compared with PC-BASIC's: the program, PC-BASIC's output, and where the two differ and why |
