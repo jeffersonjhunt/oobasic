@@ -34,7 +34,7 @@ It needs a C++20 compiler and a checkout of the emulator, ooe-6502. `make` links
 | `ob_gfx` | the graphics, and BLOAD and BSAVE; `oo2/gfx/` has the programs it types, and PC-BASIC's output |
 | `ob_dev` | sound, the joysticks, COM2, the traps, CALL and USR |
 | `ob_ide` | the IDE, `BASIC.APP` (`ide/`): its start and menus, F5 and back, landing on an error, ^C, `STOP` and Pause, the line checks, Save's sorting and the saved file; Check lines (F7), Renumber against OOBASIC's own `RENUM` (both files read back and compared), Auto numbers, cut, copy and paste, Find, Replace and Go to line, and the status bar's line and column; F1, the index (against `IBMRES.ASM`'s words), a link and the Help menu; the
-cursor and pointer after a run; the bottom scroll bar; a run that sorts nothing changing nothing; EDIT's window frame, moved, sized, maximized and closed; Save and F5 writing a long program in one `FS_WRITE`; on a card of its own (`idecard.img`); `OB_IDE_FRAMES=<folder>` writes a few frames there |
+cursor and pointer after a run; the bottom scroll bar; a run that sorts nothing changing nothing; EDIT's window frame, moved, sized, maximized and closed; Save and F5 writing a long program in one `FS_WRITE`, and RUN.BAS left when it holds the program; on a card of its own (`idecard.img`); `OB_IDE_FRAMES=<folder>` writes a few frames there |
 
 They use oodos's test rig (its card builder and `test/oo2/kernel_rig.h`), not a copy of it: `make` takes oodos at the
 Makefile's `OODOS_PIN`, the commit these are tested with, by `git archive` from the checkout `OODOS` names, and oodos's

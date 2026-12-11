@@ -11,7 +11,7 @@
  * Renumber each one step, and the Edit menu's Undo and Redo dim or enabled. Then Find wrapping around, its word on
  * the status bar until the next key. Then the edit box's bottom scroll bar, as EDIT's, and a run that sorts nothing
  * leaving the program unchanged. Then EDIT's window frame: the system menu, moved, sized, maximized and closed. Then
- * Save and F5 writing a long program in one FS_WRITE.
+ * Save and F5 writing a long program in one FS_WRITE, and F5 leaving RUN.BAS as it is when it holds the program.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
  * The card is idecard.img (tests.cmake): the shell, OOBASIC.816 and BASIC.APP in SYSTEM:/System/Commands, and GWV.IMG,
@@ -2101,6 +2101,59 @@ TEST(saving_a_long_program_is_one_write_and_f5_is_quick)
     CHECK(std::string(got.begin(), got.end()) == want);
     if (std::string(got.begin(), got.end()) != want)
         std::printf("  the file: %zu bytes, not %zu\n", got.size(), want.size());
+}
+
+// 28. F5 with no change since the last run doesn't write RUN.BAS again: the IDE reads it back and compares, so only
+// a file that holds the program byte for byte is left. A program run, then F5 again: no FS_WRITE, and the IDE says so
+// on COM1; a change, then F5: RUN.BAS written, and the change runs. Then a program that writes RUN.BAS itself as it
+// runs: the next F5, with no change in the IDE, writes RUN.BAS again, and the IDE's program is the one that runs.
+// Guards the skip never running a RUN.BAS that isn't the program.
+TEST(f5_with_no_change_leaves_run_bas_and_a_change_writes_it)
+{
+    Ide m;
+    m.start();
+    m.program({"10 PRINT 1"});
+    auto f5 = [&] {
+        m.command_clear();
+        m.key(U_F5);
+        return m.writes_until("basic: run\r\n");
+    };
+    // OOBASIC printed `n` (" 12 ") above its "Press any key".
+    auto printed = [&](const std::string &n) {
+        const unsigned press = m.find("PRESS ANY KEY TO RETURN TO THE IDE", 0, 10000);
+        for (unsigned r = 0; r < press; ++r)
+            if (m.row(r).compare(0, n.size(), n) == 0)
+                return true;
+        return false;
+    };
+    CHECK(f5() >= 1);
+    CHECK(m.find("PRESS ANY KEY TO RETURN TO THE IDE", 0, 10000) > 0);
+    CHECK(m.back().find("end 0 ") != std::string::npos);
+
+    CHECK(f5() == 0);
+    CHECK(m.said("basic: RUN.BAS as it was\r\n"));
+    CHECK(m.find("PRESS ANY KEY TO RETURN TO THE IDE", 0, 10000) > 0);
+    CHECK(m.back().find("end 0 ") != std::string::npos);
+
+    m.type("2"); // 10 PRINT 12
+    CHECK(m.erows_are({"10 PRINT 12"}));
+    CHECK(f5() >= 1);
+    CHECK(!m.said("as it was"));
+    CHECK(printed(" 12 "));
+    CHECK(m.back().find("end 0 ") != std::string::npos);
+
+    // A program that writes RUN.BAS as it runs.
+    m.with(U_LCTRL, 0x4D); // Ctrl+End
+    m.type("\r20 OPEN \"O\",#1,\"/System/Commands/BASIC.APP/RUN.BAS\"\r30 PRINT #1,\"10 PRINT 99\": CLOSE");
+    CHECK(m.row_has(EDIT_Y + 2, "30 PRINT #1"));
+    CHECK(f5() >= 1);
+    CHECK(printed(" 12 "));
+    CHECK(m.back().find("end 0 ") != std::string::npos);
+    CHECK(f5() >= 1);
+    CHECK(!m.said("as it was"));
+    CHECK(printed(" 12 "));
+    CHECK(!printed(" 99 "));
+    CHECK(m.back().find("end 0 ") != std::string::npos);
 }
 
 int main()

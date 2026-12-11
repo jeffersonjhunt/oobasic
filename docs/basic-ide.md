@@ -558,11 +558,18 @@ branch `fix/ide-run-speed`.
   32 KB, whatever oocc's library does. While it writes, the status bar says "Saving..." (Save) or "Running..." (F5)
   and the pointer is D-Flat's hourglass, as EDIT says "Loading...". On the 2.7 card a program of 200 lines (7.8 KB)
   now shows its output 1.9 s after F5, of which OOBASIC loading it is about 1.1 s; it was 26.4 s. Save takes 0.75 s.
+- **RUN.BAS not written again** when it holds the program already. F5 first reads RUN.BAS back and compares it, byte
+  for byte, with what it would write; the same, it is left (COM1: "basic: RUN.BAS as it was"). Comparing the file
+  itself, rather than remembering what was written, means a RUN.BAS that a run changed (a program may write it), or
+  anything else did, or that is gone, is always written again. Reading is the cheaper part of OOFS: emptying a file
+  as it is opened and the write each take about a tenth of a second.
 
 **The test** (`ob_ide`, case 27): a program of 200 lines, made by a program run in the IDE and opened; F5 writes
 RUN.BAS in at most a few `FS_WRITE`s (counted at OODOS's call entry) and its output shows within 5 s of the machine's
 (the time said); Save writes the file in at most a few, and the file read back is the program, each line ended by
-CR LF.
+CR LF. Case 28: F5 again with no change makes no `FS_WRITE` and says so; a change, then F5, writes RUN.BAS and runs the
+change; a program that writes RUN.BAS as it runs, then F5 with no change: RUN.BAS is written again, and the IDE's
+program is the one that runs.
 
 ## 10. Questions for the owner
 
