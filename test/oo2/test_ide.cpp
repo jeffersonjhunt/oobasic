@@ -8,7 +8,8 @@
  * Search menu's Find, Replace and Go to line, and the status bar's line and column. Then the help: F1 on a word,
  * the index against OOBASIC's own word table, a link, the Help menu; and the cursor and pointer after a run. Then
  * D-Flat's Undo and Redo in the IDE (oodos hw/future/undo.md): typing a word at a time on all four keys, the sort and
- * Renumber each one step, and the Edit menu's Undo and Redo dim or enabled.
+ * Renumber each one step, and the Edit menu's Undo and Redo dim or enabled. Then Find wrapping around, its word on
+ * the status bar until the next key.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
  * The card is idecard.img (tests.cmake): the shell, OOBASIC.816 and BASIC.APP in SYSTEM:/System/Commands, and GWV.IMG,
@@ -1668,6 +1669,32 @@ TEST(the_edit_menu_shows_undo_and_redo_dim_or_enabled)
     m.find("Redo", 2);
     m.key(U_U);
     CHECK(m.row_blank(EDIT_Y));
+}
+
+// 22. Find wraps around, and D-Flat's word for it stays on the status bar (oodos hw/future/dflat.md, OODOS 2.7): the
+// Find dialog has the Wrap around box, on; GOSUB found from the end of the program, on line 10, above the cursor,
+// and the status bar says "Search wrapped to the top" beside "Line 10", and still says it half a second on, after
+// the IDE's own repaint (STATUS_MS) would have painted over it; the next key clears it, the line and column kept.
+// Guards the IDE taking D-Flat's status words into its message, until the next key.
+TEST(find_wraps_to_the_top_and_the_status_bar_says_so_until_the_next_key)
+{
+    Ide m;
+    m.start();
+    m.program({"10 GOSUB 100", "20 PRINT 1", "30 END"});
+    m.with(U_LCTRL, U_F);
+    const unsigned dlg = m.find("Search for", 0, 5000), wrap = m.find("Wrap around", dlg);
+    CHECK(m.row_has(wrap, "[X]"));
+    m.frame("find-wrap");
+    m.type("GOSUB\r");
+    CHECK(m.cursor_at(m.col(EDIT_Y, "GOSUB"), EDIT_Y));
+    CHECK(m.status_has("Search wrapped to the top"));
+    CHECK(m.status_has("Line 10  Col 4"));
+    m.rig.run_for(ms(500));
+    CHECK(m.status().find("SEARCH WRAPPED TO THE TOP") != std::string::npos);
+    CHECK(m.status().find("LINE 10  COL 4") != std::string::npos);
+    m.key(U_RIGHT);
+    CHECK(m.status_has("Line 10  Col 5"));
+    CHECK(m.wait([&] { return m.status().find("SEARCH WRAPPED") == std::string::npos; }, 3000));
 }
 
 int main()

@@ -466,6 +466,25 @@ the port's and the IDE's code) 51,398 bytes (993 more: 949 from the pin's D-Flat
 40,538 (299 more, 23 of them the IDE's). On the heap, each program's log of changes, up to 64 KB, made at its first
 change. `COMMAND.816` 340,724 bytes (17,620 more), `BASIC.HLP` 103,474 (682 more).
 
+### Search wrap-around, as built
+
+oodos's Search and Replace that wrap around (its `hw/future/dflat.md`, OODOS 2.7; the owner approved the IDE's part,
+2026-12-10), branch `feat/ide-search-wrap`. D-Flat does the search; the IDE changes by its status bar and its help.
+
+- **OODOS_PIN** moved to oodos `c3ded81` (its own commit), the merge of D-Flat's search wrap: the Find and Replace
+  dialogs' "Wrap around" box (Alt+W, on at first, kept until Basic ends), `ID_WRAPAROUND` after `ID_REDO`, clear of
+  the IDE's own commands. All of `make test-oo2` passed at the new pin before the IDE changed.
+- **The status bar:** D-Flat says "Search wrapped to the top" by `ADDSTATUS` when what it found is above where the
+  search began. The IDE painted its own message and line and column over that `STATUS_MS` later, so it only flashed.
+  Now words D-Flat sends while the program has the focus become the IDE's message, beside the line and column, until
+  the next key; a menu's words are painted over once the program has the focus, as before.
+- **The help:** the Find and Replace dialogs' pages say what Wrap around does, and what Replace every match does with
+  it; Find's and Find next's pages say they wrap; the IDE's messages list "Search wrapped to the top".
+
+**The test** (`ob_ide`, case 22): the Find dialog has the box, on; GOSUB found from the program's end, on line 10;
+the status bar says "Search wrapped to the top" beside "Line 10  Col 4", and still does half a second on; the next
+key clears it, "Line 10  Col 5".
+
 ## 10. Questions for the owner
 
 1. **The shape:** an IDE program, `BASIC.APP`, typed `BASIC`, its title "OOBASIC IDE", running OOBASIC with a small
