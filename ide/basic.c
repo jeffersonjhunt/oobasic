@@ -5,14 +5,17 @@
  *
  * On Save and on Run the lines are checked: each starts with a line number from 0 to 65529, is at most 255
  * characters long, and no number is there twice. The first fault refuses, its message in the status bar and the
- * cursor on its line. Then the lines are put in number order, and blank lines and lines that are only a number are
- * left out, as BASIC would hold the program.
+ * cursor on its line. Then the tidy copy is made: the lines in number order, blank lines and lines that are only a
+ * number left out, as BASIC would hold the program. Run writes the tidy copy to RUN.BAS; Save writes the text as it
+ * is. Neither changes the text unasked: if the tidy copy differs from it, they ask first whether to tidy the text
+ * too (Yes tidies it, one step, then goes on; No goes on with the text as it is, and isn't asked again until the
+ * text changes, or another program is opened or New; Cancel or Esc does neither).
  *
  * Files are plain text, each line ended by CR LF, at most D-Flat's 65,000 bytes; OOBASIC's tokenized and protected
  * forms are refused. It is started as BASIC [path].
  *
  * The line tools (Run menu): Check lines (F7) makes Save's and Run's checks alone, changing nothing; Renumber... is
- * RENUM new, from, step over the text (renum.c), after the checks and sorting; Auto numbers, a toggle, starts the
+ * RENUM new, from, step over the text (renum.c), after the checks and the text tidied (asked for, so not asked); Auto numbers, a toggle, starts the
  * line after a numbered one, when Enter is pressed at its end, with the number plus RENUM's step (or half way to the
  * next line's number, if that is nearer; none if there is no number between). The Edit menu is D-Flat's Undo and
  * Redo of many steps (Ctrl+Z, Ctrl+Y; the sort and Renumber each one step) and its clipboard, also on Ctrl+X, Ctrl+C
@@ -26,8 +29,8 @@
  *
  * It says on COM1 (the console is COM1's alone while a program holds the display), for the tests and for anyone
  * watching: "basic: at text=N" once its screen is up (N its text surface), "basic: opened PATH (N bytes)" and
- * "basic: saved PATH (N bytes)", "basic: RUN.BAS as it was" when F5 finds RUN.BAS holding the program already (it
- * isn't written again), "basic: run" before a run and "basic: ran code C how H end E err N line L stmt S"
+ * "basic: saved PATH (N bytes)", "basic: tidy? yes", "no" or "cancel" for each answer to the question whether to
+ * tidy, "basic: RUN.BAS as it was" when F5 finds RUN.BAS holding the program already (it isn't written again), "basic: run" before a run and "basic: ran code C how H end E err N line L stmt S"
  * after it (how, PROC_RUN's, end the block's, "end none" for no block), "basic: screen given up in A ms, back in B
  * ms, OOBASIC C ms" (tm_ms's), "basic: renumbered N lines" and "basic: undefined line R in L" for each reference to
  * a line not there, and "basic: done" as it ends.
@@ -79,6 +82,7 @@ char DFlatApplication[] = "BASIC";
 #define ID_HELPWORD (ID_INPUTTEXT + 10)
 #define ID_ERRORS   (ID_INPUTTEXT + 11)
 #define ID_CONTENTS (ID_INPUTTEXT + 12)     /* (D-Flat's menu bar keeps ID_HELP for itself) */
+#define ID_TIDYNO   (ID_INPUTTEXT + 13)     /* the tidy question's No */
 
 #ifndef SHIFT_F1
 #define SHIFT_F1    (212 + OFFSET)          /* the port's code for Shift+F1 (oo2input.c), which keys.h doesn't name */
@@ -164,6 +168,15 @@ DIALOGBOX( RenumDB )
     CONTROL(EDITBOX, NULL,                   18, 5, 1,  7, ID_RSTEP)
     CONTROL(BUTTON,  "   ~OK   ",             4, 7, 1,  8, ID_OK)
     CONTROL(BUTTON,  " ~Cancel ",            18, 7, 1,  8, ID_CANCEL)
+ENDDB
+
+/* Whether to tidy the text: its words (tidy_msg, made by ask_tidy) three lines of 52 characters at most. */
+DIALOGBOX( TidyDB )
+    DB_TITLE(        NULL,                  -1,-1,  9, 56)
+    CONTROL(TEXT,    NULL,                   1, 1, 3, 52, 0)
+    CONTROL(BUTTON,  Yes,                   13, 5, 1,  8, ID_OK)
+    CONTROL(BUTTON,  No,                    23, 5, 1,  8, ID_TIDYNO)
+    CONTROL(BUTTON,  Cancel,                33, 5, 1,  8, ID_CANCEL)
 ENDDB
 
 /* ---- small things ---- */
@@ -343,18 +356,33 @@ static BOOL refuse(const char *msg, unsigned at)
     return FALSE;
 }
 
+/* The tidy copy, as check_lines made it last: the lines BASIC keeps, in number order, '\n' between them and none after
+ * the last (DFmalloc'd; NULL when there is none); how many; the one the cursor's line becomes (or the first kept after
+ * it, else the last), and whether that is the cursor's own line; whether it differs from the text, and why: a line left
+ * out (blank, or only a number), lines out of number order. */
+static char *tidied;
+static unsigned tidied_n, tidied_to;
+static BOOL tidied_same_line, tidied_differs, tidied_blank, tidied_order;
+
+static void free_tidied(void)
+{
+    free(tidied);
+    tidied = NULL;
+}
+
 /* The lines checked: FALSE (said, the cursor on the first fault) if a line has no number, one over 65529, is over
- * 255 characters, or has a number another line has. Then, if `sort`, they are sorted, blank and number-only lines
- * left out; if not, the text is left as it is and the check's result said. */
-static BOOL tidy(BOOL sort)
+ * 255 characters, or has a number another line has. Then, if `say`, the check's result is said; if not, the tidy copy
+ * is made (above). Neither changes the text. */
+static BOOL check_lines(BOOL say)
 {
     const char *t = (const char *)GetText(editor), *p, *e;
     struct line *ln;
-    unsigned n = 0, at, i, cur = (unsigned)editor->CurrLine, curcol = (unsigned)editor->CurrCol, to = 0, bad = 0xFFFFu;
+    unsigned n = 0, at, i, cur = (unsigned)editor->CurrLine, to = 0, bad = 0xFFFFu, rows;
     unsigned long v;
-    char *out, *o;
+    char *o;
     char msg[64];
 
+    free_tidied();
     if (t == NULL)
         t = "";
     ln = DFmalloc(sizeof(struct line) * MAXLINES);
@@ -415,7 +443,7 @@ static BOOL tidy(BOOL sort)
         free(ln);
         return refuse(msg, bad);
     }
-    if (!sort) {
+    if (say) {
         strcpy(msg, "No faults in ");
         addnum(msg, n);
         strcat(msg, n == 1 ? " line" : " lines");
@@ -423,12 +451,16 @@ static BOOL tidy(BOOL sort)
         free(ln);
         return TRUE;
     }
-    /* The text as BASIC would hold it; the cursor kept on its line, or put on the next one kept. */
-    out = DFmalloc(strlen(t) + 2);
-    o = out;
+    /* The text as BASIC would hold it; the cursor's line, or the next one kept, noted. */
+    tidied = DFmalloc(strlen(t) + 2);
+    o = tidied;
+    tidied_order = FALSE;
     for (i = 0; i < n; i++) {
-        if (i)
+        if (i) {
             *o++ = '\n';
+            if (ln[i].at < ln[i - 1].at)
+                tidied_order = TRUE;
+        }
         memcpy(o, t + ln[i].off, ln[i].len);
         o += ln[i].len;
     }
@@ -441,19 +473,132 @@ static BOOL tidy(BOOL sort)
         for (i = 0; i < n; i++)         /* else the last */
             if (to == n || ln[i].at > ln[to].at)
                 to = i;
-    /* The same lines in the same order are no change: the breaks after the last line (the edit box's own, and any
-     * empty rows below it) hold nothing BASIC keeps, and write_text writes nothing for them. */
+    tidied_n = n;
+    tidied_to = to;
+    tidied_same_line = to < n && ln[to].at == cur;
+    /* The same lines in the same order are no difference: the breaks after the last line (the edit box's own, and any
+     * empty rows below it) hold nothing BASIC keeps, and put_text writes nothing for them. */
     i = (unsigned)strlen(t);
     while (i && t[i - 1] == '\n')
         i--;
-    if (strlen(out) != i || memcmp(out, t, i) != 0) {
-        if (to == n || ln[to].at != cur)
-            curcol = 0;
-        UndoSetText(editor, out);       /* one step, which Undo takes back */
-        land((int)to, (int)curcol);
-    }
-    free(out);
+    for (rows = i ? 1 : 0, p = t; p < t + i; p++)   /* the text's lines, up to its last */
+        if (*p == '\n')
+            rows++;
+    tidied_blank = rows != n;
+    tidied_differs = strlen(tidied) != i || memcmp(tidied, t, i) != 0;
     free(ln);
+    return TRUE;
+}
+
+/* The text made the tidy copy: one step, which Undo takes back; the cursor kept on its line (or put on the next kept). */
+static void tidy_text(void)
+{
+    unsigned col = tidied_same_line ? (unsigned)editor->CurrCol : 0;
+
+    UndoSetText(editor, tidied);
+    land((int)tidied_to, (int)col);
+}
+
+/* No to the question below: not asked again while the text is as it was then (its length and two sums over it, the
+ * breaks after its last line left out). Forgotten when another program is opened or New. */
+static BOOL declined;
+static unsigned declined_len, declined_a, declined_b;
+
+static void text_sums(unsigned *len, unsigned *a, unsigned *b)
+{
+    const unsigned char *t = (const unsigned char *)GetText(editor);
+    unsigned n = 0, x = 0, y = 0, i;
+
+    if (t != NULL) {
+        n = (unsigned)strlen((const char *)t);
+        while (n && t[n - 1] == '\n')
+            n--;
+    }
+    for (i = 0; i < n; i++) {           /* (Fletcher's sums, 16 bits each: a change, moved or not, changes them) */
+        x += t[i];
+        y += x;
+    }
+    *len = n;
+    *a = x;
+    *b = y;
+}
+
+static char tidy_msg[160];
+static BOOL tidy_no;
+
+static int TidyProc(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
+{
+    switch (msg) {
+    case CREATE_WINDOW:
+        GetClass(wnd) = MESSAGEBOX;     /* as D-Flat's own Yes and No box */
+        InitWindowColors(wnd);
+        ClearAttribute(wnd, CONTROLBOX);
+        break;
+    case KEYBOARD: {
+        int c = tolower((int)p1);
+        if (c == 'y')
+            SendMessage(wnd, COMMAND, ID_OK, 0);
+        else if (c == 'n')
+            SendMessage(wnd, COMMAND, ID_TIDYNO, 0);
+        else if (c == 'c')
+            SendMessage(wnd, COMMAND, ID_CANCEL, 0);
+        break;
+    }
+    case COMMAND:
+        if ((int)p1 == ID_TIDYNO && (int)p2 == 0) {
+            tidy_no = TRUE;
+            SendMessage(wnd, COMMAND, ID_CANCEL, 0);
+            return TRUE;
+        }
+        break;
+    default:
+        break;
+    }
+    return BaseWndProc(MESSAGEBOX, wnd, msg, p1, p2);
+}
+
+/* Before Run and Save, check_lines having made the tidy copy: if it differs from the text, whether to tidy the text
+ * too, asked unless No was the answer for the text as it is. Yes tidies it; FALSE for Cancel (or Esc): neither run
+ * nor save. */
+static BOOL ask_tidy(void)
+{
+    unsigned len, a, b;
+    BOOL yes;
+
+    if (!tidied_differs)
+        return TRUE;
+    text_sums(&len, &a, &b);
+    if (declined && len == declined_len && a == declined_a && b == declined_b)
+        return TRUE;
+    strcpy(tidy_msg, "This program has ");
+    if (tidied_blank || !tidied_order)
+        strcat(tidy_msg, "blank lines");
+    if (tidied_blank && tidied_order)
+        strcat(tidy_msg, " and ");
+    if (tidied_order)
+        strcat(tidy_msg, "lines out of order");
+    strcat(tidy_msg, ".\nOOBASIC runs it");
+    if (tidied_order)
+        strcat(tidy_msg, " sorted");
+    if (tidied_order && tidied_blank)
+        strcat(tidy_msg, ",");
+    if (tidied_blank || !tidied_order)
+        strcat(tidy_msg, " without them");
+    strcat(tidy_msg, ".\nTidy the program in the editor too?");
+    TidyDB.ctl[0].itext = tidy_msg;
+    tidy_no = FALSE;
+    yes = DialogBox(app, &TidyDB, TRUE, TidyProc);
+    dfp_say(yes ? "basic: tidy? yes\r\n" : tidy_no ? "basic: tidy? no\r\n" : "basic: tidy? cancel\r\n");
+    if (yes) {
+        tidy_text();
+        return TRUE;
+    }
+    if (!tidy_no)
+        return FALSE;
+    declined = TRUE;
+    declined_len = len;
+    declined_a = a;
+    declined_b = b;
     return TRUE;
 }
 
@@ -575,6 +720,7 @@ static BOOL load(void)
     SendMessage(editor, PAINT, 0, 0);
     free(buf);
     editor->TextChanged = FALSE;
+    declined = FALSE;
     entitle();
     sayfile("basic: opened ", file, len);
     return TRUE;
@@ -632,11 +778,11 @@ static void out_put(struct out *o, const char *p, unsigned n)
     }
 }
 
-/* The text's lines, each ended by CR LF, to `o` if it isn't NULL (the breaks after the last line: nothing): the
- * file's length. */
-static unsigned long put_text(struct out *o)
+/* The lines of `t` (the text, or the tidy copy), each ended by CR LF, to `o` if it isn't NULL (the breaks after the
+ * last line: nothing): the file's length. */
+static unsigned long put_text(struct out *o, const char *t)
 {
-    const char *t = (const char *)GetText(editor), *e;
+    const char *e;
     unsigned long n = 0;
 
     while (t != NULL && *t) {
@@ -676,11 +822,11 @@ static BOOL out_room(struct out *o, unsigned long n, BOOL cmp)
     return TRUE;
 }
 
-/* The text to `path`, each line ended by CR LF: the bytes written, or -1. */
-static long write_text(const char *path)
+/* `t` to `path`, each line ended by CR LF: the bytes written, or -1. */
+static long write_text(const char *path, const char *t)
 {
     struct out o;
-    unsigned long n = put_text(NULL);
+    unsigned long n = put_text(NULL, t);
 
     if (!out_room(&o, n, FALSE))
         return -1;
@@ -688,7 +834,7 @@ static long write_text(const char *path)
         free(o.buf);
         return -1;
     }
-    put_text(&o);
+    put_text(&o, t);
     out_flush(&o);
     if (fs_close(o.h) != 0)
         o.ok = FALSE;
@@ -696,23 +842,23 @@ static long write_text(const char *path)
     return o.ok ? (long)n : -1;
 }
 
-/* `path` holds the text already, byte for byte as write_text would write it: read back and compared, so a file
- * changed or removed since it was written (by a run, or anything else) is never taken for the same. Reading it is
- * quicker than writing it (OOFS's FS_OPEN to empty a file and its FS_WRITE are each about a tenth of a second). */
-static BOOL same_text(const char *path)
+/* `path` holds `t` already, byte for byte as write_text would write it: read back and compared, so a file changed or
+ * removed since it was written (by a run, or anything else) is never taken for the same. Reading it is quicker than
+ * writing it (OOFS's FS_OPEN to empty a file and its FS_WRITE are each about a tenth of a second). */
+static BOOL same_text(const char *path, const char *t)
 {
     struct out o;
     char end[1];
     BOOL same;
 
-    if (!out_room(&o, put_text(NULL), TRUE))
+    if (!out_room(&o, put_text(NULL, t), TRUE))
         return FALSE;
     if (fs_open(path, FSO_READ, &o.h) != 0) {
         free(o.got);
         free(o.buf);
         return FALSE;
     }
-    put_text(&o);
+    put_text(&o, t);
     out_flush(&o);
     same = o.ok && read_full(o.h, end, 1) == 0;      /* and nothing more */
     fs_close(o.h);
@@ -722,31 +868,37 @@ static BOOL same_text(const char *path)
 }
 
 /* write_text, the status bar saying `doing` meanwhile (and the pointer D-Flat's hourglass), as EDIT says "Loading...":
- * shown before the write starts. If `skip`, a file that holds the text already is left as it is (0). */
-static long write_busy(const char *path, const char *doing, BOOL skip)
+ * shown before the write starts. If `skip`, a file that holds `t` already is left as it is (0). */
+static long write_busy(const char *path, const char *doing, BOOL skip, const char *t)
 {
     WINDOW w = WatchIconMessage(doing);
     long n;
 
-    if (skip && same_text(path)) {
+    if (skip && same_text(path, t)) {
         dfp_say("basic: ");
         dfp_say(name_of(path));
         dfp_say(" as it was\r\n");
         n = 0;
     } else
-        n = write_text(path);
+        n = write_text(path, t);
 
     SendMessage(w, CLOSE_WINDOW, 0, 0);
     say_status("");
     return n;
 }
 
+/* The text saved as it is (asked first whether to tidy it, if the tidy copy differs). */
 static BOOL save(BOOL as)
 {
     char msg[48];
     long n;
+    BOOL go;
 
-    if (!tidy(TRUE))
+    if (!check_lines(FALSE))
+        return FALSE;
+    go = ask_tidy();
+    free_tidied();
+    if (!go)
         return FALSE;
     if (as || !*file) {
         if (!SaveAsDialogBox(*file ? (char *)name_of(file) : "*.BAS", "*.BAS", chosen))
@@ -756,7 +908,7 @@ static BOOL save(BOOL as)
         whole_path(file, chosen);
         entitle();
     }
-    if ((n = write_busy(file, "Saving...", FALSE)) < 0) {
+    if ((n = write_busy(file, "Saving...", FALSE, (const char *)GetText(editor))) < 0) {
         ErrorMessage("The file wasn't all written");
         return FALSE;
     }
@@ -786,6 +938,7 @@ static void new_file(void)
     SendMessage(editor, CLEARTEXT, 0, 0);
     SendMessage(editor, PAINT, 0, 0);
     editor->TextChanged = FALSE;
+    declined = FALSE;
     last_line = 0xFFFFu;
     *last_msg = '\0';
     entitle();
@@ -846,15 +999,22 @@ static void run(void)
     int k;
     long n;
 
-    if (!tidy(TRUE))
+    if (!check_lines(FALSE))
         return;
-    if (GetText(editor) == NULL || !GetText(editor)[strspn((const char *)GetText(editor), "\n")]) {
+    if (tidied_n == 0) {
+        free_tidied();
         say_status("There is no program to run");
+        return;
+    }
+    if (!ask_tidy()) {
+        free_tidied();
         return;
     }
     strcpy(runpath, bundle);
     strcat(runpath, "/RUN.BAS");
-    if ((n = write_busy(runpath, "Running...", TRUE)) < 0) {
+    n = write_busy(runpath, "Running...", TRUE, tidied);   /* the tidy copy: the text is left as it is */
+    free_tidied();
+    if (n < 0) {
         ErrorMessage("RUN.BAS couldn't be written\nin the IDE's bundle");
         return;
     }
@@ -1031,8 +1191,11 @@ static void renumber(void)
     unsigned nw, from, step, line, col;
     int r;
 
-    if (!tidy(TRUE))
+    if (!check_lines(FALSE))
         return;
+    if (tidied_differs)
+        tidy_text();                    /* asked for: Renumber changes the text */
+    free_tidied();
     line = (unsigned)editor->CurrLine;
     col = (unsigned)editor->CurrCol;
     if (GetText(editor) == NULL || !GetText(editor)[strspn((const char *)GetText(editor), "\n")]) {
@@ -1432,7 +1595,7 @@ static int AppProc(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
             last_error();
             break;
         case ID_CHECK:
-            tidy(FALSE);
+            check_lines(TRUE);
             break;
         case ID_RENUM:
             renumber();

@@ -71,8 +71,8 @@ The OOBASIC IDE
  The window holds one program as text, each line starting with
  its line number, as OOBASIC lists it. Type and change it freely:
  the lines need not be in order while you work. On Save and on
- Run the IDE checks the lines and puts them in number order
- ({Checking and renumbering|Line tools}).
+ Run the IDE checks the lines; it never changes your program
+ without asking ({Checking and renumbering|Line tools}).
 
  F5 runs the program in OOBASIC. When it stops on an error, the
  cursor goes to the line and the statement where it stopped, and
@@ -89,9 +89,12 @@ The OOBASIC IDE
 
 <Running>
 Running a program
- F5 (Run, Run) checks and sorts the lines, writes the program to
- RUN.BAS in the IDE's bundle, and runs it in OOBASIC. The IDE's
- screen goes, and OOBASIC's own takes its place.
+ F5 (Run, Run) checks the lines, writes the program to RUN.BAS
+ in the IDE's bundle, sorted and without blank lines, and runs it
+ in OOBASIC. The IDE's screen goes, and OOBASIC's own takes its
+ place. The text in the IDE is left as it is: if it has blank
+ lines or lines out of order, F5 asks first whether to tidy it
+ too ({Tidy the program?|TidyDB}).
 
  When the program ends, OOBASIC says "Press any key to return to
  the IDE" under its output. Its screen stays until a key, and
@@ -119,15 +122,18 @@ Checking and renumbering
  Save and Run check this first; the first fault is said in the
  status bar, the cursor on its line, and nothing is saved or run.
 
- Then the lines are put in number order, and blank lines, and
- lines that are only a number, are left out: the text shows the
- program as OOBASIC will hold it. Ctrl+Z ({Undo|ID_UNDO}) gives
- back the lines as they were.
+ OOBASIC holds the lines in number order, and leaves out blank
+ lines and lines that are only a number. Run runs the program so;
+ Save saves the text as it is. If the text has blank lines or
+ lines out of order, each asks first whether to tidy it, as
+ OOBASIC will hold it ({Tidy the program?|TidyDB}); Ctrl+Z
+ ({Undo|ID_UNDO}) gives back the lines as they were.
 
  Check lines (F7) makes the same checks and changes nothing.
 
- Renumber... asks for the new start, the line to start from and
- the step, and renumbers as OOBASIC's RENUM does: the lines and
+ Renumber... tidies the text first, without asking, then asks
+ for the new start, the line to start from and the step, and
+ renumbers as OOBASIC's RENUM does: the lines and
  every reference to them after GOTO, GOSUB, THEN, ELSE, RESUME,
  RESTORE, RUN, ON ... GOTO and the rest. A reference to a line
  that isn't there is left as it is, and the status bar names it.
@@ -235,8 +241,10 @@ File, Open... (Ctrl+O)
 <ID_SAVE>
 File, Save (Ctrl+S)
  Saves the program under its name, or asks for one if it has
- none. The lines are checked and put in order first; a fault
- stops the save ({Checking and renumbering|Line tools}). Each
+ none, exactly as it is in the IDE. The lines are checked first;
+ a fault stops the save ({Checking and renumbering|Line tools}).
+ If the program has blank lines or lines out of order, Save asks
+ first whether to tidy it ({Tidy the program?|TidyDB}). Each
  line is written with CR LF at its end, as OOBASIC's SAVE ,A
  writes it.
 
@@ -319,7 +327,8 @@ Search, Go to line... (Ctrl+G)
 <ID_RUN>
 Run, Run (F5)
  Runs the program in OOBASIC, after the line checks, and comes
- back to the line where it stopped.
+ back to the line where it stopped. The program in the IDE is
+ not changed unless you say so ({Tidy the program?|TidyDB}).
 
  See {Running a program|Running}.
 
@@ -426,6 +435,21 @@ Go to line
  start of that line. Esc goes back.
 
  See also: {ID_GOTOLINE}
+
+<TidyDB>
+Tidy the program?
+ Run and Save ask this when the program has blank lines (or
+ lines that are only a number) or lines out of number order.
+ OOBASIC runs it sorted and without them in any case.
+
+ Yes (Y)     tidies the program in the IDE: the lines in order,
+             those left out gone; then runs or saves it. Ctrl+Z
+             gives back the lines as they were.
+ No (N)      runs or saves it as it is. The IDE doesn't ask again
+             until the program changes, or another is opened.
+ Cancel (Esc)  neither runs nor saves.
+
+ See also: {Checking and renumbering|Line tools}  {ID_RUN}  {ID_SAVE}
 
 <RenumDB>
 The Renumber dialog

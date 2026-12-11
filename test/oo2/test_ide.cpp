@@ -12,11 +12,13 @@
  * the status bar until the next key. Then the edit box's bottom scroll bar, as EDIT's, and a run that sorts nothing
  * leaving the program unchanged. Then EDIT's window frame: the system menu, moved, sized, maximized and closed. Then
  * Save and F5 writing a long program in one FS_WRITE, and F5 leaving RUN.BAS as it is when it holds the program. Then
- * a long typed line staying one line, and Ins's overtype. Then a key pressed as "Press any key" shows.
+ * a long typed line staying one line, and Ins's overtype. Then a key pressed as "Press any key" shows. Then F5 and Save
+ * asking before they tidy the program, No leaving it as it is, an edit asking again, Esc running nothing, and the demo
+ * FIB.BAS run unchanged.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
- * The card is idecard.img (tests.cmake): the shell, OOBASIC.816 and BASIC.APP in SYSTEM:/System/Commands, and GWV.IMG,
- * an empty OOFS volume, in the FAT root. The screen is read as the card shows it (the test API's screen_text, the
+ * The card is idecard.img (tests.cmake): the shell, OOBASIC.816 and BASIC.APP in SYSTEM:/System/Commands, the demo
+ * FIB.BAS in SYSTEM:/Demos, and GWV.IMG, an empty OOFS volume, in the FAT root. The screen is read as the card shows it (the test API's screen_text, the
  * text layer the card's registers name now), so the same calls read the IDE's screen and OOBASIC's. The text
  * cursor is the IDE's sprite 1 (D-Flat's port): its place in pixels gives its cell.
  *
@@ -46,7 +48,8 @@ using ooe::emu::DpVideo;
 
 namespace
 {
-    const std::string IDECARD = OOBASIC_IDECARD, OOFS = OODOS_OOFS, SCRATCH = OODOS_SCRATCH, IBMRES = OOBASIC_IBMRES;
+    const std::string IDECARD = OOBASIC_IDECARD, OOFS = OODOS_OOFS, SCRATCH = OODOS_SCRATCH, IBMRES = OOBASIC_IBMRES,
+                      FIB = OOBASIC_FIB;
     constexpr unsigned ROWS = 30, W = 640, H = 480;
     // USB HID usages
     constexpr uint8_t U_A = 0x04, U_B = 0x05, U_C = 0x06, U_E = 0x08, U_F = 0x09, U_G = 0x0A, U_H = 0x0B,
@@ -515,6 +518,18 @@ namespace
             std::printf("  F5 to OOBASIC's \"Press any key\": %lu ms of the machine's\n", now() - t);
             return static_cast<int>(y);
         }
+        /// The question whether to tidy the program, up (its last line on the screen), and `answer` pressed in it (Y,
+        /// N or Esc): the IDE's COM1 line for the answer, "basic: tidy? yes", "no" or "cancel", REQUIREd.
+        void answer_tidy(uint8_t answer, const char *frame_name = nullptr)
+        {
+            find("Tidy the program in the editor too?", 0, 5000);
+            if (frame_name)
+                frame(frame_name);
+            key(answer);
+            REQUIRE(until(answer == U_Y ? "basic: tidy? yes\r\n" : answer == U_N ? "basic: tidy? no\r\n"
+                                                                                 : "basic: tidy? cancel\r\n",
+                          5000));
+        }
         /// A key at OOBASIC's "Press any key", and the IDE back: its title, and its COM1 lines (the result, and the
         /// times it says: printed). The result line, from "basic: ran".
         std::string back()
@@ -850,18 +865,22 @@ TEST(run_refuses_a_line_without_a_number_or_a_number_twice)
     CHECK(!m.said("basic: run"));
 }
 
-// 7. Save sorts and saves: lines typed out of order, with a blank line and a line that is only a number, Save as on
-// the second volume (GW:, mounted first) as SORTED (".BAS" added): the text shown in number order without the blank
-// and the bare number, the title the file's name. New, then Open: the text back. Then BASIC ends, and the file's
-// bytes, read from the card's GWV.IMG by oofs, are the lines in order, each ended by CR LF.
-TEST(save_sorts_the_lines_and_the_file_reads_back)
+// 7. Save, asked whether to tidy, Yes: sorts and saves. Lines typed out of order, with a blank line and a line that is
+// only a number; Save asks whether to tidy, naming both; Yes, then Save as on the second volume (GW:, mounted first) as
+// SORTED (".BAS" added): the text shown in number order without the blank and the bare number, the title the file's
+// name. New, then Open: the text back. Then BASIC ends, and the file's bytes, read from the card's GWV.IMG by oofs, are
+// the lines in order, each ended by CR LF.
+TEST(save_tidied_on_yes_sorts_the_lines_and_the_file_reads_back)
 {
     Ide m;
     command(m, "MOUNT GW: GWV.IMG");
     REQUIRE(prompt(m, 10000));
     m.start();
     m.program({"30 PRINT \"C\"", "10 PRINT \"A\"", "", "25", "20 PRINT \"B\""});
-    m.with(U_LCTRL, U_S); // untitled: Save as
+    m.with(U_LCTRL, U_S);
+    const unsigned q = m.find("This program has blank lines and lines out of order.", 0, 5000);
+    CHECK(m.row_has(q + 1, "OOBASIC runs it sorted, without them."));
+    m.answer_tidy(U_Y); // then, untitled: Save as
     m.find("Save as", 0, 5000);
     m.name("GW:/SORTED");
     REQUIRE(m.until("basic: saved GW:/SORTED.BAS (", 10000));
@@ -1600,7 +1619,7 @@ TEST(typing_is_undone_and_redone_a_word_at_a_time)
     CHECK(m.erow_is(EDIT_Y, "10 PRINT ONE THREE"));
 }
 
-// 20. The sort on Save and Renumber are each one step: lines typed out of order and saved (sorted, as test 7), one
+// 20. The sort on Save and Renumber are each one step: lines typed out of order and saved (Yes, sorted, as test 7), one
 // Ctrl+Z gives back the order typed, blank line and all, and one more the last word typed; Ctrl+Y twice, sorted again.
 // Then a program renumbered, one Ctrl+Z gives its lines back, saved and read back by oofs byte for byte as typed;
 // Ctrl+Y renumbers it again. Guards the IDE setting the new text by UndoSetText, not SETTEXT, which would start a new
@@ -1614,7 +1633,8 @@ TEST(the_sort_and_renumber_are_each_one_undoable_step)
     const std::vector<std::string> typed = {"30 PRINT \"C\"", "10 PRINT \"A\"", "", "20 PRINT \"B\""},
                                    sorted = {"10 PRINT \"A\"", "20 PRINT \"B\"", "30 PRINT \"C\"", ""};
     m.program(typed);
-    m.with(U_LCTRL, U_S); // untitled: Save as
+    m.with(U_LCTRL, U_S);
+    m.answer_tidy(U_Y); // then, untitled: Save as
     m.find("Save as", 0, 5000);
     m.name("GW:/UNSORT");
     REQUIRE(m.until("basic: saved GW:/UNSORT.BAS (", 10000));
@@ -1865,6 +1885,7 @@ TEST(a_run_that_sorts_nothing_leaves_the_program_unchanged)
     m.start();
     m.program({"10 PRINT 1", "20 PRINT 2"});
     m.run_to_key();
+    CHECK(!m.said("basic: tidy?")); // (in order, nothing left out: nothing asked)
     m.back();
     m.with(U_LCTRL, U_Z);
     CHECK(m.erows_are({"10 PRINT 1", "20 PRINT"}));
@@ -1897,10 +1918,11 @@ TEST(a_run_that_sorts_nothing_leaves_the_program_unchanged)
     REQUIRE(prompt(m, 10000));
 }
 
-// 25. A run that sorts is a change, one step: a file with its lines out of order (written by a program run in the
-// IDE), opened; F5 sorts it and runs it; Ctrl+Z puts the order back, Ctrl+Y sorts it again; and Alt+X asks to save
-// it. Guards the sort still counting as a change, and as one undoable step, when it moves a line.
-TEST(a_run_that_sorts_is_a_change_undone_in_one_step)
+// 25. A run that tidies, on Yes, is a change, one step: a file with its lines out of order (written by a program run in
+// the IDE), opened; F5 asks whether to tidy it, naming the order alone; Yes sorts it and runs it; Ctrl+Z puts the order
+// back, Ctrl+Y sorts it again; and Alt+X asks to save it. Guards Yes's tidy counting as a change, and as one undoable
+// step, when it moves a line.
+TEST(a_run_tidied_on_yes_is_a_change_undone_in_one_step)
 {
     Ide m;
     command(m, "MOUNT GW: GWV.IMG");
@@ -1917,7 +1939,13 @@ TEST(a_run_that_sorts_is_a_change_undone_in_one_step)
     m.open_path("GW:/UNSORTED.BAS");
     REQUIRE(m.erows_are({"20 PRINT 2", "10 PRINT 1"}));
 
-    m.run_to_key();
+    m.command_clear();
+    m.key(U_F5);
+    const unsigned q = m.find("This program has lines out of order.", 0, 5000);
+    CHECK(m.row_has(q + 1, "OOBASIC runs it sorted."));
+    m.answer_tidy(U_Y);
+    REQUIRE(m.until("basic: run\r\n", 10000));
+    m.find("PRESS ANY KEY TO RETURN TO THE IDE", 0, 10000);
     m.back();
     CHECK(m.erows_are({"10 PRINT 1", "20 PRINT 2"}));
     m.with(U_LCTRL, U_Z);
@@ -2244,6 +2272,196 @@ TEST(a_key_pressed_as_press_any_key_appears_returns_to_the_ide)
         REQUIRE(back);
         REQUIRE(m.row_has(0, "Basic 1.0", 10000));
     }
+}
+
+// 32. F5 never changes the program unasked (the owner, 2026-12-11): a program with a line out of order, a blank line
+// and a line starting with a blank, typed; Save asks whether to tidy it, and No saves it as it is, the file the text
+// byte for byte, blank line and all. New, and the file opened: F5 asks again (another program), naming both reasons;
+// No runs it, sorted (its output A, B, C), from a RUN.BAS that is the tidy copy; and the IDE comes back with its text
+// byte for byte as it was, the title the file's name alone. F5 again: nothing asked, and RUN.BAS as it was. Alt+X ends
+// Basic with no question. Guards Run writing the tidy copy to RUN.BAS alone, the text, its changed flag and its undo
+// left; Save writing the text as it is; and No not asked again while the text is as it was.
+TEST(f5_and_save_ask_before_tidying_and_no_leaves_the_program_as_it_is)
+{
+    Ide m;
+    command(m, "MOUNT GW: GWV.IMG");
+    REQUIRE(prompt(m, 10000));
+    m.start();
+    const std::vector<std::string> typed = {"20 PRINT \"B\";", "10 PRINT \"A\";", "", " 30 PRINT \"C\""};
+    m.program(typed);
+    m.with(U_LCTRL, U_S);
+    m.answer_tidy(U_N);
+    m.find("Save as", 0, 5000);
+    m.name("GW:/UNTIDY");
+    REQUIRE(m.until("basic: saved GW:/UNTIDY.BAS (", 10000));
+    CHECK(m.erows_are(typed));
+
+    m.with(U_LCTRL, U_N); // (saved: nothing asked)
+    REQUIRE(m.row_has(2, "Untitled"));
+    m.open_path("GW:/UNTIDY.BAS");
+    REQUIRE(m.erows_are(typed));
+
+    m.command_clear();
+    m.key(U_F5);
+    const unsigned q = m.find("This program has blank lines and lines out of order.", 0, 5000);
+    CHECK(m.row_has(q + 1, "OOBASIC runs it sorted, without them."));
+    CHECK(m.row_has(q + 2, "Tidy the program in the editor too?"));
+    m.answer_tidy(U_N, "tidy-question");
+    REQUIRE(m.until("basic: run\r\n", 10000));
+    const unsigned press = m.find("PRESS ANY KEY TO RETURN TO THE IDE", 0, 10000);
+    bool abc = false;
+    for (unsigned y = 0; y < press; ++y)
+        abc = abc || m.row(y).compare(0, 3, "ABC") == 0;
+    CHECK(abc);
+    if (!abc)
+        m.dump();
+    CHECK(m.back().find("end 0 ") != std::string::npos);
+    CHECK(m.erows_are(typed));
+    CHECK(m.row_blank(EDIT_Y + 4));
+    std::string title = m.row(2).substr(4, 72); // (between the control box and the buttons)
+    title.erase(0, title.find_first_not_of(' '));
+    title.erase(title.find_last_not_of(' ') + 1);
+    CHECK(title == "UNTIDY.BAS");
+    if (title != "UNTIDY.BAS")
+        std::printf("  the title is \"%s\"\n", title.c_str());
+
+    m.run_to_key();
+    CHECK(!m.said("basic: tidy?"));
+    CHECK(m.said("basic: RUN.BAS as it was\r\n"));
+    CHECK(m.back().find("end 0 ") != std::string::npos);
+    CHECK(m.erows_are(typed));
+
+    m.command_clear();
+    m.with(U_LALT, U_X);
+    const bool ended = m.until("basic: done\r\n", 10000);
+    if (!ended)
+        m.dump();
+    CHECK(ended);
+    REQUIRE(prompt(m, 10000));
+    const std::vector<uint8_t> got = m.volume_file("GWV.IMG", "UNTIDY.BAS");
+    std::string want;
+    for (const std::string &l : typed)
+        want += l + "\r\n";
+    CHECK(std::string(got.begin(), got.end()) == want);
+    if (std::string(got.begin(), got.end()) != want)
+        std::printf("  the file: \"%s\"\n", std::string(got.begin(), got.end()).c_str());
+    const std::vector<uint8_t> run = m.volume_file("SYSTEM.OOF", "System/Commands/BASIC.APP/RUN.BAS");
+    const std::string tidy = "10 PRINT \"A\";\r\n20 PRINT \"B\";\r\n 30 PRINT \"C\"\r\n";
+    CHECK(std::string(run.begin(), run.end()) == tidy);
+    if (std::string(run.begin(), run.end()) != tidy)
+        std::printf("  RUN.BAS: \"%s\"\n", std::string(run.begin(), run.end()).c_str());
+}
+
+// 33. An edit asks again, and Esc runs nothing: a program with a blank line, typed; F5, the question naming blank
+// lines alone; No, and it runs. A character typed at its end: F5 asks again; Esc, and nothing runs, the text as it
+// was. F5 once more, asked, and No; F5 again, nothing asked. New (not saved), the same text typed again: F5 asks.
+// Guards No's "don't ask again" lasting only while the text is as it was and for the one program, and Cancel stopping
+// the run.
+TEST(an_edit_asks_again_and_esc_runs_nothing)
+{
+    Ide m;
+    m.start();
+    const std::vector<std::string> typed = {"10 PRINT 1", "", "20 PRINT 2"};
+    m.program(typed);
+    m.command_clear();
+    m.key(U_F5);
+    const unsigned q = m.find("This program has blank lines.", 0, 5000);
+    CHECK(m.row_has(q + 1, "OOBASIC runs it without them."));
+    m.answer_tidy(U_N);
+    REQUIRE(m.until("basic: run\r\n", 10000));
+    m.find("PRESS ANY KEY TO RETURN TO THE IDE", 0, 10000);
+    CHECK(m.back().find("end 0 ") != std::string::npos);
+    CHECK(m.erows_are(typed));
+
+    m.type("3"); // 20 PRINT 23
+    CHECK(m.erows_are({"10 PRINT 1", "", "20 PRINT 23"}));
+    m.command_clear();
+    m.key(U_F5);
+    m.answer_tidy(U_ESC);
+    m.rig.run_for(ms(1000));
+    m.out += m.rig.take_output();
+    CHECK(!m.said("basic: run"));
+    CHECK(m.erows_are({"10 PRINT 1", "", "20 PRINT 23"}));
+    CHECK(m.row_has(0, "Basic 1.0"));
+
+    m.command_clear();
+    m.key(U_F5);
+    m.answer_tidy(U_N);
+    REQUIRE(m.until("basic: run\r\n", 10000));
+    m.find("PRESS ANY KEY TO RETURN TO THE IDE", 0, 10000);
+    CHECK(m.back().find("end 0 ") != std::string::npos);
+    m.run_to_key();
+    CHECK(!m.said("basic: tidy?"));
+    CHECK(m.back().find("end 0 ") != std::string::npos);
+
+    m.with(U_LCTRL, U_N);
+    m.find("The program has changed", 0, 5000);
+    m.key(U_N);
+    REQUIRE(m.row_has(2, "Untitled"));
+    m.program({"10 PRINT 1", "", "20 PRINT 23"});
+    m.command_clear();
+    m.key(U_F5);
+    m.answer_tidy(U_ESC);
+}
+
+// 34. FIB.BAS, the demo (oobasic's demos/fib.bas, on the card as SYSTEM:/Demos/FIB.BAS), as the owner found it: it has
+// a blank line between 100 and 999 and lines that start with blanks. Opened, F5: asked, blank lines alone; No; 12
+// terms asked for and printed (the 12th, 144); back, the text as the file has it, row for row, the title the file's
+// name alone, and Alt+X ends Basic with no question. Guards the demo running unchanged.
+TEST(fib_bas_runs_and_stays_as_it_was)
+{
+    Ide m;
+    m.start();
+    m.open_path("SYSTEM:/Demos/FIB.BAS");
+    std::vector<std::string> file;
+    {
+        std::ifstream f(FIB);
+        for (std::string l; std::getline(f, l) && file.size() < 25;)
+        {
+            if (!l.empty() && l.back() == '\r')
+                l.pop_back();
+            l = l.substr(0, 70); // (as erow() reads the edit box: 70 columns, the blanks at the end dropped)
+            l.erase(l.find_last_not_of(' ') + 1);
+            file.push_back(l);
+        }
+    }
+    REQUIRE(file.size() == 25);
+    REQUIRE(m.erows_are(file));
+
+    m.command_clear();
+    m.key(U_F5);
+    m.find("This program has blank lines.", 0, 5000);
+    m.answer_tidy(U_N);
+    REQUIRE(m.until("basic: run\r\n", 10000));
+    m.find("NUMBER OF TERMS", 0, 10000);
+    m.type("12\r");
+    const unsigned press = m.find("PRESS ANY KEY TO RETURN TO THE IDE", 0, 30000);
+    bool first = false, twelfth = false;
+    for (unsigned y = 0; y < press; ++y)
+    {
+        first = first || m.row(y).compare(0, 4, "1: 1") == 0;
+        twelfth = twelfth || m.row(y).compare(0, 9, " 12 : 144") == 0;
+    }
+    CHECK(first);
+    CHECK(twelfth);
+    if (!first || !twelfth)
+        m.dump();
+    CHECK(m.back().find("end 0 ") != std::string::npos);
+    CHECK(m.erows_are(file));
+    std::string title = m.row(2).substr(4, 72);
+    title.erase(0, title.find_first_not_of(' '));
+    title.erase(title.find_last_not_of(' ') + 1);
+    CHECK(title == "FIB.BAS");
+    if (title != "FIB.BAS")
+        std::printf("  the title is \"%s\"\n", title.c_str());
+
+    m.command_clear();
+    m.with(U_LALT, U_X);
+    const bool ended = m.until("basic: done\r\n", 10000);
+    if (!ended)
+        m.dump();
+    CHECK(ended);
+    REQUIRE(prompt(m, 10000));
 }
 
 int main()
