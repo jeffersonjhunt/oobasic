@@ -159,6 +159,9 @@ The IDE's messages
  The step can't be 0, The new numbers would run into lines
  before, The new numbers would pass 65529   (Renumber)
  Line N isn't in the program   (Go to line)
+ Search wrapped to the top   (Find, F3, Replace) what was found is
+                         above where the search began; until the
+                         next key
 
  See also: {Checking and renumbering|Line tools}  {Running a program|Running}  {Errors}
 
@@ -291,12 +294,14 @@ Edit, Delete (Del)
 
 <ID_SEARCH>
 Search, Find... (Ctrl+F)
- Finds text in the program, from the cursor on. Match case finds
- only the same capitals.
+ Finds text in the program, from the cursor on, and with Wrap
+ around on, from the top after the end. Match case finds only the
+ same capitals.
 
 <ID_SEARCHNEXT>
 Search, Find next (F3)
- Finds the text of the last Find again, further on.
+ Finds the text of the last Find again, further on, wrapping as
+ Find does.
 
 <ID_REPLACE>
 Search, Replace...
@@ -392,6 +397,11 @@ The Save as dialog
 The Find dialog
  Type the text to find. Match case finds only the same capitals.
  Enter finds it from the cursor on; F3 finds the next.
+ Wrap around (Alt+W), on at first: a search that reaches the end
+ of the program goes on from the top, as far as where it began,
+ and the status bar says "Search wrapped to the top" until the
+ next key. Turn it off to search only from the cursor down. Basic
+ keeps it as you leave it, for Find and Replace, until you quit.
 
  See also: {ID_SEARCH}  {ID_SEARCHNEXT}
 
@@ -400,6 +410,11 @@ The Replace dialog
  Type the text to find and the text to put in its place. With
  Replace every match, all are replaced at once; without it, each
  is shown with a question first.
+ Wrap around (Alt+W), on at first, goes on from the top after the
+ end, as Find does. With it and Replace every match, every match
+ in the program is replaced, from the cursor round to it again,
+ and one Undo takes them all back. What a replacement puts in is
+ not searched again.
 
  See also: {ID_REPLACE}
 

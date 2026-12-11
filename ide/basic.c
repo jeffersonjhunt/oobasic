@@ -17,7 +17,8 @@
  * next line's number, if that is nearer; none if there is no number between). The Edit menu is D-Flat's Undo and
  * Redo of many steps (Ctrl+Z, Ctrl+Y; the sort and Renumber each one step) and its clipboard, also on Ctrl+X, Ctrl+C
  * and Ctrl+V; the Search menu D-Flat's Find, Find next and Replace, and Go to line (Ctrl+G), which asks for a BASIC
- * line number. The status bar shows the BASIC line number the cursor is on and its column, beside the last message.
+ * line number. The status bar shows the BASIC line number the cursor is on and its column, beside the last message;
+ * what D-Flat says there for the program (Search's "Search wrapped to the top") is the message until the next key.
  *
  * Help (help.txt, made into BASIC.HLP in the bundle by help.py and D-Flat's mkhelp.py) is D-Flat's help box: F1 opens
  * the page of the BASIC word at the cursor, or the contents; Shift+F1 the index; the Help menu the contents, the
@@ -92,6 +93,7 @@ static char runpath[MAXPATH + 16];
 static char args[PROC_ARGMAX + 1];
 static char message[64];                /* the status bar's message */
 static char status[64];                 /* the status bar's text: the message, the line and column */
+static BOOL passing;                    /* the message is D-Flat's, kept until the next key */
 static unsigned char blk[64];           /* the hook's block, OOBASIC's to fill */
 static WINDOW app, editor;
 
@@ -246,6 +248,7 @@ static void paint_status(void)
 
 static void say_status(const char *s)
 {
+    passing = FALSE;
     strncpy(message, s, sizeof message - 1);
     message[sizeof message - 1] = '\0';
     *status = '\0';                     /* painted again, whatever D-Flat put there */
@@ -1151,8 +1154,11 @@ static int ProgramProc(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
     unsigned n;
     char b[8], *p;
 
-    if (msg == KEYBOARD)
+    if (msg == KEYBOARD) {
         key_at = tm_ms();
+        if (passing)
+            say_status("");
+    }
     if (msg == KEYBOARD && (c == F1 || c == SHIFT_F1)) {
         if (c == F1)
             help_word();
@@ -1212,8 +1218,13 @@ static void prep_edit(void *w, struct Menu *mnu)
 static int AppProc(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
 {
     if (msg == ADDSTATUS && p1 != (PARAM)status) {
-        *status = '\0';                 /* D-Flat's words: ours again once the program has the focus */
-        show_status();
+        if (p1 && *(const char *)p1 && inFocus == editor) {
+            say_status((const char *)p1);   /* D-Flat's words for the program: the message, until the next key */
+            passing = TRUE;
+        } else {
+            *status = '\0';             /* a menu's words: ours again once the program has the focus */
+            show_status();
+        }
         return DefaultWndProc(wnd, msg, p1, p2);
     }
     if (msg == COMMAND) {
