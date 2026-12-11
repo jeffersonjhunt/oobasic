@@ -10,7 +10,7 @@
  * D-Flat's Undo and Redo in the IDE (oodos hw/future/undo.md): typing a word at a time on all four keys, the sort and
  * Renumber each one step, and the Edit menu's Undo and Redo dim or enabled. Then Find wrapping around, its word on
  * the status bar until the next key. Then the edit box's bottom scroll bar, as EDIT's, and a run that sorts nothing
- * leaving the program unchanged.
+ * leaving the program unchanged. Then EDIT's window frame: the system menu, moved, sized, maximized and closed.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
  * The card is idecard.img (tests.cmake): the shell, OOBASIC.816 and BASIC.APP in SYSTEM:/System/Commands, and GWV.IMG,
@@ -440,12 +440,12 @@ namespace
             REQUIRE(e.size() == 8);
             return {e[2] | (e[3] & 3u) << 8, e[4] | (e[5] & 3u) << 8, (e[6] >> 2) & 3u};
         }
-        /// The USB mouse moved, as the host's pointer moves it, to pixel (x, y) from the screen's middle.
+        int px = 320, py = 240; // where mouse_to() left the pointer: the screen's middle at first
+        /// The USB mouse moved, as the host's pointer moves it, to pixel (x, y) from where it was.
         void mouse_to(int x, int y)
         {
             ooe::emu::UsbCard *u = rig.session().usb();
             REQUIRE(u != nullptr);
-            int px = 320, py = 240;
             while (px != x || py != y)
             {
                 px += x - px > 40 ? 40 : x - px < -40 ? -40 : x - px;
@@ -454,6 +454,20 @@ namespace
                 rig.run_for(ms(20));
             }
             rig.run_for(ms(50));
+        }
+        /// The left button clicked on cell (x, y).
+        void click_at(unsigned x, unsigned y)
+        {
+            mouse_to(static_cast<int>(x * 8 + 4), static_cast<int>(y * 16 + 8));
+            click();
+        }
+        /// The first column of row y whose character is `c`, from column `from`; -1 if none.
+        int col_of(uint8_t c, unsigned y, unsigned from = 0)
+        {
+            for (unsigned x = from; x < 80; ++x)
+                if (ch(x, y) == c)
+                    return static_cast<int>(x);
+            return -1;
         }
         /// The USB mouse's left button clicked where the pointer is.
         void click()
@@ -1842,7 +1856,7 @@ TEST(a_run_that_sorts_nothing_leaves_the_program_unchanged)
     m.run_to_key();
     m.back();
     CHECK(m.erows_are({"10 PRINT 1", "20 PRINT 2"}));
-    std::string title = m.row(2).substr(EDIT_X, 76);
+    std::string title = m.row(2).substr(4, 72); // (between the control box and the buttons)
     title.erase(0, title.find_first_not_of(' '));
     title.erase(title.find_last_not_of(' ') + 1);
     CHECK(title == "INORDER.BAS");
@@ -1892,6 +1906,115 @@ TEST(a_run_that_sorts_is_a_change_undone_in_one_step)
     m.key(U_N);
     REQUIRE(m.until("basic: done\r\n", 10000));
     REQUIRE(prompt(m, 10000));
+}
+
+// 26. EDIT's window frame (the owner's word, 2026-12-11): the edit box has a control box at the left of its title bar
+// and minimize and maximize buttons at the right, and Basic's own window the two buttons; a click on the control box
+// opens the system menu, Restore, Move, Size, Minimize, Maximize and Close. Sized from it by the keyboard 20 columns
+// narrower and 10 rows shorter, and moved 5 right and 3 down: a line typed shows in the moved box, F5 runs it and
+// Basic comes back with the box where it was, the cursor after the line; Find and Undo work there. Maximize fills
+// Basic's window and shows the restore button, which puts it back. Close, the program changed, asks to save; No: an
+// empty program in the same box, which stays. Guards the frame's attributes, and the IDE keeping nothing of its own
+// of where the box is.
+TEST(the_edit_box_has_edits_frame_and_keeps_working_moved_sized_and_maximized)
+{
+    Ide m;
+    m.start();
+    constexpr uint8_t CTRLBOX = 0xF0, MAXB = 24, MINB = 25, RESTB = 18, RIGHTARROW = 0x10;
+    constexpr uint8_t U_LEFT = 0x50, U_M = 0x10;
+    // The frame as made: the box at (1, 2) to (78, 28).
+    const int cb = m.col_of(CTRLBOX, 2);
+    CHECK(cb >= 1 && cb <= 3);
+    CHECK(m.ch(76, 2) == MINB);
+    CHECK(m.ch(77, 2) == MAXB);
+    CHECK(m.col_of(MINB, 0, 60) >= 0);
+    CHECK(m.col_of(MAXB, 0, 60) > m.col_of(MINB, 0, 60));
+    m.frame("frame");
+
+    // The system menu.
+    auto sysmenu = [&](unsigned y) {
+        const int c = m.col_of(CTRLBOX, y);
+        REQUIRE(c >= 0);
+        m.rig.run_for(ms(700)); // (a click where the last one was, sooner, is a double click: Close)
+        m.click_at(static_cast<unsigned>(c), y);
+        const unsigned r = m.find("Restore", y);
+        for (const char *item : {"Move", "Size", "Minimize", "Maximize", "Close"})
+            m.find(item, r);
+    };
+    sysmenu(2);
+    m.frame("frame-system-menu");
+    m.key(U_ESC);
+
+    // Sized 20 columns narrower and 10 rows shorter, then moved 5 right and 3 down: (6, 5) to (63, 21).
+    sysmenu(2);
+    m.key(U_S);
+    m.rig.run_for(ms(500)); // (the menu closed, and the border taken up)
+    for (int i = 0; i < 20; ++i)
+        m.key(U_LEFT);
+    for (int i = 0; i < 10; ++i)
+        m.key(U_UP);
+    m.key(U_ENTER);
+    CHECK(m.wait([&] { return m.ch(57, 2) == MAXB && m.ch(57, 18) == RIGHTARROW; }, 3000));
+    sysmenu(2);
+    m.key(U_M);
+    m.rig.run_for(ms(500)); // (the menu closed, and the border taken up)
+    for (int i = 0; i < 5; ++i)
+        m.key(U_RIGHT);
+    for (int i = 0; i < 3; ++i)
+        m.key(U_DOWN);
+    m.key(U_ENTER);
+    const bool moved = m.wait([&] { return m.ch(62, 5) == MAXB && m.ch(62, 21) == RIGHTARROW; }, 3000);
+    if (!moved)
+        m.dump();
+    CHECK(moved);
+    CHECK(m.row_has(5, "Untitled"));
+
+    m.type("10 PRINT 1");
+    CHECK(m.row_has(6, "10 PRINT 1"));
+    CHECK(m.col(6, "10 PRINT 1") == 7);
+    CHECK(m.cursor_at(17, 6));
+    m.frame("frame-moved");
+    m.run_to_key();
+    CHECK(m.back().find("end 0 ") != std::string::npos);
+    CHECK(m.status_has("Ended"));
+    CHECK(m.row_has(5, "Untitled"));
+    CHECK(m.ch(62, 5) == MAXB);
+    CHECK(m.col(6, "10 PRINT 1") == 7);
+    CHECK(m.cursor_at(17, 6));
+    CHECK(m.status_has("Line 10  Col 11"));
+    m.with(U_LCTRL, U_F);
+    m.find("Search for", 0, 5000);
+    m.type("PRINT\r");
+    CHECK(m.cursor_at(10, 6));
+    m.with(U_LCTRL, U_Z);
+    CHECK(m.wait([&] { return m.row(6).substr(7, 12) == "10 PRINT    "; }, 3000));
+    m.with(U_LCTRL, U_Y);
+    CHECK(m.row_has(6, "10 PRINT 1"));
+
+    // Maximized: Basic's window filled, the restore button; restored: where it was.
+    m.click_at(62, 5);
+    const bool max = m.wait([&] { return m.ch(77, 2) == RESTB && m.col(3, "10 PRINT 1") == 2; }, 3000);
+    if (!max)
+        m.dump();
+    CHECK(max);
+    m.frame("frame-maximized");
+    m.click_at(77, 2);
+    CHECK(m.wait([&] { return m.ch(62, 5) == MAXB && m.col(6, "10 PRINT 1") == 7; }, 3000));
+
+    // Close: asked to save; No, and an empty program in the same box.
+    sysmenu(5);
+    m.key(U_C);
+    m.find("The program has changed", 0, 5000);
+    m.key(U_N);
+    CHECK(m.wait([&] { return m.row(6).substr(7, 50).find_first_not_of(' ') == std::string::npos; }, 3000));
+    CHECK(m.row_has(5, "Untitled"));
+    CHECK(m.ch(62, 5) == MAXB);
+    CHECK(m.cursor_at(7, 6));
+
+    m.command_clear();
+    m.with(U_LALT, U_X);
+    CHECK(m.until("basic: done\r\n", 10000));
+    CHECK(prompt(m, 10000));
 }
 
 int main()

@@ -523,6 +523,26 @@ word typed; saved, opened, F7 and F5, and Alt+X ends Basic with no question, the
 written out of order (by a program run in the IDE) opened and run: sorted, Ctrl+Z puts the order back and Ctrl+Y sorts
 again, and Alt+X asks to save.
 
+### EDIT's window frame, as built
+
+The owner approved it for OODOS 2.7 (2026-12-11), on branch `fix/ide-hscrollbar`. The edit box is made as EDIT makes
+its windows: `SHADOW`, `MINMAXBOX`, `CONTROLBOX`, both scroll bars, `MOVEABLE`, `SIZEABLE`. Basic's own window gets
+`MINMAXBOX`, as EDIT's has. D-Flat does the rest: the control box opens the system menu (Restore, Move, Size,
+Minimize, Maximize, Close), the buttons minimize, maximize and restore, and the title bar and the corner drag. The
+IDE keeps nothing of its own about where the box is (`land` asks D-Flat for its size), so the run, Find, Undo and the
+status bar work wherever it is, and a run comes back with it where it was.
+
+- **Close** (the system menu, Ctrl+F4, a double click on the control box) is File New: the program offered for saving
+  if it has changed, then an empty program in the same box. There is one program window, so it is never closed while
+  Basic runs.
+- **Ending Basic** asks in one place, when Basic's window closes: so Alt+F4 and Close on Basic's own system menu now
+  ask to save a changed program, as Exit (Alt+X) did; before, they ended Basic without asking.
+
+**The test** (`ob_ide`, case 26): the control box and the buttons, and Basic's two buttons; the system menu's six
+items; the box sized from the menu 20 columns narrower and 10 rows shorter and moved 5 right and 3 down by the
+keyboard; a line typed there, F5 and back with the box and the cursor where they were, Find and Undo; maximize fills
+Basic's window, restore puts it back; Close asks to save, and No leaves an empty program in the same box.
+
 ## 10. Questions for the owner
 
 1. **The shape:** an IDE program, `BASIC.APP`, typed `BASIC`, its title "OOBASIC IDE", running OOBASIC with a small
