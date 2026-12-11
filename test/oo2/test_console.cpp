@@ -672,14 +672,14 @@ TEST(files_open_for_output_save_and_bsave_leave_an_empty_folder_of_the_name)
 }
 
 // ERDEV and ERDEV$ after a disk error (GW3, the ERDEV fix: oodos's hw/future/gwbasic2.md): a SAVE to a volume the shell
-// mounted read-only (MOUNT ... /RO) fails with OODOS 2.x's E_WPROT, error 70 (OOBASIC's "Disk write protect");
+// mounted read-only (MOUNT ... -RO) fails with OODOS 2.x's E_WPROT, error 70 (OOBASIC's "Disk write protect");
 // ERDEV is then that error's code, 11 ($0B), as OODOS gave it, and ERDEV$ the volume's name and its colon, RO:.
 // Before any disk error both are 0 and "". Guards a program's error handler reading a code and a device that aren't
 // the error's (1.x's: the CP/M BDOS's code and drive letter, meaningless under 2.x).
 TEST(erdev_and_erdev_s_give_the_2x_error_s_code_and_the_volume_s_name)
 {
     Gw m;
-    command(m, "MOUNT RO: GWV.IMG /RO");
+    command(m, "MOUNT RO: GWV.IMG -RO");
     REQUIRE(prompt(m));
     m.start();
     CHECK(m.say("PRINT ERDEV;\"[\"+ERDEV$+\"]\"") == " 0 []\r\n");
