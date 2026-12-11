@@ -8,8 +8,9 @@
 # The bundle: COMMAND.816 (the program), BASIC.HLP (its help, from help.txt), LICENSE.TXT (oobasic's LICENSE) and DFLAT.TXT (D-Flat's NOTICE, then oodos's
 # LICENSE, which the NOTICE names). The IDE writes RUN.BAS into it for each run.
 #
-# basic.c's code (and renum.c's, its RENUM) goes in CODE, beside the port's and fileopen.c's; D-Flat's own is in
-# CODE2-CODE4 (D-Flat's Makefile). Its warnings fail the build, but pointer-sign's, which D-Flat's menu macros make.
+# basic.c's code goes in CODE, beside the port's and fileopen.c's; renum.c's, its RENUM, in CODE6, a bank of its own
+# (called only through renum.h: the large model's calls reach it there); D-Flat's own is in CODE2-CODE5 (D-Flat's
+# Makefile). Its warnings fail the build, but pointer-sign's, which D-Flat's menu macros make.
 
 OUT    ?= build
 ifeq ($(strip $(OOCC)),)
@@ -37,9 +38,11 @@ $(DFLAT): check-src FORCE
 
 OBJS    = $(OUT)/basic.o $(OUT)/renum.o
 
+CODE_renum = --code-name CODE6
+
 $(OUT)/%.o: %.c renum.h $(DFLAT)
 	@mkdir -p $(OUT)
-	$(CL65) $(CFLAGS) -c -o $@ $< 2> $@.warn || { cat $@.warn; exit 1; }
+	$(CL65) $(CFLAGS) $(CODE_$*) -c -o $@ $< 2> $@.warn || { cat $@.warn; exit 1; }
 	@if [ -s $@.warn ]; then cat $@.warn; rm -f $@; exit 1; fi
 
 $(APP)/COMMAND.816: $(OBJS) $(DFLAT)

@@ -387,3 +387,36 @@ The owner took every recommendation in section 9 ("go"):
 
 Also for 2.8: OOBASIC's loading of a text program checks the last line first before `FNDLIN` searches from the
 start (an OO-2 difference from Microsoft's source, the owner's third), and clears only the shown text page at start.
+
+## 11. Milestone 1, as built (`feat/ide-windows`)
+
+Section 1 as designed, with these choices made in the building, for the owner to judge at the candidate:
+
+- **A window's place:** each new window fills Basic's window, as Basic 1.0's one did (not maximized: its maximize
+  button is there, and a window moved or sized stays so). EDIT maximizes each; the two look the same until a window is
+  moved.
+- **Closing the last window** leaves a new untitled one, as 1.0's Close did, so Basic always has a program to type
+  into. EDIT leaves an empty desktop.
+- **Close, Close all and Exit** ask "The program has changed. Save NAME?" with Yes, No and Cancel (EDIT's Close asks
+  Yes or No). Close all and Exit ask for every changed program first, in the order the windows were opened, and close
+  nothing if Cancel is pressed at any; Yes whose save doesn't happen (Save as cancelled) counts as Cancel.
+- **The Window menu** lists the windows in the order they were opened, not D-Flat's (which moves the active window to
+  the end). Basic fills the menu itself (`prep_window`), finding the `ID_WINDOW` slots and More windows by their
+  commands, and handles `ID_WINDOW`, Close all and More windows (D-Flat's `Windows` dialog, its own list) without
+  `applicat.c`'s positions: no D-Flat change was needed, and items put above the slots later (Tile, Cascade, Compare)
+  leave the choices right. More windows shows past nine windows.
+- **The status bar** has EDIT's `*` for a changed program, two columns before Line. Insert shows nothing and overtype
+  `OVER`, as 2.7 has it: an `INS` too would take four more columns from the message, and the longest of them
+  ("Undefined line number 999 in 1055, 2 more") would no longer fit.
+- **Open** says the file's whole path in the status bar ("Opened GW:/SUB/READ.BAS"), and "Open already: PATH" when
+  it brings an open file's window to the front.
+- **The run's folder:** the IDE moves to the folder of the window's file just before OOBASIC runs and back as soon as
+  it ends; an untitled program runs in the current folder (where the dialogs last went). COM1 says "basic: in
+  FOLDER" before "basic: run".
+
+**Sizes** (`BASIC.map`, against main at `0426ba8`): `basic.c`'s code 33,959 bytes, **added** 6,867 (about twice
+section 7's estimate: the Window menu, the close and exit questions and the command line took more than guessed);
+`CODE` **in use** 56,271 of 65,536 (9,265 free), with `renum.c`'s 7,885 moved to `CODE6`; the data segment 43,690
+in use (1,732 added), 21,845 free. On the card `COMMAND.816` is 359,604 bytes (9,206 added) and `BASIC.HLP` 108,109
+(3,252 added). Each window open takes 223 bytes of Basic's own beside D-Flat's window, text and undo log (section 1,
+Limits).
