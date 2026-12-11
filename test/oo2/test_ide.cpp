@@ -9,7 +9,8 @@
  * the index against OOBASIC's own word table, a link, the Help menu; and the cursor and pointer after a run. Then
  * D-Flat's Undo and Redo in the IDE (oodos hw/future/undo.md): typing a word at a time on all four keys, the sort and
  * Renumber each one step, and the Edit menu's Undo and Redo dim or enabled. Then Find wrapping around, its word on
- * the status bar until the next key. Then the edit box's bottom scroll bar, as EDIT's.
+ * the status bar until the next key. Then the edit box's bottom scroll bar, as EDIT's, and a run that sorts nothing
+ * leaving the program unchanged.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
  * The card is idecard.img (tests.cmake): the shell, OOBASIC.816 and BASIC.APP in SYSTEM:/System/Commands, and GWV.IMG,
@@ -1810,6 +1811,87 @@ TEST(the_edit_box_has_a_bottom_scroll_bar_that_scrolls_long_lines)
     CHECK(m.erow_is(y, longline.substr(1, 70)));
     CHECK(m.wait([&] { return thumb() > LEFT + 1; }, 2000));
     m.frame("hscroll-click");
+}
+
+// 24. A run that sorts nothing changes nothing (the owner, trying the OODOS 2.7 candidate, 2026-12-11: Exit asked to
+// save a program only run): a program typed in order, F5 and back, and one Ctrl+Z takes back the last word typed, not
+// a step of the run's. Saved and opened again, F7 and F5 and back: the title the file's name alone, and Alt+X ends
+// Basic with no question. Guards Run's and Check lines' sort leaving the text, its changed flag and its undo alone
+// when the order is already BASIC's, and RUN.BAS's writing not counting as a change.
+TEST(a_run_that_sorts_nothing_leaves_the_program_unchanged)
+{
+    Ide m;
+    command(m, "MOUNT GW: GWV.IMG");
+    REQUIRE(prompt(m, 10000));
+    m.start();
+    m.program({"10 PRINT 1", "20 PRINT 2"});
+    m.run_to_key();
+    m.back();
+    m.with(U_LCTRL, U_Z);
+    CHECK(m.erows_are({"10 PRINT 1", "20 PRINT"}));
+    m.with(U_LCTRL, U_Y);
+    CHECK(m.erows_are({"10 PRINT 1", "20 PRINT 2"}));
+
+    m.save_as("GW:/INORDER");
+    m.with(U_LCTRL, U_N);
+    REQUIRE(m.row_has(2, "Untitled"));
+    m.open_path("GW:/INORDER.BAS");
+    REQUIRE(m.erows_are({"10 PRINT 1", "20 PRINT 2"}));
+    m.key(U_F7);
+    CHECK(m.status_has("No faults in 2 lines"));
+    m.run_to_key();
+    m.back();
+    CHECK(m.erows_are({"10 PRINT 1", "20 PRINT 2"}));
+    std::string title = m.row(2).substr(EDIT_X, 76);
+    title.erase(0, title.find_first_not_of(' '));
+    title.erase(title.find_last_not_of(' ') + 1);
+    CHECK(title == "INORDER.BAS");
+    if (title != "INORDER.BAS")
+        std::printf("  the title is \"%s\"\n", title.c_str());
+
+    m.command_clear();
+    m.with(U_LALT, U_X);
+    const bool ended = m.until("basic: done\r\n", 10000);
+    if (!ended)
+        m.dump();
+    CHECK(ended);
+    REQUIRE(prompt(m, 10000));
+}
+
+// 25. A run that sorts is a change, one step: a file with its lines out of order (written by a program run in the
+// IDE), opened; F5 sorts it and runs it; Ctrl+Z puts the order back, Ctrl+Y sorts it again; and Alt+X asks to save
+// it. Guards the sort still counting as a change, and as one undoable step, when it moves a line.
+TEST(a_run_that_sorts_is_a_change_undone_in_one_step)
+{
+    Ide m;
+    command(m, "MOUNT GW: GWV.IMG");
+    REQUIRE(prompt(m, 10000));
+    m.start();
+    m.program({"10 OPEN \"O\",#1,\"GW:UNSORTED.BAS\"", "20 PRINT #1,\"20 PRINT 2\"", "30 PRINT #1,\"10 PRINT 1\"",
+               "40 CLOSE"});
+    m.run_to_key();
+    CHECK(m.back().find("end 0 ") != std::string::npos);
+    m.with(U_LCTRL, U_N); // (typed, unsaved: asked, and not saved)
+    m.find("The program has changed", 0, 5000);
+    m.key(U_N);
+    REQUIRE(m.row_has(2, "Untitled"));
+    m.open_path("GW:/UNSORTED.BAS");
+    REQUIRE(m.erows_are({"20 PRINT 2", "10 PRINT 1"}));
+
+    m.run_to_key();
+    m.back();
+    CHECK(m.erows_are({"10 PRINT 1", "20 PRINT 2"}));
+    m.with(U_LCTRL, U_Z);
+    CHECK(m.erows_are({"20 PRINT 2", "10 PRINT 1"}));
+    m.with(U_LCTRL, U_Y);
+    CHECK(m.erows_are({"10 PRINT 1", "20 PRINT 2"}));
+
+    m.command_clear();
+    m.with(U_LALT, U_X);
+    m.find("The program has changed", 0, 5000);
+    m.key(U_N);
+    REQUIRE(m.until("basic: done\r\n", 10000));
+    REQUIRE(prompt(m, 10000));
 }
 
 int main()

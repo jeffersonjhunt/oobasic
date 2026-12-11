@@ -438,7 +438,12 @@ static BOOL tidy(BOOL sort)
         for (i = 0; i < n; i++)         /* else the last */
             if (to == n || ln[i].at > ln[to].at)
                 to = i;
-    if (strcmp(out, t) != 0) {
+    /* The same lines in the same order are no change: the breaks after the last line (the edit box's own, and any
+     * empty rows below it) hold nothing BASIC keeps, and write_text writes nothing for them. */
+    i = (unsigned)strlen(t);
+    while (i && t[i - 1] == '\n')
+        i--;
+    if (strlen(out) != i || memcmp(out, t, i) != 0) {
         if (to == n || ln[to].at != cur)
             curcol = 0;
         UndoSetText(editor, out);       /* one step, which Undo takes back */
@@ -584,6 +589,8 @@ static long write_text(const char *path)
         return -1;
     t = (const char *)GetText(editor);
     while (t != NULL && *t && ok) {
+        if (!t[strspn(t, "\n")])       /* the breaks after the last line: nothing */
+            break;
         e = strchr(t, '\n');
         if (e == NULL)
             e = t + strlen(t);
@@ -706,7 +713,7 @@ static void run(void)
 
     if (!tidy(TRUE))
         return;
-    if (GetText(editor) == NULL || *GetText(editor) == '\0') {
+    if (GetText(editor) == NULL || !GetText(editor)[strspn((const char *)GetText(editor), "\n")]) {
         say_status("There is no program to run");
         return;
     }
@@ -893,7 +900,7 @@ static void renumber(void)
         return;
     line = (unsigned)editor->CurrLine;
     col = (unsigned)editor->CurrCol;
-    if (GetText(editor) == NULL || *GetText(editor) == '\0') {
+    if (GetText(editor) == NULL || !GetText(editor)[strspn((const char *)GetText(editor), "\n")]) {
         say_status("There is no program to renumber");
         return;
     }
@@ -909,7 +916,26 @@ static void renumber(void)
         return;
     }
     memset(&u, 0, sizeof u);
-    r = renum((const char *)GetText(editor), nw, from, step, &out, undefined, &u);
+    {                                   /* the lines alone: the breaks after the last line put back after */
+        const char *t = (const char *)GetText(editor);
+        unsigned len = (unsigned)strlen(t), i = len;
+        char *src, *o;
+
+        while (i && t[i - 1] == '\n')
+            i--;
+        src = DFmalloc(i + 1);
+        memcpy(src, t, i);
+        src[i] = '\0';
+        r = renum(src, nw, from, step, &out, undefined, &u);
+        free(src);
+        if (r == RN_OK) {
+            if ((o = realloc(out, strlen(out) + (len - i) + 1)) == NULL) {
+                free(out);
+                r = RN_NOMEM;
+            } else
+                strcat(out = o, t + i);
+        }
+    }
     switch (r) {
     case RN_OK:
         break;

@@ -503,6 +503,26 @@ the right edge until then.
 above it; a line of 150 characters, Right from its start to column 81 scrolls the text and moves the thumb; Home
 scrolls back, and a click on ► scrolls one column.
 
+### A run that sorts nothing, as built
+
+The owner, trying the same candidate, found F5 marked a program changed that he hadn't edited, so Exit, New and Open
+asked to save it; branch `fix/ide-hscrollbar`. The sort on Run (and on Save and Renumber) compared the sorted lines
+with the edit box's text, which keeps a break after its last line once a key is typed there, and the sorted text has
+none: so it always differed, and the sort replaced the text with `UndoSetText`, an undo step and the changed flag.
+
+- **The sort** now compares the lines alone: breaks after the last line (that one, and any empty rows under the
+  last line) are no change. The same lines in the same order leave the text, its changed flag and its undo as they
+  were; lines put in order, or blank lines taken out, are a change, one step, as before.
+- **`write_text`** writes nothing for the breaks after the last line, so RUN.BAS and a saved file are as before.
+- **Renumber** works on the lines alone and puts those breaks back after, so a Renumber that changes no number is no
+  step, as before; Run's and Renumber's "There is no program" count a text of breaks alone as empty.
+- Check lines (F7) never changed the text; writing RUN.BAS and coming back from the run don't touch it.
+
+**The tests** (`ob_ide`, cases 24 and 25): a program typed in order, F5 and back, and one Ctrl+Z takes back the last
+word typed; saved, opened, F7 and F5, and Alt+X ends Basic with no question, the title the file's name. A file
+written out of order (by a program run in the IDE) opened and run: sorted, Ctrl+Z puts the order back and Ctrl+Y sorts
+again, and Alt+X asks to save.
+
 ## 10. Questions for the owner
 
 1. **The shape:** an IDE program, `BASIC.APP`, typed `BASIC`, its title "OOBASIC IDE", running OOBASIC with a small
