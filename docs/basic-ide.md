@@ -546,6 +546,24 @@ items; the box sized from the menu 20 columns narrower and 10 rows shorter and m
 keyboard; a line typed there, F5 and back with the box and the cursor where they were, Find and Undo; maximize fills
 Basic's window, restore puts it back; Close asks to save, and No leaves an empty program in the same box.
 
+### Faster saves and runs, as built
+
+The owner, on the OODOS 2.7 card (2026-12-11), found F5 on a program of 200 lines kept the screen still for 25 s;
+branch `fix/ide-run-speed`.
+
+- **One write.** The IDE wrote the program (RUN.BAS for F5, the file for Save) by C's `fwrite`, a line and then its
+  CR LF at a time; oocc's library opens a file line-buffered, so each line was an `FS_WRITE` of its own, and OOFS takes
+  about a tenth of a second for each. Now the IDE makes the file's bytes in a buffer as big as the program (32 KB at
+  most a buffer) and writes them by OODOS's `FS_OPEN`, `FS_WRITE` and `FS_CLOSE`: one write for any program up to
+  32 KB, whatever oocc's library does. While it writes, the status bar says "Saving..." (Save) or "Running..." (F5)
+  and the pointer is D-Flat's hourglass, as EDIT says "Loading...". On the 2.7 card a program of 200 lines (7.8 KB)
+  now shows its output 1.9 s after F5, of which OOBASIC loading it is about 1.1 s; it was 26.4 s. Save takes 0.75 s.
+
+**The test** (`ob_ide`, case 27): a program of 200 lines, made by a program run in the IDE and opened; F5 writes
+RUN.BAS in at most a few `FS_WRITE`s (counted at OODOS's call entry) and its output shows within 5 s of the machine's
+(the time said); Save writes the file in at most a few, and the file read back is the program, each line ended by
+CR LF.
+
 ## 10. Questions for the owner
 
 1. **The shape:** an IDE program, `BASIC.APP`, typed `BASIC`, its title "OOBASIC IDE", running OOBASIC with a small

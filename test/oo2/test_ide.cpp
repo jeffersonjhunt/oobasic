@@ -10,7 +10,8 @@
  * D-Flat's Undo and Redo in the IDE (oodos hw/future/undo.md): typing a word at a time on all four keys, the sort and
  * Renumber each one step, and the Edit menu's Undo and Redo dim or enabled. Then Find wrapping around, its word on
  * the status bar until the next key. Then the edit box's bottom scroll bar, as EDIT's, and a run that sorts nothing
- * leaving the program unchanged. Then EDIT's window frame: the system menu, moved, sized, maximized and closed.
+ * leaving the program unchanged. Then EDIT's window frame: the system menu, moved, sized, maximized and closed. Then
+ * Save and F5 writing a long program in one FS_WRITE.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
  * The card is idecard.img (tests.cmake): the shell, OOBASIC.816 and BASIC.APP in SYSTEM:/System/Commands, and GWV.IMG,
@@ -535,6 +536,30 @@ namespace
                 std::printf("  %s\n", out.substr(g, out.find("\r\n", g) - g).c_str());
             const size_t at = out.rfind("basic: ran ");
             return out.substr(at, out.find("\r\n", at) - at);
+        }
+        /// The FS_WRITE calls (OODOS's $0307) the machine makes until COM1 says `text`, within `limit_ms` of the
+        /// machine's (REQUIREd): each call taken at the calls' entry, $00F800, the machine run an instruction at a time
+        /// meanwhile.
+        unsigned writes_until(const std::string &text, unsigned limit_ms = 30000)
+        {
+            unsigned n = 0;
+            const unsigned long end = now() + limit_ms;
+            if (seen > out.size())
+                seen = 0;
+            out += rig.take_output();
+            while (out.find(text, seen) == std::string::npos)
+            {
+                if (now() > end)
+                    std::printf("  no \"%s\" in:\n%s\n", text.c_str(), out.c_str());
+                REQUIRE(now() <= end);
+                if (rig.break_at_long(0x00F800, ms(5), [](const Rig &r) { return r.regs816().x == 0x0307; }))
+                {
+                    ++n;
+                    rig.run(1); // (past the entry)
+                }
+                out += rig.take_output();
+            }
+            return n;
         }
         /// COM1's text so far forgotten, so until() looks only at what comes next.
         void command_clear()
@@ -2015,6 +2040,67 @@ TEST(the_edit_box_has_edits_frame_and_keeps_working_moved_sized_and_maximized)
     m.with(U_LALT, U_X);
     CHECK(m.until("basic: done\r\n", 10000));
     CHECK(prompt(m, 10000));
+}
+
+// 27. Saving is one write (the owner, 2026-12-11: F5 on a program of 200 lines kept the screen still for 25 s on the
+// OODOS 2.7 card). C's streams wrote the file a line at a time, and OOFS takes about a tenth of a second for each
+// FS_WRITE. A program of 200 lines, made by a program run in the IDE and opened: F5 writes RUN.BAS in at most a few
+// FS_WRITEs, and its output is on the screen in well under the 25 s it took (the time said); Save writes the file in
+// at most a few too, and the file read back is the program, each line ended by CR LF. Guards the writing staying
+// a buffer at a time.
+TEST(saving_a_long_program_is_one_write_and_f5_is_quick)
+{
+    Ide m;
+    command(m, "MOUNT GW: GWV.IMG");
+    REQUIRE(prompt(m, 10000));
+    m.start();
+    m.program({"10 OPEN \"O\",#1,\"GW:LONG.BAS\"", "15 L$=\" REM a line of a long program, to be saved\"",
+               "20 FOR I=1 TO 199: PRINT #1,MID$(STR$(I*10),2);L$: NEXT",
+               "30 PRINT #1,\"2000 PRINT \";CHR$(34);\"DONE\";CHR$(34)", "40 CLOSE"});
+    m.run_to_key();
+    CHECK(m.back().find("end 0 ") != std::string::npos);
+    m.with(U_LCTRL, U_N);
+    m.find("The program has changed", 0, 5000);
+    m.key(U_N);
+    REQUIRE(m.row_has(2, "Untitled"));
+    m.open_path("GW:/LONG.BAS");
+    REQUIRE(m.row_has(EDIT_Y, "10 REM a line of a long program"));
+
+    // F5: RUN.BAS written, and the output.
+    m.command_clear();
+    const unsigned long t = m.now();
+    m.key(U_F5);
+    const unsigned writes = m.writes_until("basic: run\r\n");
+    const unsigned y = m.find("DONE", 0, 30000);
+    const unsigned long took = m.now() - t;
+    std::printf("  F5 to the output of 200 lines: %lu ms of the machine's, RUN.BAS in %u FS_WRITE\n", took, writes);
+    CHECK(writes >= 1 && writes <= 3);
+    CHECK(took < 5000);
+    CHECK(m.find("PRESS ANY KEY TO RETURN TO THE IDE", y, 5000) > y);
+    CHECK(m.back().find("end 0 ") != std::string::npos);
+
+    // Save.
+    m.command_clear();
+    const unsigned long t2 = m.now();
+    m.with(U_LCTRL, U_S);
+    const unsigned swrites = m.writes_until("basic: saved GW:/LONG.BAS (");
+    REQUIRE(m.until(" bytes)\r\n"));
+    std::printf("  Save of 200 lines: %lu ms of the machine's, in %u FS_WRITE\n", m.now() - t2, swrites);
+    CHECK(swrites >= 1 && swrites <= 3);
+    CHECK(m.status_has("Saved LONG.BAS"));
+
+    m.command_clear();
+    m.with(U_LALT, U_X);
+    REQUIRE(m.until("basic: done\r\n", 10000));
+    REQUIRE(prompt(m, 10000));
+    const std::vector<uint8_t> got = m.volume_file("GWV.IMG", "LONG.BAS");
+    std::string want;
+    for (unsigned i = 1; i <= 199; ++i)
+        want += std::to_string(i * 10) + " REM a line of a long program, to be saved\r\n";
+    want += "2000 PRINT \"DONE\"\r\n";
+    CHECK(std::string(got.begin(), got.end()) == want);
+    if (std::string(got.begin(), got.end()) != want)
+        std::printf("  the file: %zu bytes, not %zu\n", got.size(), want.size());
 }
 
 int main()

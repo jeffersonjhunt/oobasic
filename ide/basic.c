@@ -577,33 +577,102 @@ static BOOL load(void)
     return TRUE;
 }
 
-/* The text to `path`, each line ended by CR LF: the bytes written, or -1. */
-static long write_text(const char *path)
-{
-    FILE *fp;
-    const char *t, *e;
-    unsigned long n = 0;
-    BOOL ok = TRUE;
+/* The file's bytes, made a buffer at a time and written by OODOS's own calls: one FS_WRITE for each buffer, so one
+ * for any program up to CHUNK bytes. (C's streams write a line at a time to a file, and each FS_WRITE costs OOFS
+ * about a tenth of a second, so a program of 200 lines took 25 seconds.) */
+#define CHUNK       0x8000u
 
-    if ((fp = fopen(path, "wb")) == NULL)
-        return -1;
-    t = (const char *)GetText(editor);
-    while (t != NULL && *t && ok) {
-        if (!t[strspn(t, "\n")])       /* the breaks after the last line: nothing */
+struct out {
+    unsigned h;                         /* the file's handle */
+    char *buf;
+    unsigned cap, used;
+    BOOL ok;
+};
+
+static void out_flush(struct out *o)
+{
+    unsigned done;
+
+    if (o->used && o->ok && (fs_write(o->h, o->buf, o->used, &done) != 0 || done != o->used))
+        o->ok = FALSE;
+    o->used = 0;
+}
+
+static void out_put(struct out *o, const char *p, unsigned n)
+{
+    unsigned k;
+
+    while (n) {
+        k = o->cap - o->used < n ? o->cap - o->used : n;
+        memcpy(o->buf + o->used, p, k);
+        o->used += k;
+        p += k;
+        n -= k;
+        if (o->used == o->cap)
+            out_flush(o);
+    }
+}
+
+/* The text's lines, each ended by CR LF, to `o` if it isn't NULL (the breaks after the last line: nothing): the
+ * file's length. */
+static unsigned long put_text(struct out *o)
+{
+    const char *t = (const char *)GetText(editor), *e;
+    unsigned long n = 0;
+
+    while (t != NULL && *t) {
+        if (!t[strspn(t, "\n")])
             break;
         e = strchr(t, '\n');
         if (e == NULL)
             e = t + strlen(t);
-        if (fwrite(t, 1, (unsigned)(e - t), fp) != (unsigned)(e - t))
-            ok = FALSE;
-        if (fwrite("\r\n", 1, 2, fp) != 2)
-            ok = FALSE;
+        if (o != NULL) {
+            out_put(o, t, (unsigned)(e - t));
+            out_put(o, "\r\n", 2);
+        }
         n += (unsigned long)(e - t) + 2;
         t = *e ? e + 1 : e;
     }
-    if (fclose(fp) != 0)
-        ok = FALSE;
-    return ok ? (long)n : -1;
+    return n;
+}
+
+/* The text to `path`, each line ended by CR LF: the bytes written, or -1. */
+static long write_text(const char *path)
+{
+    struct out o;
+    unsigned long n = put_text(NULL);
+
+    o.cap = n < CHUNK ? (unsigned)n : CHUNK;
+    if (o.cap < 16)
+        o.cap = 16;
+    while ((o.buf = malloc(o.cap)) == NULL && o.cap > 256)
+        o.cap /= 2;                     /* (less room: more writes) */
+    if (o.buf == NULL)
+        return -1;
+    if (fs_open(path, FSO_WRITE | FSO_CREATE | FSO_TRUNC, &o.h) != 0) {
+        free(o.buf);
+        return -1;
+    }
+    o.used = 0;
+    o.ok = TRUE;
+    put_text(&o);
+    out_flush(&o);
+    if (fs_close(o.h) != 0)
+        o.ok = FALSE;
+    free(o.buf);
+    return o.ok ? (long)n : -1;
+}
+
+/* write_text, the status bar saying `doing` meanwhile (and the pointer D-Flat's hourglass), as EDIT says "Loading...":
+ * shown before the write starts. */
+static long write_busy(const char *path, const char *doing)
+{
+    WINDOW w = WatchIconMessage(doing);
+    long n = write_text(path);
+
+    SendMessage(w, CLOSE_WINDOW, 0, 0);
+    say_status("");
+    return n;
 }
 
 static BOOL save(BOOL as)
@@ -621,7 +690,7 @@ static BOOL save(BOOL as)
         whole_path(file, chosen);
         entitle();
     }
-    if ((n = write_text(file)) < 0) {
+    if ((n = write_busy(file, "Saving...")) < 0) {
         ErrorMessage("The file wasn't all written");
         return FALSE;
     }
@@ -719,7 +788,7 @@ static void run(void)
     }
     strcpy(runpath, bundle);
     strcat(runpath, "/RUN.BAS");
-    if ((n = write_text(runpath)) < 0) {
+    if ((n = write_busy(runpath, "Running...")) < 0) {
         ErrorMessage("RUN.BAS couldn't be written\nin the IDE's bundle");
         return;
     }
