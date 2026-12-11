@@ -9,7 +9,7 @@
  * the index against OOBASIC's own word table, a link, the Help menu; and the cursor and pointer after a run. Then
  * D-Flat's Undo and Redo in the IDE (oodos hw/future/undo.md): typing a word at a time on all four keys, the sort and
  * Renumber each one step, and the Edit menu's Undo and Redo dim or enabled. Then Find wrapping around, its word on
- * the status bar until the next key.
+ * the status bar until the next key. Then the edit box's bottom scroll bar, as EDIT's.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
  * The card is idecard.img (tests.cmake): the shell, OOBASIC.816 and BASIC.APP in SYSTEM:/System/Commands, and GWV.IMG,
@@ -211,6 +211,15 @@ namespace
             const std::vector<uint8_t> b = c.handle_read(static_cast<uint16_t>(text), (y * 80 + x) * 2, 2);
             REQUIRE(b.size() == 2);
             return b[1];
+        }
+        /// The character of the cell at (x, y), as attr() reads it.
+        uint8_t ch(unsigned x, unsigned y)
+        {
+            const DpVideo &c = card();
+            const unsigned map = DpVideo::LAYER0 + DpVideo::MAP, text = c.peek(map) | c.peek(map + 1) << 8;
+            const std::vector<uint8_t> b = c.handle_read(static_cast<uint16_t>(text), (y * 80 + x) * 2, 2);
+            REQUIRE(b.size() == 2);
+            return b[0];
         }
         /// The first row from `from` holding `s` (without case), within `limit_ms`: REQUIREd, the screen said if none.
         unsigned find(const std::string &s, unsigned from = 0, unsigned limit_ms = 5000)
@@ -444,6 +453,16 @@ namespace
                 rig.run_for(ms(20));
             }
             rig.run_for(ms(50));
+        }
+        /// The USB mouse's left button clicked where the pointer is.
+        void click()
+        {
+            ooe::emu::UsbCard *u = rig.session().usb();
+            REQUIRE(u != nullptr);
+            u->mouse_buttons(1);
+            rig.run_for(ms(80));
+            u->mouse_buttons(0);
+            rig.run_for(ms(80));
         }
         /// The cursor at cell (x, y) within a moment; said if not.
         bool cursor_at(unsigned x, unsigned y)
@@ -1695,6 +1714,102 @@ TEST(find_wraps_to_the_top_and_the_status_bar_says_so_until_the_next_key)
     m.key(U_RIGHT);
     CHECK(m.status_has("Line 10  Col 5"));
     CHECK(m.wait([&] { return m.status().find("SEARCH WRAPPED") == std::string::npos; }, 3000));
+}
+
+// 23. The edit box's bottom scroll bar, as EDIT's (the owner, trying the OODOS 2.7 candidate, 2026-12-11): in the
+// edit box's bottom border, above the status bar, the left arrow, the bar with its thumb at its left, the right arrow,
+// the border's corners at each end; 25 lines of text fill the edit box's 25 rows above it. A line longer than the edit
+// box: Right from its start, past the box's right edge, scrolls the text sideways and moves the thumb right; Home
+// scrolls it back, and a click on the right arrow scrolls it one column right. Guards the bar being there, kept by
+// D-Flat as the text scrolls, and taking the mouse.
+TEST(the_edit_box_has_a_bottom_scroll_bar_that_scrolls_long_lines)
+{
+    Ide m;
+    m.start();
+    constexpr unsigned BAR_Y = EDIT_Y + 25, LEFT = EDIT_X, RIGHT = EDIT_X + 75; // the arrows' cells
+    constexpr uint8_t LEFTARROW = 0x11, RIGHTARROW = 0x10, BARCHAR = 0xB0, THUMB = 0xB2;
+    auto thumb = [&] {
+        for (unsigned x = LEFT + 1; x < RIGHT; ++x)
+            if (m.ch(x, BAR_Y) == THUMB)
+                return x;
+        return 0u;
+    };
+    auto bar_is = [&](unsigned at) {
+        if (m.ch(LEFT, BAR_Y) != LEFTARROW || m.ch(RIGHT, BAR_Y) != RIGHTARROW || thumb() != at)
+            return false;
+        for (unsigned x = LEFT + 1; x < RIGHT; ++x)
+            if (x != at && m.ch(x, BAR_Y) != BARCHAR)
+                return false;
+        return true;
+    };
+    const bool drawn = m.wait([&] { return bar_is(LEFT + 1); }, 3000);
+    if (!drawn)
+        m.dump();
+    CHECK(drawn);
+    // The border's corners beside the arrows: the bar is in the border's row, not a row of its own.
+    for (const unsigned x : {LEFT - 1, RIGHT + 1})
+    {
+        const uint8_t c = m.ch(x, BAR_Y);
+        CHECK(c != ' ' && c != BARCHAR && c != LEFTARROW && c != RIGHTARROW);
+        CHECK(c != m.ch(x, EDIT_Y)); // a corner, not the side's line
+    }
+    CHECK(m.status_has("Line -  Col 1"));
+
+    // 25 lines fill the rows above the bar; the bar and the status bar are where they were.
+    std::vector<std::string> lines;
+    for (unsigned i = 1; i <= 25; ++i)
+        lines.push_back(std::to_string(i * 10) + " REM " + std::to_string(i));
+    m.program(lines);
+    CHECK(m.erow_is(BAR_Y - 1, "250 REM 25"));
+    CHECK(m.erow_is(EDIT_Y, "10 REM 1"));
+    CHECK(bar_is(LEFT + 1));
+    CHECK(m.status_has("Line 250"));
+    m.frame("hscroll-full");
+
+    // A line of 150 characters, wider than the edit box's 76 columns, with no blank in it (D-Flat's edit box wraps a
+    // typed line at its last blank, as the IDE has it).
+    m.with(U_LCTRL, 0x4D); // Ctrl+End
+    std::string longline = "260REM";
+    for (unsigned i = 0; longline.size() < 150; ++i)
+        longline += static_cast<char>('A' + i % 26);
+    m.type("\r");
+    for (size_t at = 0; at < longline.size(); at += 20) // a piece at a time, as fast as the edit box takes keys
+    {
+        const std::string piece = longline.substr(at, 20);
+        m.type(piece);
+        REQUIRE(m.status_has("Col " + std::to_string(at + piece.size() + 1), 10000));
+    }
+    // Enter, and back up to it: D-Flat's edit box finds a line's width as it is typed only when another line follows
+    // it, and Enter has it found again.
+    m.type("\r");
+    m.key(U_UP);
+    m.key(U_HOME);
+    const unsigned y = BAR_Y - 2; // the edit box scrolled up two rows, the long line and an empty one its last
+    REQUIRE(m.erow_is(y, longline.substr(0, 70)));
+    REQUIRE(m.wait([&] { return bar_is(LEFT + 1); }, 2000));
+    for (unsigned i = 0; i < 80; ++i)
+        m.key(U_RIGHT);
+    const bool scrolled = m.wait([&] { return m.erow(y).compare(0, 6, "260REM") != 0; }, 3000);
+    if (!scrolled)
+        m.dump();
+    CHECK(scrolled);
+    CHECK(m.status_has("Line 260  Col 81"));
+    const unsigned moved = thumb();
+    std::printf("  at column 81 the text starts at \"%s\", the thumb in column %u\n", m.erow(y).substr(0, 10).c_str(),
+                moved);
+    CHECK(moved > LEFT + 1);
+    CHECK(bar_is(moved));
+    m.frame("hscroll-right");
+
+    // Home: the line's start again, the thumb at the bar's left. Then the right arrow clicked: one column right.
+    m.key(U_HOME);
+    CHECK(m.erow_is(y, longline.substr(0, 70)));
+    CHECK(m.wait([&] { return bar_is(LEFT + 1); }, 2000));
+    m.mouse_to(static_cast<int>(RIGHT * 8 + 4), static_cast<int>(BAR_Y * 16 + 8));
+    m.click();
+    CHECK(m.erow_is(y, longline.substr(1, 70)));
+    CHECK(m.wait([&] { return thumb() > LEFT + 1; }, 2000));
+    m.frame("hscroll-click");
 }
 
 int main()

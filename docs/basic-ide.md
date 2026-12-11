@@ -485,6 +485,24 @@ oodos's Search and Replace that wrap around (its `hw/future/dflat.md`, OODOS 2.7
 the status bar says "Search wrapped to the top" beside "Line 10  Col 4", and still does half a second on; the next
 key clears it, "Line 10  Col 5".
 
+### The bottom scroll bar, as built
+
+The owner, trying the OODOS 2.7 candidate (2026-12-11), found the edit box had no bottom scroll bar, which EDIT's
+windows have; branch `fix/ide-hscrollbar`. The edit box is made with `HSCROLLBAR` beside `VSCROLLBAR`, as EDIT makes its
+own. D-Flat draws the bar in the edit box's bottom border, above the status bar: ◄, the bar and its thumb, ►. The
+border's row was there already, so the edit box keeps its 25 rows of text. D-Flat keeps the thumb where the text is
+scrolled to, and takes the mouse on it as in EDIT: an arrow scrolls a column, the bar beside the thumb a page, and
+the thumb can be dragged.
+
+D-Flat's edit box wraps a typed line at its last blank when it reaches the right edge (EDIT has an option for it,
+the IDE none), so a long line scrolls sideways only where it has no blank or was opened from a file. And while the
+last line of the text is typed, D-Flat doesn't know its width until Enter, so the text doesn't follow the cursor past
+the right edge until then.
+
+**The test** (`ob_ide`, case 23): the bar's cells in the bottom border, the corners beside the arrows, and 25 lines
+above it; a line of 150 characters, Right from its start to column 81 scrolls the text and moves the thumb; Home
+scrolls back, and a click on ► scrolls one column.
+
 ## 10. Questions for the owner
 
 1. **The shape:** an IDE program, `BASIC.APP`, typed `BASIC`, its title "OOBASIC IDE", running OOBASIC with a small

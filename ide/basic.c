@@ -1318,7 +1318,7 @@ int main(void)
     app = CreateWindow(APPLICATION, TITLE, 0, 0, -1, -1, &BasicMenu, NULL, AppProc,
                        MOVEABLE | SIZEABLE | HASBORDER | HASSTATUSBAR);
     editor = CreateWindow(EDITBOX, Untitled, 1, 2, SCREENHEIGHT - 3, SCREENWIDTH - 2, NULL, app, ProgramProc,
-                          HASBORDER | MULTILINE | VSCROLLBAR);
+                          HASBORDER | MULTILINE | VSCROLLBAR | HSCROLLBAR);
     SendMessage(editor, SETFOCUS, TRUE, 0);
     say_status("");
     dfp_say("basic: at text=");
