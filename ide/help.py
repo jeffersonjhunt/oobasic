@@ -18,7 +18,7 @@ of its own.
 
 It fails, saying where, unless: each word of OOBASIC's table has a page (ALIAS: the page of a word written another
 way); each error of GWDATA.ASM's ERRTAB has its page, "Error N", whose title starts with the message; each item of
-basic.c's menus (its ID) and each dialog (its name) has a page; each page has text; no two pages have one name (D-Flat
+basic.c's menus (its ID, its title written or NULL) and each dialog (its name) has a page; each page has text; no two pages have one name (D-Flat
 takes names without case); each link names a page; a page has at most 50 links; a name is at most 29 characters and
 holds no "?" (D-Flat's wild card); no text line starts with "<"; a line shows at most 70 characters and holds at most
 150 with its links. mkhelp.py counts a line's width less 4 for each "[" and less each "<...>"; a line with "[" or "<"
@@ -34,7 +34,7 @@ ALIAS = {"GO TO": "GOTO", "SPC(": "SPC", "TAB(": "TAB"}
 # Keyword pages for forms that aren't words of the table by themselves.
 KEYWORDS = ["INPUT$", "LINE INPUT", "ON ERROR", "DEF FN", "DEF SEG", "DEF USR"]
 # D-Flat's own commands the IDE's menus take (commands.h), and dialogs of D-Flat's the IDE opens.
-DFLAT_DIALOGS = ["FileOpen", "SaveAs", "SearchTextDB", "ReplaceTextDB", "InputBoxDB"]
+DFLAT_DIALOGS = ["FileOpen", "SaveAs", "SearchTextDB", "ReplaceTextDB", "InputBoxDB", "Windows"]
 PART_LINKS = 45
 PART_ROWS = 20                          # the rows D-Flat's help box shows before it scrolls
 MAX_LINKS = 50
@@ -63,7 +63,7 @@ def table_errors(gwdata):
 
 def menu_names(basic_c):
     """The IDs of basic.c's menu items, and its dialogs' names."""
-    ids = re.findall(r'SELECTION\(\s*"[^"]*",\s*(ID_\w+)', basic_c)
+    ids = re.findall(r'SELECTION\(\s*(?:"[^"]*"|NULL),\s*(ID_\w+)', basic_c)   # (NULL: a title filled in later)
     dbs = re.findall(r'DIALOGBOX\(\s*(\w+)\s*\)', basic_c)
     return ids, dbs
 

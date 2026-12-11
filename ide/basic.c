@@ -1,7 +1,16 @@
-/* basic.c: BASIC.APP, the OOBASIC IDE (docs/basic-ide.md). One program in D-Flat's edit box; File New, Open, Save and
- * Save As; Run (F5) writes the program to RUN.BAS in the bundle, gives the screen and the keyboard back, runs
- * OOBASIC on it with -I: (the hook, section 2) and, back, lands the cursor on the line and statement where the run
- * stopped, the message in the status bar. Last error (F8) says it again and lands again.
+/* basic.c: BASIC.APP, the OOBASIC IDE (docs/basic-ide.md; several programs, docs/basic-ide-2.8.md, section 1). Each
+ * program is in a window of its own, a D-Flat edit box in the application window: File New and Open each add one (Open
+ * uses an untitled window with nothing typed, and brings a file already open to the front), Close (Ctrl+F4) closes the
+ * active one, asking first whether to save it if it has changed, and Exit asks so for each changed one in turn (Cancel
+ * at any keeps Basic running). Closing the last leaves an untitled one: Basic always has a program to type into. The
+ * Window menu lists the windows in the order they were opened (the first nine; More windows... all of them), Close
+ * all closes each in turn, and Alt+F6 moves to the next. Save and Save As save the active window's program.
+ *
+ * Run (F5) runs the active window's program: it writes it to RUN.BAS in the bundle, gives the screen and the keyboard
+ * back, runs OOBASIC on it with -I: (the hook, section 2) in the folder of the program's file (an untitled one: the
+ * current folder), and, back, lands the cursor in that window on the line and statement where the run stopped, the
+ * message in the status bar. Last error (F8) says the active window's own last stop again and lands again: each window
+ * keeps its own, as it keeps its own Undo (D-Flat's, per edit box), its changed state and the tidy question's answer.
  *
  * On Save and on Run the lines are checked: each starts with a line number from 0 to 65529, is at most 255
  * characters long, and no number is there twice. The first fault refuses, its message in the status bar and the
@@ -9,10 +18,10 @@
  * number left out, as BASIC would hold the program. Run writes the tidy copy to RUN.BAS; Save writes the text as it
  * is. Neither changes the text unasked: if the tidy copy differs from it, they ask first whether to tidy the text
  * too (Yes tidies it, one step, then goes on; No goes on with the text as it is, and isn't asked again until the
- * text changes, or another program is opened or New; Cancel or Esc does neither).
+ * text changes, or another program is opened in the window; Cancel or Esc does neither).
  *
  * Files are plain text, each line ended by CR LF, at most D-Flat's 65,000 bytes; OOBASIC's tokenized and protected
- * forms are refused. It is started as BASIC [path].
+ * forms are refused. It is started as BASIC [path...]: each path (split at blanks) opened in a window, the last active.
  *
  * The line tools (Run menu): Check lines (F7) makes Save's and Run's checks alone, changing nothing; Renumber... is
  * RENUM new, from, step over the text (renum.c), after the checks and the text tidied (asked for, so not asked); Auto numbers, a toggle, starts the
@@ -20,8 +29,10 @@
  * next line's number, if that is nearer; none if there is no number between). The Edit menu is D-Flat's Undo and
  * Redo of many steps (Ctrl+Z, Ctrl+Y; the sort and Renumber each one step) and its clipboard, also on Ctrl+X, Ctrl+C
  * and Ctrl+V; the Search menu D-Flat's Find, Find next and Replace, and Go to line (Ctrl+G), which asks for a BASIC
- * line number. The status bar shows the BASIC line number the cursor is on and its column, beside the last message;
- * what D-Flat says there for the program (Search's "Search wrapped to the top") is the message until the next key.
+ * line number. Options, Insert (Ins) switches every window between insert and overtype. The status bar shows, beside
+ * the last message, "*" if the active program has changed, OVER in overtype, and the BASIC line number the cursor is
+ * on and its column; what D-Flat says there for the program (Search's "Search wrapped to the top") is the message until
+ * the next key.
  *
  * Help (help.txt, made into BASIC.HLP in the bundle by help.py and D-Flat's mkhelp.py) is D-Flat's help box: F1 opens
  * the page of the BASIC word at the cursor, or the contents; Shift+F1 the index; the Help menu the contents, the
@@ -29,8 +40,12 @@
  *
  * It says on COM1 (the console is COM1's alone while a program holds the display), for the tests and for anyone
  * watching: "basic: at text=N" once its screen is up (N its text surface), "basic: opened PATH (N bytes)" and
- * "basic: saved PATH (N bytes)", "basic: tidy? yes", "no" or "cancel" for each answer to the question whether to
- * tidy, "basic: RUN.BAS as it was" when F5 finds RUN.BAS holding the program already (it isn't written again), "basic: run" before a run and "basic: ran code C how H end E err N line L stmt S"
+ * "basic: saved PATH (N bytes)", "basic: front PATH" when Open finds PATH open already, "basic: closed NAME" as a
+ * window closes, "basic: tidy? yes", "no" or "cancel" for each answer to the question whether to
+ * tidy, "basic: save NAME? yes", "no" or "cancel" for each answer to the question whether to save a changed program
+ * as its window closes, "basic: RUN.BAS as it was" when F5 finds RUN.BAS holding the program already (it isn't written
+ * again), "basic: in FOLDER" (the run's folder) and "basic: run" before a run and "basic: ran code C how H end E err N
+ * line L stmt S"
  * after it (how, PROC_RUN's, end the block's, "end none" for no block), "basic: screen given up in A ms, back in B
  * ms, OOBASIC C ms" (tm_ms's), "basic: renumbered N lines" and "basic: undefined line R in L" for each reference to
  * a line not there, and "basic: done" as it ends.
@@ -82,7 +97,8 @@ char DFlatApplication[] = "BASIC";
 #define ID_HELPWORD (ID_INPUTTEXT + 10)
 #define ID_ERRORS   (ID_INPUTTEXT + 11)
 #define ID_CONTENTS (ID_INPUTTEXT + 12)     /* (D-Flat's menu bar keeps ID_HELP for itself) */
-#define ID_TIDYNO   (ID_INPUTTEXT + 13)     /* the tidy question's No */
+#define ID_TIDYNO   (ID_INPUTTEXT + 13)     /* the tidy question's No, and the save question's */
+#define ID_CLOSE    (ID_INPUTTEXT + 14)     /* File, Close */
 
 #ifndef SHIFT_F1
 #define SHIFT_F1    (212 + OFFSET)          /* the port's code for Shift+F1 (oo2input.c), which keys.h doesn't name */
@@ -91,7 +107,6 @@ char DFlatApplication[] = "BASIC";
 #define CTRL(c)     ((c) - '@')
 
 static char Untitled[] = "Untitled";
-static char file[MAXPATH + 1];          /* the program's whole path, "" untitled */
 static char chosen[256];                /* the dialogs' name */
 static char bundle[MAXPATH + 1];        /* the bundle's whole path, where RUN.BAS goes */
 static char runpath[MAXPATH + 16];
@@ -100,11 +115,21 @@ static char message[64];                /* the status bar's message */
 static char status[64];                 /* the status bar's text: the message, the line and column */
 static BOOL passing;                    /* the message is D-Flat's, kept until the next key */
 static unsigned char blk[64];           /* the hook's block, OOBASIC's to fill */
-static WINDOW app, editor;
+static WINDOW app, editor;              /* editor: the active program's window, NULL only while none is open */
 
-/* The last run's stop, for F8: a line ($FFFF none) and its statement, and its message. */
-static unsigned last_line = 0xFFFFu, last_stmt;
-static char last_msg[80];
+/* A program's window's own (its edit box's extension): its file, its last run's stop, the tidy question's No. */
+struct prog {
+    char file[MAXPATH + 1];             /* the program's whole path, "" untitled */
+    unsigned seq;                       /* the order the windows were opened in, the Window menu's */
+    unsigned last_line, last_stmt;      /* the last run's stop, for F8: a line ($FFFF none) and its statement, */
+    char last_msg[80];                  /* and its message ("" for none) */
+    BOOL declined;                      /* No to the tidy question for the text as it was then (ask_tidy) */
+    unsigned declined_len, declined_a, declined_b;
+};
+
+#define PG(w)       ((struct prog *)(w)->extension)
+static unsigned next_seq;
+static BOOL insert_mode = TRUE;         /* Ins, and Options Insert: every window's */
 
 /* Renumber's last new start, from line and step (AUTO's step too); Auto numbers on. */
 static unsigned rn_new = 10, rn_from = 0, rn_step = 10;
@@ -113,6 +138,8 @@ static BOOL autonum;
 static int AppProc(WINDOW, MESSAGE, PARAM, PARAM);
 static int ProgramProc(WINDOW, MESSAGE, PARAM, PARAM);
 static void prep_edit(void *, struct Menu *);
+static void prep_options(void *, struct Menu *);
+static void prep_window(void *, struct Menu *);
 
 DEFMENU(BasicMenu)
     POPDOWN( "~File", NULL, "New, open and save programs" )
@@ -120,6 +147,7 @@ DEFMENU(BasicMenu)
         SELECTION( "~Open...",    ID_OPEN,    CTRL('O'), 0 )
         SELECTION( "~Save",       ID_SAVE,    CTRL('S'), 0 )
         SELECTION( "Save ~as...", ID_SAVEAS,  0,         0 )
+        SELECTION( "~Close",      ID_CLOSE,   CTRL_F4,   0 )
         SEPARATOR
         SELECTION( "E~xit",       ID_EXIT,    ALT_X,     0 )
     ENDPOPDOWN
@@ -146,6 +174,25 @@ DEFMENU(BasicMenu)
         SEPARATOR
         SELECTION( "Re~number...",  ID_RENUM,   0,         0 )
         SELECTION( "~Auto numbers", ID_AUTO,    0,         TOGGLE )
+    ENDPOPDOWN
+    POPDOWN( "~Options", prep_options, "Insert or overtype" )
+        SELECTION( "~Insert",       ID_INSERT,  INS,       TOGGLE )
+    ENDPOPDOWN
+    /* The windows: prep_window fills the ID_WINDOW slots and finds them, and More windows after them, by their
+     * commands, not their places, so items may come before them. */
+    POPDOWN( "~Window", prep_window, "Choose or close the programs' windows (Alt+F6 the next)" )
+        SELECTION( "~Close all",    ID_CLOSEALL, 0,        0 )
+        SEPARATOR
+        SELECTION( NULL,            ID_WINDOW,   0,        0 )
+        SELECTION( NULL,            ID_WINDOW,   0,        0 )
+        SELECTION( NULL,            ID_WINDOW,   0,        0 )
+        SELECTION( NULL,            ID_WINDOW,   0,        0 )
+        SELECTION( NULL,            ID_WINDOW,   0,        0 )
+        SELECTION( NULL,            ID_WINDOW,   0,        0 )
+        SELECTION( NULL,            ID_WINDOW,   0,        0 )
+        SELECTION( NULL,            ID_WINDOW,   0,        0 )
+        SELECTION( NULL,            ID_WINDOW,   0,        0 )
+        SELECTION( NULL,            ID_MOREWINDOWS, 0,     0 )
     ENDPOPDOWN
     POPDOWN( "~Help", NULL, "Help on the word at the cursor (F1), the index (Shift+F1)" )
         SELECTION( "~Word at the cursor", ID_HELPWORD,  F1,       0 )
@@ -178,6 +225,17 @@ DIALOGBOX( TidyDB )
     CONTROL(BUTTON,  No,                    23, 5, 1,  8, ID_TIDYNO)
     CONTROL(BUTTON,  Cancel,                33, 5, 1,  8, ID_CANCEL)
 ENDDB
+
+/* Whether to save a changed program as its window closes: its words (ask_save's) two lines of 52 characters at most. */
+DIALOGBOX( SaveDB )
+    DB_TITLE(        NULL,                  -1,-1,  8, 56)
+    CONTROL(TEXT,    NULL,                   1, 1, 2, 52, 0)
+    CONTROL(BUTTON,  Yes,                   13, 4, 1,  8, ID_OK)
+    CONTROL(BUTTON,  No,                    23, 4, 1,  8, ID_TIDYNO)
+    CONTROL(BUTTON,  Cancel,                33, 4, 1,  8, ID_CANCEL)
+ENDDB
+
+extern DBOX Windows;                    /* D-Flat's More windows dialog (dialogs.c) */
 
 /* ---- small things ---- */
 
@@ -212,9 +270,10 @@ static void sayfile(const char *what, const char *path, unsigned long n)
     dfp_say(" bytes)\r\n");
 }
 
-/* The status bar: the message, then "Line N  Col C" for the cursor (its line's BASIC number, if it has one) at the
- * right, "OVER" before it when Ins has put the edit box in overtype (EDIT's word; insert, the usual, says nothing, so
- * the message keeps its room), 60 characters in all, which D-Flat centres between its "F1=Help" and its clock.
+/* The status bar: the message, then at the right "*" if the program has changed since it was opened or saved (EDIT's
+ * mark), "OVER" when Ins has put the edit box in overtype (EDIT's word; insert, the usual, says nothing, so the message
+ * keeps its room), and "Line N  Col C" for the cursor (its line's BASIC number, if it has one), 60 characters in all,
+ * which D-Flat centres between its "F1=Help" and its clock.
  * Painted only when it changes, and only once no key has come for STATUS_MS (main's loop): painting the bar at each
  * key would make typing slower than the keys come. Painted while the program has the focus: a menu's or a dialog's
  * own words stay. */
@@ -229,7 +288,7 @@ static void show_status(void)
 
 static void paint_status(void)
 {
-    char pos[28], s[64];
+    char pos[32], s[64];
     const char *t;
     unsigned len = 0, end = 0, n, k;
     unsigned long v = 0;
@@ -243,7 +302,8 @@ static void paint_status(void)
             len++;
         v = rn_number(t, len, &end);
     }
-    strcpy(pos, editor->InsertMode ? "Line " : "OVER  Line ");   /* overtype as EDIT says it */
+    strcpy(pos, editor->TextChanged ? "* " : "  ");
+    strcat(pos, editor->InsertMode ? "Line " : "OVER  Line ");
     if (t != NULL && end)
         addnum(pos, v);
     else
@@ -279,10 +339,10 @@ static const char *name_of(const char *p)
     return s ? s + 1 : p;
 }
 
-static void entitle(void)
+static void entitle(WINDOW w)
 {
-    AddTitle(editor, *file ? (char *)name_of(file) : Untitled);
-    SendMessage(editor, BORDER, 0, 0);
+    AddTitle(w, *PG(w)->file ? (char *)name_of(PG(w)->file) : Untitled);
+    SendMessage(w, BORDER, 0, 0);
 }
 
 /* A path made whole: the current folder and `name`. */
@@ -499,10 +559,8 @@ static void tidy_text(void)
     land((int)tidied_to, (int)col);
 }
 
-/* No to the question below: not asked again while the text is as it was then (its length and two sums over it, the
- * breaks after its last line left out). Forgotten when another program is opened or New. */
-static BOOL declined;
-static unsigned declined_len, declined_a, declined_b;
+/* No to the question below: not asked again while the window's text is as it was then (its length and two sums over
+ * it, the breaks after its last line left out: struct prog's). Forgotten when another program is opened in it. */
 
 static void text_sums(unsigned *len, unsigned *a, unsigned *b)
 {
@@ -526,6 +584,7 @@ static void text_sums(unsigned *len, unsigned *a, unsigned *b)
 static char tidy_msg[160];
 static BOOL tidy_no;
 
+/* The tidy question's and the save question's procedure: Yes, No (tidy_no set) and Cancel, also on Y, N and C. */
 static int TidyProc(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
 {
     switch (msg) {
@@ -562,13 +621,14 @@ static int TidyProc(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
  * nor save. */
 static BOOL ask_tidy(void)
 {
+    struct prog *pg = PG(editor);
     unsigned len, a, b;
     BOOL yes;
 
     if (!tidied_differs)
         return TRUE;
     text_sums(&len, &a, &b);
-    if (declined && len == declined_len && a == declined_a && b == declined_b)
+    if (pg->declined && len == pg->declined_len && a == pg->declined_a && b == pg->declined_b)
         return TRUE;
     strcpy(tidy_msg, "This program has ");
     if (tidied_blank || !tidied_order)
@@ -595,10 +655,10 @@ static BOOL ask_tidy(void)
     }
     if (!tidy_no)
         return FALSE;
-    declined = TRUE;
-    declined_len = len;
-    declined_a = a;
-    declined_b = b;
+    pg->declined = TRUE;
+    pg->declined_len = len;
+    pg->declined_a = a;
+    pg->declined_b = b;
     return TRUE;
 }
 
@@ -673,9 +733,12 @@ static BOOL land_basic(unsigned num, unsigned stmt)
 
 /* ---- files ---- */
 
-static BOOL load(void)
+/* The file at `path` (whole) read into window `w`, which takes its name; its last stop and the tidy question's No
+ * forgotten. FALSE (said) if it can't be: the window is left as it was. */
+static BOOL load(WINDOW w, const char *path)
 {
-    FILE *fp = fopen(file, "rb");
+    struct prog *pg = PG(w);
+    FILE *fp = fopen(path, "rb");
     char *buf = NULL;
     unsigned len = 0, got, i, j;
 
@@ -716,13 +779,17 @@ static BOOL load(void)
     while (j && buf[j - 1] == '\n')     /* the edit box keeps no break after the last line */
         j--;
     buf[j] = '\0';
-    SendMessage(editor, SETTEXT, (PARAM)buf, 0);
-    SendMessage(editor, PAINT, 0, 0);
+    SendMessage(w, SETTEXT, (PARAM)buf, 0);
+    SendMessage(w, PAINT, 0, 0);
     free(buf);
-    editor->TextChanged = FALSE;
-    declined = FALSE;
-    entitle();
-    sayfile("basic: opened ", file, len);
+    w->TextChanged = FALSE;
+    if (pg->file != path)
+        strcpy(pg->file, path);
+    pg->declined = FALSE;
+    pg->last_line = 0xFFFFu;
+    *pg->last_msg = '\0';
+    entitle(w);
+    sayfile("basic: opened ", path, len);
     return TRUE;
 }
 
@@ -887,9 +954,10 @@ static long write_busy(const char *path, const char *doing, BOOL skip, const cha
     return n;
 }
 
-/* The text saved as it is (asked first whether to tidy it, if the tidy copy differs). */
+/* The active program saved as it is (asked first whether to tidy it, if the tidy copy differs). */
 static BOOL save(BOOL as)
 {
+    char *file = PG(editor)->file;
     char msg[48];
     long n;
     BOOL go;
@@ -906,7 +974,7 @@ static BOOL save(BOOL as)
         if (strchr(name_of(chosen), '.') == NULL)
             strncat(chosen, ".BAS", sizeof chosen - 1 - strlen(chosen));   /* as OOBASIC names a program */
         whole_path(file, chosen);
-        entitle();
+        entitle(editor);
     }
     if ((n = write_busy(file, "Saving...", FALSE, (const char *)GetText(editor))) < 0) {
         ErrorMessage("The file wasn't all written");
@@ -920,43 +988,341 @@ static BOOL save(BOOL as)
     return TRUE;
 }
 
-/* Changed text offered for saving: FALSE if it should be kept and wasn't saved. */
-static BOOL keep_or_save(void)
+/* ---- the windows ---- */
+
+#define ASK_YES     0
+#define ASK_NO      1
+#define ASK_CANCEL  2
+
+static BOOL closing;                    /* Basic is ending: its windows close, asked about already */
+static BOOL asked;                      /* Close all: its windows close, asked about already */
+
+static BOOL is_program(WINDOW w)
 {
-    if (!editor->TextChanged)
-        return TRUE;
-    if (!YesNoBox("The program has changed.\nSave it?"))
-        return TRUE;
-    return save(FALSE);
+    return w != NULL && w->wndproc == ProgramProc && w->extension != NULL;
 }
 
-static void new_file(void)
+static const char *title_of(WINDOW w)
 {
-    if (!keep_or_save())
+    return *PG(w)->file ? name_of(PG(w)->file) : Untitled;
+}
+
+/* The program window opened first from `*from` on (struct prog's seq), and *from moved past it; NULL if none. */
+static WINDOW by_seq(unsigned *from)
+{
+    WINDOW w, best = NULL;
+
+    for (w = FirstWindow(app); w != NULL; w = NextWindow(w))
+        if (is_program(w) && PG(w)->seq >= *from && (best == NULL || PG(w)->seq < PG(best)->seq))
+            best = w;
+    if (best != NULL)
+        *from = PG(best)->seq + 1;
+    return best;
+}
+
+/* The program window in front (D-Flat keeps the window last given the focus last among its parent's), or NULL. */
+static WINDOW front_program(void)
+{
+    WINDOW w;
+
+    for (w = LastWindow(app); w != NULL; w = PrevWindow(w))
+        if (is_program(w))
+            return w;
+    return NULL;
+}
+
+/* A new window, untitled and empty, the active one: as Basic 1.0's one window, filling Basic's; word wrap off (a long
+ * line wrapped at a blank would leave its rest without a number), Insert as the others are. */
+static WINDOW new_window(void)
+{
+    struct prog *pg = DFcalloc(1, sizeof(struct prog));
+    WINDOW w;
+
+    pg->seq = next_seq++;
+    pg->last_line = 0xFFFFu;
+    w = CreateWindow(EDITBOX, Untitled, 1, 2, SCREENHEIGHT - 3, SCREENWIDTH - 2, pg, app, ProgramProc,
+                     SHADOW | MINMAXBOX | CONTROLBOX | VSCROLLBAR | HSCROLLBAR | MOVEABLE | HASBORDER | SIZEABLE |
+                         MULTILINE);
+    w->WordWrapMode = FALSE;
+    w->InsertMode = insert_mode;
+    SendMessage(w, SETFOCUS, TRUE, 0);
+    return w;
+}
+
+/* A window brought to the front and made active (restored, if it was minimized). */
+static void to_front(WINDOW w)
+{
+    SendMessage(w, SETFOCUS, TRUE, 0);
+    if (w->condition == ISMINIMIZED)
+        SendMessage(w, RESTORE, 0, 0);
+}
+
+/* Whether to save the changed program in `w` as its window closes, asked with its window active. */
+static int ask_save(WINDOW w)
+{
+    const char *name = title_of(w);
+    BOOL yes;
+    int a;
+
+    if (inFocus != w)
+        to_front(w);
+    strcpy(tidy_msg, "The program has changed.\nSave ");
+    strncat(tidy_msg, name, 40);
+    strcat(tidy_msg, "?");
+    SaveDB.ctl[0].itext = tidy_msg;
+    tidy_no = FALSE;
+    yes = DialogBox(app, &SaveDB, TRUE, TidyProc);
+    a = yes ? ASK_YES : tidy_no ? ASK_NO : ASK_CANCEL;
+    dfp_say("basic: save ");
+    dfp_say(name);
+    dfp_say(a == ASK_YES ? "? yes\r\n" : a == ASK_NO ? "? no\r\n" : "? cancel\r\n");
+    return a;
+}
+
+/* Each changed program asked about, in the order the windows were opened, and saved on Yes: FALSE at Cancel, or at a
+ * Yes whose save didn't happen (its window is the active one). */
+static BOOL ask_all(void)
+{
+    WINDOW w;
+    unsigned seq = 0;
+    int a;
+
+    while ((w = by_seq(&seq)) != NULL)
+        if (w->TextChanged) {
+            a = ask_save(w);
+            if (a == ASK_CANCEL || (a == ASK_YES && !save(FALSE)))
+                return FALSE;
+        }
+    return TRUE;
+}
+
+/* A program window closing (File Close, Ctrl+F4, its system menu, Close all, Exit): asked first, unless Basic is
+ * ending or Close all has asked; Cancel keeps it. Then the window in front is the active one, or, if it was the
+ * last, a new untitled one. */
+static int close_program(WINDOW wnd, PARAM p1, PARAM p2)
+{
+    struct prog *pg = PG(wnd);
+    char name[24];
+    int a, rtn;
+
+    if (!closing && !asked && wnd->TextChanged) {
+        a = ask_save(wnd);
+        if (a == ASK_CANCEL || (a == ASK_YES && !save(FALSE)))
+            return TRUE;
+    }
+    strncpy(name, title_of(wnd), sizeof name - 1);
+    name[sizeof name - 1] = '\0';
+    if (editor == wnd)
+        editor = NULL;
+    rtn = DefaultWndProc(wnd, CLOSE_WINDOW, p1, p2);
+    free(pg);                           /* (the window is gone: nothing reads it now) */
+    dfp_say("basic: closed ");
+    dfp_say(name);
+    dfp_say("\r\n");
+    if (!closing) {
+        if ((editor = front_program()) == NULL)
+            new_window();
+        else
+            SendMessage(editor, SETFOCUS, TRUE, 0);
+        say_status("");
+    }
+    return rtn;
+}
+
+/* Close all: each changed program asked about, then every window that was open closed, and a new untitled one. */
+static void close_all(void)
+{
+    WINDOW w;
+    unsigned seq = 0, end = next_seq;
+
+    if (!ask_all())
         return;
-    *file = '\0';
-    SendMessage(editor, CLEARTEXT, 0, 0);
-    SendMessage(editor, PAINT, 0, 0);
-    editor->TextChanged = FALSE;
-    declined = FALSE;
-    last_line = 0xFFFFu;
-    *last_msg = '\0';
-    entitle();
-    say_status("");
+    asked = TRUE;
+    while ((w = by_seq(&seq)) != NULL && PG(w)->seq < end)
+        SendMessage(w, CLOSE_WINDOW, 0, 0);
+    asked = FALSE;
+}
+
+/* The window with `path` (whole) open, or NULL. */
+static WINDOW open_already(const char *path)
+{
+    WINDOW w;
+    unsigned seq = 0;
+
+    while ((w = by_seq(&seq)) != NULL)
+        if (stricmp(PG(w)->file, path) == 0)
+            return w;
+    return NULL;
+}
+
+/* An untitled window with nothing typed in it, that Open may use. */
+static BOOL unused(WINDOW w)
+{
+    const char *t = (const char *)GetText(w);
+
+    return !*PG(w)->file && !w->TextChanged && (t == NULL || !t[strspn(t, "\n")]);
+}
+
+/* The program at `path` (whole) opened: its window brought to the front if it is open already; else read into the
+ * active window if that is untitled and unused, or into a new one. */
+static void open_path(const char *path)
+{
+    WINDOW w = open_already(path);
+    BOOL fresh = FALSE;
+    char msg[64];
+
+    if (w != NULL) {
+        to_front(w);
+        dfp_say("basic: front ");
+        dfp_say(path);
+        dfp_say("\r\n");
+        strcpy(msg, "Open already: ");
+    } else {
+        if ((w = editor) == NULL || !unused(w)) {
+            w = new_window();
+            fresh = TRUE;
+        }
+        if (!load(w, path)) {
+            if (fresh)
+                SendMessage(w, CLOSE_WINDOW, 0, 0);     /* (unchanged: nothing asked) */
+            return;
+        }
+        strcpy(msg, "Opened ");
+    }
+    strncat(msg, path, sizeof msg - 1 - strlen(msg));   /* the whole path: two files of one name tell apart */
+    say_status(msg);
 }
 
 static void open_file(void)
 {
-    if (!keep_or_save())
-        return;
+    char path[MAXPATH + 1];
+
     if (OpenFileDialogBox("*.BAS", chosen)) {
-        whole_path(file, chosen);
-        if (load()) {
-            last_line = 0xFFFFu;
-            *last_msg = '\0';
-            say_status("");
-        }
+        whole_path(path, chosen);
+        open_path(path);
     }
+}
+
+/* The Window menu, before it opens and before its keys are looked for: its first ID_WINDOW slot found, and the slots
+ * after it, then the windows' titles put in them in the order the windows were opened ("~1. NAME"), the active one
+ * checked; more windows than slots, and the item after the slots (More windows) shown. */
+#define WINDOW_SLOTS 9
+static char window_items[WINDOW_SLOTS][26];
+static char more_windows[] = "~More windows...";
+
+static struct PopDown *window_slots(struct Menu *mnu, unsigned *slots)
+{
+    struct PopDown *pd = mnu->Selections;
+    unsigned i, n;
+
+    for (i = 0; i < MAXSELECTIONS && pd[i].ActionId != ID_WINDOW; i++)
+        ;
+    for (n = 0; i + n < MAXSELECTIONS && pd[i + n].ActionId == ID_WINDOW && n < WINDOW_SLOTS; n++)
+        ;
+    *slots = n;
+    return pd + i;
+}
+
+static void prep_window(void *w, struct Menu *mnu)
+{
+    struct PopDown *slot;
+    unsigned slots, n = 0, seq = 0;
+    WINDOW p;
+
+    (void)w;
+    slot = window_slots(mnu, &slots);
+    if (!slots)
+        return;
+    mnu->Selection = 0;                 /* (Close all, unless the active window is listed) */
+    while ((p = by_seq(&seq)) != NULL) {
+        if (n < slots) {
+            strcpy(window_items[n], "~1. ");
+            window_items[n][1] = (char)('1' + n);
+            strncat(window_items[n], title_of(p), 20);
+            slot[n].SelectionTitle = (unsigned char *)window_items[n];
+            if (p == editor) {
+                slot[n].Attrib |= CHECKED;
+                mnu->Selection = (int)(slot - mnu->Selections) + (int)n;
+            } else
+                slot[n].Attrib &= ~CHECKED;
+        }
+        n++;
+    }
+    if (n < slots)
+        slot[n].SelectionTitle = NULL;  /* (the menu ends at the first item with no title) */
+    else if (slot[slots].ActionId == ID_MOREWINDOWS)
+        slot[slots].SelectionTitle = n > slots ? (unsigned char *)more_windows : NULL;
+}
+
+/* The `k`th window (from 0) in the order they were opened, made active. */
+static void choose_window(unsigned k)
+{
+    WINDOW w;
+    unsigned seq = 0;
+
+    while ((w = by_seq(&seq)) != NULL && k--)
+        ;
+    if (w != NULL)
+        to_front(w);
+}
+
+/* The Window menu's ID_WINDOW chosen: which slot, counted from the first. */
+static void window_item(void)
+{
+    MENU *m;
+    struct PopDown *slot;
+    unsigned slots;
+
+    for (m = BasicMenu.PullDown; m->Title != (void *)-1; m++)
+        if (m->PrepMenu == prep_window) {
+            slot = window_slots(m, &slots);
+            if (CurrentMenuSelection >= (int)(slot - m->Selections))
+                choose_window((unsigned)(CurrentMenuSelection - (int)(slot - m->Selections)));
+            return;
+        }
+}
+
+/* More windows...: D-Flat's Windows dialog, its list every window in the order they were opened, the active one
+ * chosen at first. */
+static int window_sel;
+
+static int MoreProc(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
+{
+    WINDOW lb = ControlWindow(&Windows, ID_WINDOWLIST), w;
+    unsigned seq = 0;
+    int n = 0;
+
+    switch (msg) {
+    case INITIATE_DIALOG:
+        if (lb == NULL)
+            return FALSE;
+        window_sel = 0;
+        while ((w = by_seq(&seq)) != NULL) {
+            if (w == editor)
+                window_sel = n;
+            SendMessage(lb, ADDTEXT, (PARAM)title_of(w), 0);
+            n++;
+        }
+        SendMessage(lb, LB_SETSELECTION, window_sel, 0);
+        AddAttribute(lb, VSCROLLBAR);
+        PostMessage(lb, SHOW_WINDOW, 0, 0);
+        break;
+    case COMMAND:
+        if ((int)p1 == ID_OK && (int)p2 == 0 && lb != NULL)
+            window_sel = (int)SendMessage(lb, LB_CURRENTSELECTION, 0, 0);
+        else if ((int)p1 == ID_WINDOWLIST && (int)p2 == LB_CHOOSE)
+            SendMessage(wnd, COMMAND, ID_OK, 0);
+        break;
+    default:
+        break;
+    }
+    return DefaultWndProc(wnd, msg, p1, p2);
+}
+
+static void more_windows_box(void)
+{
+    if (DialogBox(app, &Windows, TRUE, MoreProc) && window_sel >= 0)
+        choose_window((unsigned)window_sel);
 }
 
 /* ---- running ---- */
@@ -982,17 +1348,39 @@ static unsigned word(unsigned at)
 /* The last stop said, and the cursor to its line and statement. */
 static void last_error(void)
 {
-    if (!*last_msg) {
+    struct prog *pg = PG(editor);
+
+    if (!*pg->last_msg) {
         say_status("No run has stopped on a line");
         return;
     }
-    say_status(last_msg);
-    if (last_line != 0xFFFFu && !land_basic(last_line, last_stmt))
+    say_status(pg->last_msg);
+    if (pg->last_line != 0xFFFFu && !land_basic(pg->last_line, pg->last_stmt))
         say_status("That line is no longer in the program");
 }
 
+/* The folder of the file at `path` (whole) into `out`: "VOL:/a" for "VOL:/a/F.BAS", "VOL:/" for "VOL:/F.BAS". */
+static void folder_of(char *out, const char *path)
+{
+    const char *e = strrchr(path, '/');
+    unsigned n;
+
+    if (e == NULL)
+        e = strchr(path, ':');
+    n = e == NULL ? 0 : (unsigned)(e - path) + 1;
+    if (n > 1 && path[n - 1] == '/' && path[n - 2] != ':')
+        n--;                            /* (a folder's own '/' dropped; a volume's root keeps it) */
+    memcpy(out, path, n);
+    out[n] = '\0';
+}
+
+/* The active program run, in its file's folder (an untitled one in the current folder), and the window's last stop
+ * kept. */
 static void run(void)
 {
+    struct prog *pg = PG(editor);
+    static char was[MAXPATH + 1], dir[MAXPATH + 1];
+    BOOL moved = FALSE;
     unsigned long t0, t1, t2, t3;
     unsigned e, code = 0, how = 0, i;
     unsigned long at = (unsigned long)blk;
@@ -1025,17 +1413,27 @@ static void run(void)
         args[k++] = "0123456789ABCDEF"[(unsigned)(at >> (20 - 4 * i)) & 15u];
     args[k] = '\0';
     memset(blk, 0, sizeof blk);
-    dfp_say("basic: run\r\n");
+    /* The program's folder, for the run: what it opens by a name alone is beside it, whatever folder the dialogs went
+     * to last. A child starts in its parent's current folder. */
+    if (*pg->file && getcwd(was, MAXPATH) != NULL) {
+        folder_of(dir, pg->file);
+        moved = *dir && chdir(dir) == 0;
+    }
+    dfp_say("basic: in ");
+    dfp_say(getcwd(dir, MAXPATH) != NULL ? dir : "?");
+    dfp_say("\r\nbasic: run\r\n");     /* (the last word before the screen is given up) */
 
     /* The screen and the keyboard given back, OOBASIC run, and both taken again. */
     t0 = tm_ms();
     dfp_close();
     t1 = tm_ms();
     con_puts("Running ");
-    con_puts(*file ? name_of(file) : Untitled);
+    con_puts(title_of(editor));
     con_puts("...\r\n");
     e = proc_run(OOBASIC, args, &code, &how);
     t2 = tm_ms();
+    if (moved)
+        chdir(was);
     if (!dfp_open())
         return;                         /* (no screen to come back to: the program's end gives all back) */
     /* The new screen's cells are blank: the windows drawn again. The port shows the cursor and the pointer again by
@@ -1064,8 +1462,8 @@ static void run(void)
     saynum(how);
     if (blk[0] != 'O' || blk[1] != 'B') {
         dfp_say(" end none\r\n");
-        *last_msg = '\0';
-        last_line = 0xFFFFu;
+        *pg->last_msg = '\0';
+        pg->last_line = 0xFFFFu;
         say_status(how == PW_BREAK ? "Stopped by Break" : how == PW_FAULT ? "OOBASIC stopped on a fault"
                                                                           : "OOBASIC gave no result");
         return;
@@ -1082,19 +1480,19 @@ static void run(void)
 
     blk[B_MSG + B_MSGLEN - 1] = 0;
     if (blk[B_HOW] == END_END) {
-        last_line = 0xFFFFu;
-        *last_msg = '\0';
+        pg->last_line = 0xFFFFu;
+        *pg->last_msg = '\0';
         say_status("Ended");
         return;
     }
-    strcpy(last_msg, (const char *)blk + B_MSG);
-    if (!*last_msg)
-        strcpy(last_msg, blk[B_HOW] == END_ERROR ? "Error" : "Break");
-    last_line = word(B_LINE);
-    last_stmt = word(B_STMT);
-    if (last_line != 0xFFFFu) {
-        strcat(last_msg, " in ");
-        addnum(last_msg, last_line);
+    strcpy(pg->last_msg, (const char *)blk + B_MSG);
+    if (!*pg->last_msg)
+        strcpy(pg->last_msg, blk[B_HOW] == END_ERROR ? "Error" : "Break");
+    pg->last_line = word(B_LINE);
+    pg->last_stmt = word(B_STMT);
+    if (pg->last_line != 0xFFFFu) {
+        strcat(pg->last_msg, " in ");
+        addnum(pg->last_msg, pg->last_line);
     }
     last_error();
 }
@@ -1468,25 +1866,28 @@ static void about(void)
                "port from OODOS (MIT): DFLAT.TXT.");
 }
 
-/* ---- the windows ---- */
+/* ---- the procedures ---- */
 
-static BOOL closing;                    /* Basic is ending: its windows close */
-
-/* The program's edit box: Ctrl+X, Ctrl+C and Ctrl+V as Cut, Copy and Paste, Ins, and Enter's auto number, before
- * D-Flat's own procedure; after it, the status bar kept up with the cursor. Close (its system menu, Ctrl+F4) is
- * File New: there is one program window, so it is never closed while Basic runs. */
+/* A program's window, its edit box: Ctrl+X, Ctrl+C and Ctrl+V as Cut, Copy and Paste, Ins, and Enter's auto number,
+ * before D-Flat's own procedure; after it, the status bar kept up with the cursor. Given the focus, it is the active
+ * program (editor). Closed (File Close, Ctrl+F4, its system menu), close_program. */
 static int ProgramProc(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
 {
     int rtn, c = (int)p1;
     unsigned n;
     char b[8], *p;
 
-    if (msg == CLOSE_WINDOW && !closing) {
-        new_file();
-        if (inFocus != wnd)
-            SendMessage(wnd, SETFOCUS, TRUE, 0);
+    if (msg == CLOSE_WINDOW && is_program(wnd))
+        return close_program(wnd, p1, p2);
+    if (msg == SETFOCUS && p1 && is_program(wnd)) {
+        wnd->InsertMode = insert_mode;
+        rtn = DefaultWndProc(wnd, msg, p1, p2);
+        if (editor != wnd) {
+            editor = wnd;
+            say_status("");             /* another program: its own line and column */
+        }
         show_status();
-        return TRUE;
+        return rtn;
     }
 
     if (msg == KEYBOARD) {
@@ -1504,7 +1905,7 @@ static int ProgramProc(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
     }
     if (msg == KEYBOARD && !((int)p2 & ALTKEY)) {
         if (c == INS) {                 /* insert or overtype, as in EDIT; the cursor's shape shows which */
-            wnd->InsertMode = !wnd->InsertMode;
+            wnd->InsertMode = insert_mode = !insert_mode;
             SendMessage(NULL, SHOW_CURSOR, wnd->InsertMode, 0);
             show_status();
             return TRUE;
@@ -1556,10 +1957,21 @@ static void prep_edit(void *w, struct Menu *mnu)
         ActivateCommand(&BasicMenu, ID_REDO);
 }
 
+/* The Options menu, likewise: Insert checked when the windows insert. */
+static void prep_options(void *w, struct Menu *mnu)
+{
+    (void)w;
+    (void)mnu;
+    if (insert_mode)
+        SetCommandToggle(&BasicMenu, ID_INSERT);
+    else
+        ClearCommandToggle(&BasicMenu, ID_INSERT);
+}
+
 static int AppProc(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
 {
-    if (msg == CLOSE_WINDOW) {          /* Exit, Alt+F4, or Close on its system menu: changes offered for saving */
-        if (!closing && !keep_or_save())
+    if (msg == CLOSE_WINDOW) {          /* Exit, Alt+F4, or Close on its system menu: each change offered for saving */
+        if (!closing && !ask_all())
             return TRUE;
         closing = TRUE;
         return DefaultWndProc(wnd, msg, p1, p2);
@@ -1577,7 +1989,7 @@ static int AppProc(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
     if (msg == COMMAND) {
         switch ((int)p1) {
         case ID_NEW:
-            new_file();
+            new_window();
             break;
         case ID_OPEN:
             open_file();
@@ -1587,6 +1999,23 @@ static int AppProc(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
             break;
         case ID_SAVEAS:
             save(TRUE);
+            break;
+        case ID_CLOSE:
+            SendMessage(editor, CLOSE_WINDOW, 0, 0);
+            break;
+        case ID_CLOSEALL:
+            close_all();
+            break;
+        case ID_WINDOW:
+            window_item();
+            break;
+        case ID_MOREWINDOWS:
+            more_windows_box();
+            break;
+        case ID_INSERT:
+            insert_mode = GetCommandToggle(&BasicMenu, ID_INSERT);
+            editor->InsertMode = insert_mode;
+            SendMessage(NULL, SHOW_CURSOR, insert_mode, 0);
             break;
         case ID_RUN:
             run();
@@ -1655,6 +2084,8 @@ static int AppProc(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
 int main(void)
 {
     const char *a;
+    static char word[MAXPATH + 1], path[MAXPATH + 1];
+    unsigned n;
 
     if (!init_messages())
         return 1;
@@ -1662,21 +2093,23 @@ int main(void)
     load_help();
     app = CreateWindow(APPLICATION, TITLE, 0, 0, -1, -1, &BasicMenu, NULL, AppProc,
                        MOVEABLE | SIZEABLE | HASBORDER | MINMAXBOX | HASSTATUSBAR);
-    editor = CreateWindow(EDITBOX, Untitled, 1, 2, SCREENHEIGHT - 3, SCREENWIDTH - 2, NULL, app, ProgramProc,
-                          SHADOW | MINMAXBOX | CONTROLBOX | VSCROLLBAR | HSCROLLBAR | MOVEABLE | HASBORDER | SIZEABLE |
-                              MULTILINE);
-    editor->WordWrapMode = FALSE;       /* a long line stays one line: wrapped at a blank, its rest has no number */
-    SendMessage(editor, SETFOCUS, TRUE, 0);
+    new_window();
     say_status("");
     dfp_say("basic: at text=");
     saynum(dfp_text_surface());
     dfp_say("\r\n");
-    a = proc_args();
-    while (*a == ' ')
-        a++;
-    if (*a) {
-        whole_path(file, a);
-        load();
+    for (a = proc_args(); *a;) {        /* BASIC [path...]: each in a window, the first in the untitled one */
+        while (*a == ' ')
+            a++;
+        for (n = 0; a[n] && a[n] != ' '; n++)
+            ;
+        if (n && n <= MAXPATH) {
+            memcpy(word, a, n);
+            word[n] = '\0';
+            whole_path(path, word);
+            open_path(path);
+        }
+        a += n;
     }
     while (dispatch_message())
         if (status_due && inFocus == editor && !keyhit() && tm_ms() - key_at >= STATUS_MS) {

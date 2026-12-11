@@ -14,7 +14,9 @@
  * Save and F5 writing a long program in one FS_WRITE, and F5 leaving RUN.BAS as it is when it holds the program. Then
  * a long typed line staying one line, and Ins's overtype. Then a key pressed as "Press any key" shows. Then F5 and Save
  * asking before they tidy the program, No leaving it as it is, an edit asking again, Esc running nothing, and the demo
- * FIB.BAS run unchanged.
+ * FIB.BAS run unchanged. Then several programs at once (docs/basic-ide-2.8.md, milestone 1): F5 and F8 each window's
+ * own, Undo, the changed mark and Insert, Close and Exit asking for the changed ones, the Window menu and More
+ * windows, the run in the program's folder, and the command line's files.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
  * The card is idecard.img (tests.cmake): the shell, OOBASIC.816 and BASIC.APP in SYSTEM:/System/Commands, the demo
@@ -54,8 +56,8 @@ namespace
     // USB HID usages
     constexpr uint8_t U_A = 0x04, U_B = 0x05, U_C = 0x06, U_E = 0x08, U_F = 0x09, U_G = 0x0A, U_H = 0x0B,
                       U_I = 0x0C, U_K = 0x0E, U_N = 0x11, U_O = 0x12, U_R = 0x15, U_S = 0x16, U_U = 0x18, U_V = 0x19,
-                      U_X = 0x1B, U_Y = 0x1C, U_Z = 0x1D, U_ENTER = 0x28, U_ESC = 0x29, U_BS = 0x2A, U_F1 = 0x3A, U_RIGHT = 0x4F,
-                      U_TAB = 0x2B, U_F3 = 0x3C, U_F5 = 0x3E, U_F7 = 0x40, U_F8 = 0x41, U_PAUSE = 0x48, U_INS = 0x49,
+                      U_W = 0x1A, U_X = 0x1B, U_Y = 0x1C, U_Z = 0x1D, U_ENTER = 0x28, U_ESC = 0x29, U_BS = 0x2A, U_F1 = 0x3A, U_RIGHT = 0x4F,
+                      U_TAB = 0x2B, U_F3 = 0x3C, U_F4 = 0x3D, U_F5 = 0x3E, U_F6 = 0x3F, U_F7 = 0x40, U_F8 = 0x41, U_PAUSE = 0x48, U_INS = 0x49,
                       U_HOME = 0x4A, U_DEL = 0x4C, U_END = 0x4D, U_DOWN = 0x51, U_UP = 0x52, U_LCTRL = 0xE0,
                       U_LSHIFT = 0xE1, U_LALT = 0xE2;
     constexpr unsigned EDIT_X = 2, EDIT_Y = 3; // the edit box's first cell: inside the application's border, the
@@ -890,7 +892,7 @@ TEST(save_tidied_on_yes_sorts_the_lines_and_the_file_reads_back)
     CHECK(m.row(EDIT_Y + 3).substr(EDIT_X, 70).find_first_not_of(' ') == std::string::npos);
     CHECK(m.row_has(2, "SORTED.BAS"));
 
-    m.with(U_LCTRL, U_N);
+    m.with(U_LCTRL, U_F4); // (saved: closed, nothing asked; the last window, so an untitled one in its place)
     CHECK(m.row_has(2, "Untitled"));
     CHECK(m.row(EDIT_Y).substr(EDIT_X, 70).find_first_not_of(' ') == std::string::npos);
     m.with(U_LCTRL, U_O);
@@ -1653,7 +1655,7 @@ TEST(the_sort_and_renumber_are_each_one_undoable_step)
     CHECK(m.erow_is(EDIT_Y, sorted[0]));
     CHECK(m.erows_are(sorted));
 
-    m.with(U_LCTRL, U_N); // (redone to the text saved, it counts as unchanged: nothing asked)
+    m.with(U_LCTRL, U_F4); // (redone to the text saved, it counts as unchanged: closed, nothing asked)
     REQUIRE(m.row_has(2, "Untitled"));
     REQUIRE(m.row_blank(EDIT_Y));
     m.program(R3);
@@ -1893,7 +1895,7 @@ TEST(a_run_that_sorts_nothing_leaves_the_program_unchanged)
     CHECK(m.erows_are({"10 PRINT 1", "20 PRINT 2"}));
 
     m.save_as("GW:/INORDER");
-    m.with(U_LCTRL, U_N);
+    m.with(U_LCTRL, U_F4); // (closed: the file opened again below, not the window brought to the front)
     REQUIRE(m.row_has(2, "Untitled"));
     m.open_path("GW:/INORDER.BAS");
     REQUIRE(m.erows_are({"10 PRINT 1", "20 PRINT 2"}));
@@ -1932,7 +1934,7 @@ TEST(a_run_tidied_on_yes_is_a_change_undone_in_one_step)
                "40 CLOSE"});
     m.run_to_key();
     CHECK(m.back().find("end 0 ") != std::string::npos);
-    m.with(U_LCTRL, U_N); // (typed, unsaved: asked, and not saved)
+    m.with(U_LCTRL, U_F4); // (typed, unsaved: asked, and not saved)
     m.find("The program has changed", 0, 5000);
     m.key(U_N);
     REQUIRE(m.row_has(2, "Untitled"));
@@ -1966,9 +1968,9 @@ TEST(a_run_tidied_on_yes_is_a_change_undone_in_one_step)
 // opens the system menu, Restore, Move, Size, Minimize, Maximize and Close. Sized from it by the keyboard 20 columns
 // narrower and 10 rows shorter, and moved 5 right and 3 down: a line typed shows in the moved box, F5 runs it and
 // Basic comes back with the box where it was, the cursor after the line; Find and Undo work there. Maximize fills
-// Basic's window and shows the restore button, which puts it back. Close, the program changed, asks to save; No: an
-// empty program in the same box, which stays. Guards the frame's attributes, and the IDE keeping nothing of its own
-// of where the box is.
+// Basic's window and shows the restore button, which puts it back. Close, the program changed, asks to save; No: the
+// window closes, and, as it was the last, a new untitled one fills Basic's window. Guards the frame's attributes, and
+// the IDE keeping nothing of its own of where the box is.
 TEST(the_edit_box_has_edits_frame_and_keeps_working_moved_sized_and_maximized)
 {
     Ide m;
@@ -2054,15 +2056,15 @@ TEST(the_edit_box_has_edits_frame_and_keeps_working_moved_sized_and_maximized)
     m.click_at(77, 2);
     CHECK(m.wait([&] { return m.ch(62, 5) == MAXB && m.col(6, "10 PRINT 1") == 7; }, 3000));
 
-    // Close: asked to save; No, and an empty program in the same box.
+    // Close: asked to save; No, and the window closed: the last, so a new untitled one, filling Basic's window.
     sysmenu(5);
     m.key(U_C);
     m.find("The program has changed", 0, 5000);
     m.key(U_N);
     CHECK(m.wait([&] { return m.row(6).substr(7, 50).find_first_not_of(' ') == std::string::npos; }, 3000));
-    CHECK(m.row_has(5, "Untitled"));
-    CHECK(m.ch(62, 5) == MAXB);
-    CHECK(m.cursor_at(7, 6));
+    CHECK(m.row_has(2, "Untitled"));
+    CHECK(m.wait([&] { return m.ch(77, 2) == MAXB; }, 3000));
+    CHECK(m.cursor_at(EDIT_X, EDIT_Y));
 
     m.command_clear();
     m.with(U_LALT, U_X);
@@ -2087,7 +2089,7 @@ TEST(saving_a_long_program_is_one_write_and_f5_is_quick)
                "30 PRINT #1,\"2000 PRINT \";CHR$(34);\"DONE\";CHR$(34)", "40 CLOSE"});
     m.run_to_key();
     CHECK(m.back().find("end 0 ") != std::string::npos);
-    m.with(U_LCTRL, U_N);
+    m.with(U_LCTRL, U_F4);
     m.find("The program has changed", 0, 5000);
     m.key(U_N);
     REQUIRE(m.row_has(2, "Untitled"));
@@ -2296,7 +2298,7 @@ TEST(f5_and_save_ask_before_tidying_and_no_leaves_the_program_as_it_is)
     REQUIRE(m.until("basic: saved GW:/UNTIDY.BAS (", 10000));
     CHECK(m.erows_are(typed));
 
-    m.with(U_LCTRL, U_N); // (saved: nothing asked)
+    m.with(U_LCTRL, U_F4); // (saved: closed, nothing asked; opened again below from the file)
     REQUIRE(m.row_has(2, "Untitled"));
     m.open_path("GW:/UNTIDY.BAS");
     REQUIRE(m.erows_are(typed));
@@ -2354,9 +2356,9 @@ TEST(f5_and_save_ask_before_tidying_and_no_leaves_the_program_as_it_is)
 
 // 33. An edit asks again, and Esc runs nothing: a program with a blank line, typed; F5, the question naming blank
 // lines alone; No, and it runs. A character typed at its end: F5 asks again; Esc, and nothing runs, the text as it
-// was. F5 once more, asked, and No; F5 again, nothing asked. New (not saved), the same text typed again: F5 asks.
-// Guards No's "don't ask again" lasting only while the text is as it was and for the one program, and Cancel stopping
-// the run.
+// was. F5 once more, asked, and No; F5 again, nothing asked. New, a window of its own beside the first (not saved),
+// the same text typed in it: F5 asks. Guards No's "don't ask again" lasting only while the text is as it was and for
+// the one window, and Cancel stopping the run.
 TEST(an_edit_asks_again_and_esc_runs_nothing)
 {
     Ide m;
@@ -2394,10 +2396,9 @@ TEST(an_edit_asks_again_and_esc_runs_nothing)
     CHECK(!m.said("basic: tidy?"));
     CHECK(m.back().find("end 0 ") != std::string::npos);
 
-    m.with(U_LCTRL, U_N);
-    m.find("The program has changed", 0, 5000);
-    m.key(U_N);
+    m.with(U_LCTRL, U_N); // (a new window: nothing asked)
     REQUIRE(m.row_has(2, "Untitled"));
+    REQUIRE(m.row_blank(EDIT_Y));
     m.program({"10 PRINT 1", "", "20 PRINT 23"});
     m.command_clear();
     m.key(U_F5);
@@ -2433,7 +2434,7 @@ TEST(fib_bas_runs_and_stays_as_it_was)
     m.find("This program has blank lines.", 0, 5000);
     m.answer_tidy(U_N);
     REQUIRE(m.until("basic: run\r\n", 10000));
-    m.find("NUMBER OF TERMS", 0, 10000);
+    m.find("NUMBER OF TERMS (2-255):?", 0, 10000); // (INPUT's prompt, its "?": line 10's text in the IDE has none)
     m.type("12\r");
     const unsigned press = m.find("PRESS ANY KEY TO RETURN TO THE IDE", 0, 30000);
     bool first = false, twelfth = false;
@@ -2462,6 +2463,411 @@ TEST(fib_bas_runs_and_stays_as_it_was)
         m.dump();
     CHECK(ended);
     REQUIRE(prompt(m, 10000));
+}
+
+// Several programs at once (docs/basic-ide-2.8.md, section 1, milestone 1).
+
+/// The window in front's title, between its control box and its buttons, its blanks dropped.
+std::string front_title(Ide &m)
+{
+    std::string t = m.row(2).substr(4, 72);
+    t.erase(0, t.find_first_not_of(' '));
+    t.erase(t.find_last_not_of(' ') + 1);
+    return t;
+}
+
+/// The last COM1 line that starts `start`, from after it to its end; "" if none.
+std::string said_line(Ide &m, const std::string &start)
+{
+    m.out += m.rig.take_output();
+    const size_t at = m.out.rfind(start);
+    if (at == std::string::npos)
+        return "";
+    return m.out.substr(at + start.size(), m.out.find("\r\n", at) - at - start.size());
+}
+
+// 35. Two programs, each in its own window, each run by F5 in its window, and F8 in each landing on its own stop. The
+// first stops on line 20 ("Type mismatch in 20"), the second, New's window, on line 30 ("Illegal function call in
+// 30"); both have a line 20, so a stop shared by the windows would land in the wrong program's line 20. F5 in the
+// second runs the second (its output, not the first's) and comes back to it; Alt+F6 to the first, whose F8 knows no
+// run; F5 there runs the first and comes back to it; then F8 in each, the cursor moved away first, says that window's
+// own stop and lands on its own line and statement. Guards F5 taking the active window's program, the run coming back
+// to the window it ran from, and the stop being each window's.
+TEST(two_programs_each_run_in_its_window_and_f8_lands_on_its_own_stop)
+{
+    Ide m;
+    m.start();
+    const std::vector<std::string> one = {"10 PRINT \"FIRST\"", "20 A = \"X\""},
+                                   two = {"10 PRINT \"SECOND\"", "20 PRINT 2", "30 ERROR 5"};
+    m.program(one);
+    m.with(U_LCTRL, U_N);
+    REQUIRE(m.row_blank(EDIT_Y));
+    CHECK(m.row_has(2, "Untitled"));
+    m.program(two);
+    m.frame("two-windows");
+
+    auto output_has = [&](int press, const char *s) {
+        for (int y = 0; y < press; ++y)
+            if (m.row(static_cast<unsigned>(y)).find(s) != std::string::npos)
+                return true;
+        return false;
+    };
+    int press = m.run_to_key();
+    CHECK(output_has(press, "SECOND"));
+    CHECK(!output_has(press, "FIRST"));
+    std::string res = m.back();
+    CHECK(res.find("end 1 err 5 line 30 stmt 1") != std::string::npos);
+    if (res.find("line 30") == std::string::npos)
+        std::printf("  %s\n", res.c_str());
+    CHECK(m.status_has("Illegal function call in 30"));
+    CHECK(m.erows_are(two));
+    CHECK(m.cursor_at(m.col(EDIT_Y + 2, "ERROR 5"), EDIT_Y + 2));
+
+    m.with(U_LALT, U_F6); // the first window
+    CHECK(m.erows_are(one));
+    m.key(U_F8);
+    CHECK(m.status_has("No run has stopped on a line"));
+    press = m.run_to_key();
+    CHECK(output_has(press, "FIRST"));
+    CHECK(!output_has(press, "SECOND"));
+    res = m.back();
+    CHECK(res.find("end 1 err 13 line 20 stmt 1") != std::string::npos);
+    if (res.find("line 20") == std::string::npos)
+        std::printf("  %s\n", res.c_str());
+    CHECK(m.status_has("Type mismatch in 20"));
+    CHECK(m.erows_are(one));
+    CHECK(m.cursor_at(m.col(EDIT_Y + 1, "A ="), EDIT_Y + 1));
+    m.frame("first-window-landed");
+
+    m.with(U_LALT, U_F6); // the second again: its own stop
+    CHECK(m.erows_are(two));
+    m.with(U_LCTRL, 0x4A); // Ctrl+Home
+    CHECK(m.cursor_at(EDIT_X, EDIT_Y));
+    m.key(U_F8);
+    CHECK(m.status_has("Illegal function call in 30"));
+    CHECK(m.cursor_at(m.col(EDIT_Y + 2, "ERROR 5"), EDIT_Y + 2));
+
+    m.with(U_LALT, U_F6); // and the first's
+    CHECK(m.erows_are(one));
+    m.with(U_LCTRL, 0x4A);
+    CHECK(m.cursor_at(EDIT_X, EDIT_Y));
+    m.key(U_F8);
+    CHECK(m.status_has("Type mismatch in 20"));
+    CHECK(m.cursor_at(m.col(EDIT_Y + 1, "A ="), EDIT_Y + 1));
+
+    m.command_clear();
+    m.with(U_LALT, U_X); // (both changed: asked for each, No to both)
+    m.find("The program has changed", 0, 5000);
+    m.key(U_N);
+    REQUIRE(m.until("basic: save Untitled? no\r\n", 5000));
+    m.find("The program has changed", 0, 5000);
+    m.key(U_N);
+    CHECK(m.until("basic: done\r\n", 10000));
+    CHECK(prompt(m, 10000));
+}
+
+// 36. Each window its own Undo, its own changed mark, and Insert for all: a line typed in the first window, the status
+// bar's "*"; New: none (nothing typed there yet). A line typed in the second; Alt+F6 to the first, Ctrl+Z there:
+// only the first's word goes; back in the second its text is whole, and its own Ctrl+Z and Ctrl+Y act on it alone;
+// the first's Ctrl+Y gives its word back. Ins in one: OVER there and in the other; Options, Insert, chosen from the
+// menu: insert again, a key typed put in. Guards the undo logs and the changed state staying each window's, and Insert reaching every one.
+TEST(each_window_has_its_own_undo_and_changed_mark_and_insert_is_for_all)
+{
+    Ide m;
+    m.start();
+    m.program({"10 PRINT 1"});
+    CHECK(m.status_has("* Line 10  Col 11"));
+    m.with(U_LCTRL, U_N);
+    REQUIRE(m.row_blank(EDIT_Y));
+    CHECK(m.status_has("Line -  Col 1"));
+    CHECK(m.status().find('*') == std::string::npos);
+    m.program({"10 PRINT 22"});
+    CHECK(m.status_has("* Line 10  Col 12"));
+
+    m.with(U_LALT, U_F6);
+    REQUIRE(m.erows_are({"10 PRINT 1"}));
+    m.with(U_LCTRL, U_Z);
+    CHECK(m.erows_are({"10 PRINT"}));
+    m.with(U_LALT, U_F6);
+    CHECK(m.erows_are({"10 PRINT 22"}));
+    m.with(U_LCTRL, U_Z);
+    CHECK(m.erows_are({"10 PRINT"}));
+    m.with(U_LCTRL, U_Y);
+    CHECK(m.erows_are({"10 PRINT 22"}));
+    m.with(U_LALT, U_F6);
+    CHECK(m.erows_are({"10 PRINT"}));
+    m.with(U_LCTRL, U_Y);
+    CHECK(m.erows_are({"10 PRINT 1"}));
+
+    m.key(U_INS);
+    CHECK(m.status_has("OVER  Line 10"));
+    m.with(U_LALT, U_F6);
+    CHECK(m.erows_are({"10 PRINT 22"}));
+    CHECK(m.status_has("OVER  Line 10"));
+    m.with(U_LALT, U_O); // Options
+    m.find("Insert", 2, 5000);
+    m.frame("options-menu");
+    m.key(U_I);
+    CHECK(m.wait([&] { return m.status().find("OVER") == std::string::npos; }, 3000));
+    m.key(U_HOME);
+    m.type("5");
+    CHECK(m.erows_are({"510 PRINT 22"}));
+}
+
+// 37. Close asks only for a changed program, and Exit asks for each, Cancel keeping Basic: three windows, SAVED.BAS
+// (saved), an untitled one (typed) and THIRD.BAS (saved, then changed). The Window menu brings SAVED.BAS to the front;
+// Ctrl+F4 closes it with nothing asked. Ctrl+F4 on THIRD.BAS asks; Esc keeps it, its text as it was. Alt+X asks for
+// the untitled one (No), then THIRD.BAS (Esc): Basic keeps running. Alt+X again: No, then Yes, which saves THIRD.BAS
+// under its name, and Basic ends. THIRD.BAS's bytes, by oofs, are its last text. Guards the questions going to the
+// changed windows alone, in order, and Cancel at any of them stopping the close or the exit.
+TEST(close_asks_only_for_a_changed_program_and_exit_asks_for_each)
+{
+    Ide m;
+    command(m, "MOUNT GW: GWV.IMG");
+    REQUIRE(prompt(m, 10000));
+    m.start();
+    m.program({"10 PRINT 1"});
+    m.save_as("GW:/SAVED");
+    m.with(U_LCTRL, U_N);
+    REQUIRE(m.row_blank(EDIT_Y));
+    m.program({"10 PRINT 2"});
+    m.with(U_LCTRL, U_N);
+    REQUIRE(m.row_blank(EDIT_Y));
+    m.program({"10 PRINT 3"});
+    m.save_as("GW:/THIRD");
+    m.type("0");
+    CHECK(m.erows_are({"10 PRINT 30"}));
+
+    m.with(U_LALT, U_W); // the Window menu: SAVED.BAS is the first
+    m.find("1. SAVED.BAS", 2, 5000);
+    m.find("3. THIRD.BAS", 2, 5000);
+    m.frame("window-menu");
+    m.key(0x1E); // 1
+    CHECK(m.wait([&] { return front_title(m) == "SAVED.BAS"; }, 3000));
+    CHECK(m.erows_are({"10 PRINT 1"}));
+    m.command_clear();
+    m.with(U_LCTRL, U_F4);
+    REQUIRE(m.until("basic: closed SAVED.BAS\r\n", 5000));
+    CHECK(!m.said("basic: save "));
+
+    CHECK(m.wait([&] { return front_title(m) == "THIRD.BAS"; }, 3000));
+    m.with(U_LCTRL, U_F4);
+    const unsigned q = m.find("The program has changed", 0, 5000);
+    CHECK(m.row_has(q + 1, "Save THIRD.BAS?"));
+    m.frame("save-question");
+    m.key(U_ESC);
+    REQUIRE(m.until("basic: save THIRD.BAS? cancel\r\n", 5000));
+    CHECK(!m.said("basic: closed THIRD.BAS"));
+    CHECK(m.erows_are({"10 PRINT 30"}));
+
+    m.command_clear();
+    m.with(U_LALT, U_X);
+    m.find("Save Untitled?", 0, 5000);
+    m.key(U_N);
+    REQUIRE(m.until("basic: save Untitled? no\r\n", 5000));
+    m.find("Save THIRD.BAS?", 0, 5000);
+    m.key(U_ESC);
+    REQUIRE(m.until("basic: save THIRD.BAS? cancel\r\n", 5000));
+    m.rig.run_for(ms(1000));
+    m.out += m.rig.take_output();
+    CHECK(!m.said("basic: done"));
+    CHECK(m.row_has(0, "Basic 1.0"));
+    CHECK(m.erows_are({"10 PRINT 30"}));
+
+    m.command_clear();
+    m.with(U_LALT, U_X);
+    m.find("Save Untitled?", 0, 5000);
+    m.key(U_N);
+    m.find("Save THIRD.BAS?", 0, 5000);
+    m.key(U_Y);
+    REQUIRE(m.until("basic: saved GW:/THIRD.BAS (", 10000));
+    REQUIRE(m.until("basic: done\r\n", 10000));
+    REQUIRE(prompt(m, 10000));
+    const std::vector<uint8_t> got = m.volume_file("GWV.IMG", "THIRD.BAS");
+    CHECK(std::string(got.begin(), got.end()) == "10 PRINT 30\r\n");
+}
+
+// 38. The Window menu's list and More windows: ten windows, each with a line of its own. With nine, the menu lists
+// them "1." to "9." and has no More windows; with the tenth, More windows. "3" brings the third to the front; More
+// windows... lists all ten, the third chosen at first; the tenth chosen there comes to the front. Close all asks about
+// each (every one has a line typed): No to each, and one untitled window is left.
+// Guards the slots found by their command and filled in order, More windows shown only past nine, and the dialog's
+// list in the same order.
+TEST(the_window_menu_lists_the_windows_and_more_windows_lists_them_all)
+{
+    Ide m;
+    m.start();
+    for (int i = 1; i <= 10; ++i)
+    {
+        if (i > 1)
+        {
+            m.with(U_LCTRL, U_N);
+            REQUIRE(m.row_blank(EDIT_Y));
+        }
+        m.program({"10 REM W" + std::to_string(i)});
+        if (i == 9)
+        {
+            m.with(U_LALT, U_W);
+            const unsigned last = m.find("9. Untitled", 2, 5000);
+            m.settle();
+            CHECK(m.row(last + 1).find("MORE WINDOWS") == std::string::npos);
+            CHECK(m.find("1. Untitled", 2, 5000) < last);
+            m.key(U_ESC);
+        }
+    }
+    m.with(U_LALT, U_W);
+    const unsigned more = m.find("More windows...", 2, 5000);
+    CHECK(m.row(more - 1).find("9. UNTITLED") != std::string::npos);
+    m.frame("window-menu-ten");
+    m.key(0x20); // 3
+    CHECK(m.erows_are({"10 REM W3"}));
+
+    m.with(U_LALT, U_W);
+    m.find("More windows...", 2, 5000);
+    m.key(0x10); // M
+    const bool box = m.wait([&] { // (the dialog's title; the status bar's row may say "windows" too)
+        for (unsigned y = 2; y < ROWS - 1; ++y)
+            if (m.row(y).find("WINDOWS") != std::string::npos)
+                return true;
+        return false;
+    });
+    if (!box)
+        m.dump();
+    REQUIRE(box);
+    m.rig.run_for(ms(300));
+    m.frame("more-windows");
+    for (int i = 0; i < 7; ++i) // from the third to the tenth
+        m.key(U_DOWN);
+    m.key(U_ENTER);
+    CHECK(m.erows_are({"10 REM W10"}));
+
+    m.command_clear();
+    m.with(U_LALT, U_W);
+    m.find("Close all", 2, 5000);
+    m.key(U_C);
+    for (int i = 0; i < 10; ++i)
+    {
+        m.find("The program has changed", 0, 5000);
+        m.key(U_N);
+        REQUIRE(m.until("basic: save Untitled? no\r\n", 5000));
+    }
+    for (int i = 0; i < 10; ++i)
+        REQUIRE(m.until("basic: closed Untitled\r\n", 10000));
+    CHECK(m.row_blank(EDIT_Y));
+    CHECK(m.row_has(2, "Untitled"));
+    m.with(U_LALT, U_W);
+    const unsigned one = m.find("1. Untitled", 2, 5000);
+    m.settle();
+    CHECK(m.row(one + 1).find("2. UNTITLED") == std::string::npos);
+    m.key(U_ESC);
+}
+
+// 39. A program runs in its own file's folder: a program makes the folder GW:/SUB, DATA.TXT in it, and READ.BAS beside
+// it, which opens DATA.TXT by its name alone and prints what it read. Basic started again as BASIC GW:/SUB/READ.BAS
+// (no dialog has moved the current folder, the shell's): F5 runs READ.BAS in GW:/SUB, and it prints what DATA.TXT
+// holds. An untitled program then runs in the current folder, the shell's, as before READ.BAS ran. The IDE said each
+// run's folder on COM1. Guards the move to the program's folder for the run, and the move back.
+TEST(a_program_runs_in_its_own_files_folder)
+{
+    Ide m;
+    command(m, "MOUNT GW: GWV.IMG");
+    REQUIRE(prompt(m, 10000));
+    m.start();
+    m.program({"10 MKDIR \"GW:/SUB\"", "20 OPEN \"O\",#1,\"GW:/SUB/DATA.TXT\": PRINT #1,\"BESIDE\": CLOSE",
+               "30 OPEN \"O\",#1,\"GW:/SUB/READ.BAS\": Q$=CHR$(34)",
+               "40 PRINT #1,\"10 OPEN \";Q$;\"I\";Q$;\",#1,\";Q$;\"DATA.TXT\";Q$;",
+               "50 PRINT #1,\": INPUT #1,A$: CLOSE: PRINT \";Q$;\"GOT \";Q$;\";A$\": CLOSE"});
+    m.run_to_key();
+    CHECK(m.back().find("end 0 ") != std::string::npos);
+    const std::string cwd = upper(said_line(m, "basic: in "));
+    CHECK(!cwd.empty());
+    CHECK(cwd != "GW:/SUB");
+    m.with(U_LALT, U_X);
+    m.find("The program has changed", 0, 5000);
+    m.key(U_N);
+    REQUIRE(m.until("basic: done\r\n", 10000));
+    REQUIRE(prompt(m, 10000));
+
+    m.command_clear();
+    command(m, "BASIC GW:/SUB/READ.BAS");
+    REQUIRE(m.until("basic: opened GW:/SUB/READ.BAS (", 10000));
+    CHECK(m.erows_are({"10 OPEN \"I\",#1,\"DATA.TXT\": INPUT #1,A$: CLOSE: PRINT \"GOT \";A$"}));
+    const int press = m.run_to_key();
+    bool got = false;
+    for (int y = 0; y < press; ++y)
+        got = got || m.row(static_cast<unsigned>(y)).find("GOT BESIDE") != std::string::npos;
+    if (!got)
+        m.dump();
+    CHECK(got);
+    const std::string res = m.back();
+    CHECK(res.find("end 0 ") != std::string::npos);
+    if (res.find("end 0 ") == std::string::npos)
+        std::printf("  %s\n", res.c_str());
+    CHECK(upper(said_line(m, "basic: in ")) == "GW:/SUB");
+
+    m.with(U_LCTRL, U_N); // an untitled program: in the shell's folder, as before
+    REQUIRE(m.row_blank(EDIT_Y));
+    m.program({"10 PRINT 1"});
+    m.run_to_key();
+    m.back();
+    const std::string after = upper(said_line(m, "basic: in "));
+    CHECK(after == cwd);
+    if (after != cwd)
+        std::printf("  the untitled program ran in %s, not %s\n", after.c_str(), cwd.c_str());
+}
+
+// 40. BASIC A.BAS B.BAS opens each in a window of its own, the last in front; Open of a program open already brings
+// its window to the front, read from nothing, and the status bar names its whole path. Guards the command line's
+// words, and Open not making a second window for one file.
+TEST(basic_opens_each_file_named_and_open_brings_an_open_one_to_the_front)
+{
+    Ide m;
+    command(m, "MOUNT GW: GWV.IMG");
+    REQUIRE(prompt(m, 10000));
+    m.start();
+    m.program({"10 PRINT \"A\""});
+    m.save_as("GW:/CMDA");
+    m.with(U_LCTRL, U_N);
+    REQUIRE(m.row_blank(EDIT_Y));
+    m.program({"10 PRINT \"B\""});
+    m.save_as("GW:/CMDB");
+    m.command_clear();
+    m.with(U_LALT, U_X);
+    REQUIRE(m.until("basic: done\r\n", 10000));
+    REQUIRE(prompt(m, 10000));
+
+    m.command_clear();
+    command(m, "BASIC GW:/CMDA.BAS GW:/CMDB.BAS");
+    REQUIRE(m.until("basic: opened GW:/CMDA.BAS (", 10000));
+    REQUIRE(m.until("basic: opened GW:/CMDB.BAS (", 10000));
+    CHECK(m.wait([&] { return front_title(m) == "CMDB.BAS"; }, 5000));
+    CHECK(m.erows_are({"10 PRINT \"B\""}));
+    CHECK(m.status_has("Opened GW:/CMDB.BAS"));
+    m.with(U_LALT, U_W);
+    const unsigned b = m.find("2. CMDB.BAS", 2, 5000);
+    m.settle();
+    CHECK(m.row(b - 1).find("1. CMDA.BAS") != std::string::npos);
+    CHECK(m.row(b + 1).find("3.") == std::string::npos);
+    m.key(U_ESC);
+
+    m.command_clear();
+    m.with(U_LCTRL, U_O);
+    m.find("Open", 0, 5000);
+    m.name("GW:/CMDA.BAS");
+    REQUIRE(m.until("basic: front GW:/CMDA.BAS\r\n", 10000));
+    CHECK(!m.said("basic: opened"));
+    CHECK(m.wait([&] { return front_title(m) == "CMDA.BAS"; }, 5000));
+    CHECK(m.erows_are({"10 PRINT \"A\""}));
+    CHECK(m.status_has("Open already: GW:/CMDA.BAS"));
+    m.with(U_LALT, U_W);
+    const unsigned b2 = m.find("2. CMDB.BAS", 2, 5000);
+    m.settle();
+    CHECK(m.row(b2 + 1).find("3.") == std::string::npos);
+    m.key(U_ESC);
+
+    m.command_clear();
+    m.with(U_LALT, U_X);
+    CHECK(m.until("basic: done\r\n", 10000));
 }
 
 int main()

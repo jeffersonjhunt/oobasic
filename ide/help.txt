@@ -15,8 +15,9 @@ OOBASIC IDE help: contents
  The IDE
    {The IDE|IDE}                          {Keys|KeysHelp}
    {Running a program|Running}                {The menus|Menus}
-   {Checking and renumbering|Line tools}         {Using help|HelpHelp}
-   {The IDE's messages|IDE messages}               {The index|HelpIndex}
+   {Several programs|Programs}                 {Using help|HelpHelp}
+   {Checking and renumbering|Line tools}         {The index|HelpIndex}
+   {The IDE's messages|IDE messages}
 
  BASIC, by topic
    {Program lines|Lines}                    {Screen and keyboard}
@@ -68,9 +69,10 @@ The OOBASIC IDE
  OOBASIC is written, run, and put right. BASIC NAME opens the
  program NAME as it starts.
 
- The window holds one program as text, each line starting with
- its line number, as OOBASIC lists it. Type and change it freely:
- the lines need not be in order while you work. On Save and on
+ Each window holds one program as text, each line starting with
+ its line number, as OOBASIC lists it; several may be open at
+ once ({Several programs|Programs}). Type and change a program
+ freely: the lines need not be in order while you work. On Save and on
  Run the IDE checks the lines; it never changes your program
  without asking ({Checking and renumbering|Line tools}).
 
@@ -78,14 +80,51 @@ The OOBASIC IDE
  cursor goes to the line and the statement where it stopped, and
  the status bar says what happened ({Running a program|Running}).
 
- The status bar shows the IDE's last message at its left, and the
- BASIC line number and column of the cursor at its right.
+ The status bar shows the IDE's last message at its left; at its
+ right, * if the program has changed since it was saved, OVER in
+ overtype (Ins), and the BASIC line number and column of the
+ cursor.
 
  Programs are saved as plain text, each line ended by CR LF, as
  OOBASIC's SAVE "name",A writes them. A program saved in
  OOBASIC's own form must first be saved with ,A in OOBASIC.
 
  See also: {Keys|KeysHelp}  {The menus|Menus}  {Messages|IDE messages}
+
+<Programs>
+Several programs
+ Each program is in a window of its own. File, New opens a new,
+ untitled one; File, Open opens a program in a new window (or in
+ the untitled one, if nothing is typed there). A program open
+ already has its window brought to the front, and the status bar
+ gives the whole path of the file opened. BASIC A.BAS B.BAS opens
+ each, the last one in front.
+
+ The window in front is the active one: F5 runs its program,
+ Save saves it, and the Edit, Search and Run menus work on it.
+ The Window menu lists the windows in the order they were opened;
+ choose one to bring it to the front, or press Alt+F6 for the
+ next. Its title is its file's name, or Untitled.
+
+ Each window keeps its own:
+   Last error (F8)  the stop of its own last run, never another's
+   Undo and Redo    its own changes
+   *                its own changed mark on the status bar
+   the question whether to tidy it, and its No
+
+ A program runs in its own file's folder, so OPEN "DATA.TXT"
+ finds the file beside it, wherever the Open dialog went last.
+ An untitled program runs in the current folder.
+
+ CHAIN and MERGE read the program from the card, not from a
+ window: save a program before another chains to it.
+
+ File, Close (Ctrl+F4) closes the active window, asking first
+ whether to save the program if it has changed; Cancel keeps it.
+ Close all and Exit ask so for each changed program in turn.
+ Closing the last window leaves a new untitled one.
+
+ See also: {ID_WINDOW}  {ID_CLOSE}  {ID_CLOSEALL}  {Running}
 
 <Running>
 Running a program
@@ -108,6 +147,11 @@ Running a program
 
  Pause ends OOBASIC itself: the IDE comes back and says
  "Stopped by Break", with no line. Use ^C to keep the line.
+
+ F5 runs the program in the window in front, in its file's
+ folder: OPEN, LOAD, BLOAD and the rest find files beside it. An
+ untitled program runs in the current folder. Each window keeps
+ its own last stop for F8 ({Several programs|Programs}).
 
  Each run starts from the beginning: CONT can't follow, as
  OOBASIC has ended. Your own file isn't written by a run; save
@@ -160,6 +204,8 @@ The IDE's messages
  Ended                   the program ran to its end
  Stopped by Break        Pause ended OOBASIC during the run
  That line is no longer in the program   (F8)
+ Opened PATH            a program was opened (the whole path)
+ Open already: PATH     its window was brought to the front
  Undefined line number R in L   (Renumber) line L refers to R,
                          which isn't in the program
  The step can't be 0, The new numbers would run into lines
@@ -182,7 +228,7 @@ Keys
    Shift+movement      mark text
    Tab                 blanks to the next tab stop
    Ins                 insert or overtype ("OVER" on the
-                       status bar)
+                       status bar), in every window
 
  Marked text
    Shift+Del, Ctrl+X   cut         Ctrl+Ins, Ctrl+C   copy
@@ -193,6 +239,7 @@ Keys
    Ctrl+Y, Shift+Alt+Backspace  redo what was undone
 
  Files: Ctrl+N new, Ctrl+O open, Ctrl+S save, Alt+X exit
+ Windows: Ctrl+F4 close, Alt+F6 the next window
  Search: Ctrl+F find, F3 find next, Ctrl+G go to line
  Run: F5 run, F8 last error, F7 check lines
  Help: F1 the word at the cursor, Shift+F1 the index
@@ -212,11 +259,14 @@ The menus
  Alt and the underlined letter opens a menu; F1 on an item says
  what it does.
 
- File     {New|ID_NEW}  {Open|ID_OPEN}  {Save|ID_SAVE}  {Save as|ID_SAVEAS}  {Exit|ID_EXIT}
+ File     {New|ID_NEW}  {Open|ID_OPEN}  {Save|ID_SAVE}  {Save as|ID_SAVEAS}  {Close|ID_CLOSE}
+          {Exit|ID_EXIT}
  Edit     {Undo|ID_UNDO}  {Redo|ID_REDO}  {Cut|ID_CUT}  {Copy|ID_COPY}  {Paste|ID_PASTE}  {Delete|ID_DELETETEXT}
  Search   {Find|ID_SEARCH}  {Find next|ID_SEARCHNEXT}  {Replace|ID_REPLACE}  {Go to line|ID_GOTOLINE}
  Run      {Run|ID_RUN}  {Last error|ID_LASTERR}  {Check lines|ID_CHECK}  {Renumber|ID_RENUM}
           {Auto numbers|ID_AUTO}
+ Options  {Insert|ID_INSERT}
+ Window   {Close all|ID_CLOSEALL}  {the windows|ID_WINDOW}  {More windows|ID_MOREWINDOWS}
  Help     {Word at the cursor|ID_HELPWORD}  {Contents|ID_CONTENTS}  {Index|ID_HELPINDEX}
           {Keys|ID_KEYSHELP}  {Errors|ID_ERRORS}  {About|ID_ABOUT}
 
@@ -224,15 +274,15 @@ The menus
 
 <ID_NEW>
 File, New (Ctrl+N)
- Starts a new, empty program, Untitled. If the program has
- changed since it was saved, the IDE asks first whether to save
- it.
+ Opens a new window with an empty program, Untitled. The other
+ windows stay open ({Several programs|Programs}).
 
 <ID_OPEN>
 File, Open... (Ctrl+O)
- Opens a program saved as text. The dialog lists the folder's
- .BAS files; type a name or a path, or pick one. If the program
- in the IDE has changed, the IDE asks first whether to save it.
+ Opens a program saved as text, in a new window, or in the
+ untitled one if nothing is typed in it. The dialog lists the
+ folder's .BAS files; type a name or a path, or pick one. A
+ program open already has its window brought to the front.
 
  A program in OOBASIC's own form (saved without ,A) is refused:
  LOAD it in OOBASIC and SAVE it with ,A to make it text. A file
@@ -254,10 +304,18 @@ File, Save as...
  no "." gets .BAS, as OOBASIC names programs. A path names
  another folder or volume, as in GW:/GAMES/TUNE.
 
+<ID_CLOSE>
+File, Close (Ctrl+F4)
+ Closes the window in front. If its program has changed since it
+ was saved, the IDE asks first whether to save it
+ ({Save the program?|SaveDB}). Closing the last window leaves a
+ new, untitled one.
+
 <ID_EXIT>
 File, Exit (Alt+X)
- Ends the IDE, asking first whether to save the program if it
- has changed.
+ Ends the IDE, asking first, for each program that has changed,
+ whether to save it ({Save the program?|SaveDB}). Cancel at any
+ of them keeps the IDE running.
 
 <ID_UNDO>
 Edit, Undo (Ctrl+Z)
@@ -360,6 +418,33 @@ Run, Auto numbers
  number: the line's plus Renumber's step, or half way to the next
  line's number if that is nearer; none if there is no room.
 
+<ID_INSERT>
+Options, Insert (Ins)
+ Switches between insert, where a key typed goes in before the
+ cursor, and overtype, where it takes the place of the character
+ under the cursor. A check mark shows insert; in overtype the
+ status bar says OVER. It holds for every window.
+
+<ID_CLOSEALL>
+Window, Close all
+ Closes every window, asking first, for each program that has
+ changed, whether to save it ({Save the program?|SaveDB}); Cancel
+ at any of them closes none. A new, untitled window is left.
+
+<ID_WINDOW>
+Window, the windows
+ The open windows, by their programs' names, in the order they
+ were opened; the one in front is checked. Choose one to bring
+ it to the front. Alt+F6 goes to the next window. With more than
+ nine, More windows... lists them all.
+
+ See {Several programs|Programs}.
+
+<ID_MOREWINDOWS>
+Window, More windows...
+ Lists every open window, in the order they were opened. Pick
+ one and press Enter to bring it to the front.
+
 <ID_HELPWORD>
 Help, Word at the cursor (F1)
  Opens the page for the BASIC word at the cursor, or just before
@@ -446,10 +531,32 @@ Tidy the program?
              those left out gone; then runs or saves it. Ctrl+Z
              gives back the lines as they were.
  No (N)      runs or saves it as it is. The IDE doesn't ask again
-             until the program changes, or another is opened.
+             about this window until its program changes, or
+             another is opened in it.
  Cancel (Esc)  neither runs nor saves.
 
  See also: {Checking and renumbering|Line tools}  {ID_RUN}  {ID_SAVE}
+
+<SaveDB>
+Save the program?
+ Asked when a window closes, or the IDE ends, and its program
+ has changed since it was last saved.
+
+ Yes (Y)     saves it (asking for a name if it has none), then
+             closes the window
+ No (N)      closes the window without saving: the changes go
+ Cancel (Esc)  keeps the window open, and the IDE running
+
+ See also: {ID_CLOSE}  {ID_EXIT}  {Several programs|Programs}
+
+<Windows>
+The Windows dialog
+ Every open window, by its program's name, in the order they
+ were opened; the one in front is chosen at first. Pick one and
+ press Enter, or double click it, to bring it to the front. Esc
+ goes back.
+
+ See also: {ID_MOREWINDOWS}
 
 <RenumDB>
 The Renumber dialog
