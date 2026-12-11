@@ -6,7 +6,9 @@
  * Run and Save, and a program saved, opened again, and its file read back from the card by oofs. Then the line
  * tools: Check lines (F7), Renumber against OOBASIC's own RENUM, Auto numbers; the Edit menu's clipboard, the
  * Search menu's Find, Replace and Go to line, and the status bar's line and column. Then the help: F1 on a word,
- * the index against OOBASIC's own word table, a link, the Help menu; and the cursor and pointer after a run.
+ * the index against OOBASIC's own word table, a link, the Help menu; and the cursor and pointer after a run. Then
+ * D-Flat's Undo and Redo in the IDE (oodos hw/future/undo.md): typing a word at a time on all four keys, the sort and
+ * Renumber each one step, and the Edit menu's Undo and Redo dim or enabled.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
  * The card is idecard.img (tests.cmake): the shell, OOBASIC.816 and BASIC.APP in SYSTEM:/System/Commands, and GWV.IMG,
@@ -44,8 +46,8 @@ namespace
     constexpr unsigned ROWS = 30, W = 640, H = 480;
     // USB HID usages
     constexpr uint8_t U_A = 0x04, U_B = 0x05, U_C = 0x06, U_E = 0x08, U_F = 0x09, U_G = 0x0A, U_H = 0x0B,
-                      U_I = 0x0C, U_K = 0x0E, U_N = 0x11, U_O = 0x12, U_R = 0x15, U_S = 0x16, U_V = 0x19,
-                      U_X = 0x1B, U_ENTER = 0x28, U_ESC = 0x29, U_BS = 0x2A, U_F1 = 0x3A, U_RIGHT = 0x4F,
+                      U_I = 0x0C, U_K = 0x0E, U_N = 0x11, U_O = 0x12, U_R = 0x15, U_S = 0x16, U_U = 0x18, U_V = 0x19,
+                      U_X = 0x1B, U_Y = 0x1C, U_Z = 0x1D, U_ENTER = 0x28, U_ESC = 0x29, U_BS = 0x2A, U_F1 = 0x3A, U_RIGHT = 0x4F,
                       U_TAB = 0x2B, U_F3 = 0x3C, U_F5 = 0x3E, U_F7 = 0x40, U_F8 = 0x41, U_PAUSE = 0x48, U_INS = 0x49,
                       U_HOME = 0x4A, U_DEL = 0x4C, U_END = 0x4D, U_DOWN = 0x51, U_UP = 0x52, U_LCTRL = 0xE0,
                       U_LSHIFT = 0xE1, U_LALT = 0xE2;
@@ -163,6 +165,52 @@ namespace
             REQUIRE(got);
             return same_since - t;
         }
+        /// The edit box's row y, its blanks at the end dropped.
+        std::string erow(unsigned y)
+        {
+            std::string l = row(y).substr(EDIT_X, 70);
+            l.erase(l.find_last_not_of(' ') + 1);
+            return l;
+        }
+        /// The edit box's row y is `s` (without case) within a moment, nothing more; the screen said if not.
+        bool erow_is(unsigned y, const std::string &s)
+        {
+            const bool got = wait([&] { return erow(y) == upper(s); }, 3000);
+            if (!got)
+            {
+                std::printf("  row %u is \"%s\", not \"%s\":\n", y, erow(y).c_str(), s.c_str());
+                dump();
+            }
+            return got;
+        }
+        /// The edit box's first n rows, as erow() gives them.
+        std::vector<std::string> erows(unsigned n)
+        {
+            std::vector<std::string> r;
+            for (unsigned y = EDIT_Y; y < EDIT_Y + n; ++y)
+                r.push_back(erow(y));
+            return r;
+        }
+        /// The edit box's first rows are `want` (as erow() gives them) within a moment; the screen said if not.
+        bool erows_are(const std::vector<std::string> &want)
+        {
+            std::vector<std::string> u;
+            for (const std::string &w : want)
+                u.push_back(upper(w));
+            const bool got = wait([&] { return erows(static_cast<unsigned>(u.size())) == u; }, 3000);
+            if (!got)
+                dump();
+            return got;
+        }
+        /// The attribute of the cell at (x, y), from the text surface the card shows (its layer 0's map).
+        uint8_t attr(unsigned x, unsigned y)
+        {
+            const DpVideo &c = card();
+            const unsigned map = DpVideo::LAYER0 + DpVideo::MAP, text = c.peek(map) | c.peek(map + 1) << 8;
+            const std::vector<uint8_t> b = c.handle_read(static_cast<uint16_t>(text), (y * 80 + x) * 2, 2);
+            REQUIRE(b.size() == 2);
+            return b[1];
+        }
         /// The first row from `from` holding `s` (without case), within `limit_ms`: REQUIREd, the screen said if none.
         unsigned find(const std::string &s, unsigned from = 0, unsigned limit_ms = 5000)
         {
@@ -220,6 +268,17 @@ namespace
             rig.run_for(ms(30));
             key(usage);
             REQUIRE(rig.usb_key(mod, false));
+            rig.run_for(ms(30));
+        }
+        /// Two modifiers held with a key (Shift+Alt+Backspace).
+        void with2(uint8_t mod1, uint8_t mod2, uint8_t usage)
+        {
+            REQUIRE(rig.usb_key(mod1, true));
+            REQUIRE(rig.usb_key(mod2, true));
+            rig.run_for(ms(30));
+            key(usage);
+            REQUIRE(rig.usb_key(mod2, false));
+            REQUIRE(rig.usb_key(mod1, false));
             rig.run_for(ms(30));
         }
         /// Text typed on the USB keyboard, as written.
@@ -1444,6 +1503,171 @@ TEST(the_cursor_and_pointer_show_after_a_run)
         std::printf("  after %lu ms the pointer is at (%u, %u) depth %u, the cursor at (%u, %u) depth %u\n",
                     m.now() - t, p.x, p.y, p.depth, c.x, c.y, c.depth);
     CHECK(both);
+}
+
+// 19. Undo and Redo of typing, a word at a time (oodos hw/future/undo.md): "10 PRINT ONE TWO" typed; Ctrl+Z takes
+// back "TWO", Alt+Backspace "ONE ", the cursor where each word began; Ctrl+Y makes "ONE " again and Shift+Alt+Backspace
+// "TWO", the cursor after each. A word typed after an Undo ends the redo: Ctrl+Y then changes nothing. Guards D-Flat's
+// undo reaching the IDE's edit box on all four keys, with nothing of the IDE's own taking them first.
+TEST(typing_is_undone_and_redone_a_word_at_a_time)
+{
+    Ide m;
+    m.start();
+    m.type("10 PRINT ONE TWO");
+    REQUIRE(m.erow_is(EDIT_Y, "10 PRINT ONE TWO"));
+    m.with(U_LCTRL, U_Z);
+    CHECK(m.erow_is(EDIT_Y, "10 PRINT ONE"));
+    CHECK(m.cursor_at(EDIT_X + 13, EDIT_Y));
+    m.with(U_LALT, U_BS);
+    CHECK(m.erow_is(EDIT_Y, "10 PRINT"));
+    CHECK(m.cursor_at(EDIT_X + 9, EDIT_Y));
+    m.frame("undone");
+    m.with(U_LCTRL, U_Y);
+    CHECK(m.erow_is(EDIT_Y, "10 PRINT ONE"));
+    CHECK(m.cursor_at(EDIT_X + 13, EDIT_Y));
+    m.with2(U_LSHIFT, U_LALT, U_BS);
+    CHECK(m.erow_is(EDIT_Y, "10 PRINT ONE TWO"));
+    CHECK(m.cursor_at(EDIT_X + 16, EDIT_Y));
+    CHECK(m.status_has("Line 10  Col 17"));
+
+    m.with(U_LCTRL, U_Z);
+    REQUIRE(m.erow_is(EDIT_Y, "10 PRINT ONE"));
+    m.type("THREE");
+    REQUIRE(m.erow_is(EDIT_Y, "10 PRINT ONE THREE"));
+    m.with(U_LCTRL, U_Y);
+    m.rig.run_for(ms(300));
+    CHECK(m.erow_is(EDIT_Y, "10 PRINT ONE THREE"));
+}
+
+// 20. The sort on Save and Renumber are each one step: lines typed out of order and saved (sorted, as test 7), one
+// Ctrl+Z gives back the order typed, blank line and all, and one more the last word typed; Ctrl+Y twice, sorted again.
+// Then a program renumbered, one Ctrl+Z gives its lines back, saved and read back by oofs byte for byte as typed;
+// Ctrl+Y renumbers it again. Guards the IDE setting the new text by UndoSetText, not SETTEXT, which would start a new
+// history.
+TEST(the_sort_and_renumber_are_each_one_undoable_step)
+{
+    Ide m;
+    command(m, "MOUNT GW: GWV.IMG");
+    REQUIRE(prompt(m, 10000));
+    m.start();
+    const std::vector<std::string> typed = {"30 PRINT \"C\"", "10 PRINT \"A\"", "", "20 PRINT \"B\""},
+                                   sorted = {"10 PRINT \"A\"", "20 PRINT \"B\"", "30 PRINT \"C\"", ""};
+    m.program(typed);
+    m.with(U_LCTRL, U_S); // untitled: Save as
+    m.find("Save as", 0, 5000);
+    m.name("GW:/UNSORT");
+    REQUIRE(m.until("basic: saved GW:/UNSORT.BAS (", 10000));
+    REQUIRE(m.erow_is(EDIT_Y, sorted[0]));
+    CHECK(m.erows_are(sorted));
+    m.with(U_LCTRL, U_Z);
+    CHECK(m.erow_is(EDIT_Y, typed[0]));
+    CHECK(m.erows_are(typed));
+    m.frame("sort-undone");
+    m.with(U_LCTRL, U_Z);
+    CHECK(m.erow_is(EDIT_Y + 3, "20 PRINT"));
+    CHECK(m.erows_are(std::vector<std::string>(typed.begin(), typed.begin() + 3)));
+    m.with(U_LCTRL, U_Y);
+    CHECK(m.erow_is(EDIT_Y + 3, typed[3]));
+    m.with(U_LCTRL, U_Y);
+    CHECK(m.erow_is(EDIT_Y, sorted[0]));
+    CHECK(m.erows_are(sorted));
+
+    m.with(U_LCTRL, U_N); // (redone to the text saved, it counts as unchanged: nothing asked)
+    REQUIRE(m.row_has(2, "Untitled"));
+    REQUIRE(m.row_blank(EDIT_Y));
+    m.program(R3);
+    std::vector<std::string> before = R3, after = {"10 FOR I=1 TO 10", "20 GOSUB 50", "30 NEXT I", "40 END",
+                                                    "50 PRINT I;", "60 IF I MOD 2 THEN 80", "70 PRINT \"EVEN\";",
+                                                    "80 RETURN", ""};
+    before.push_back("");
+    REQUIRE(m.erows_are(before));
+    m.renumber("10", "0", "10");
+    REQUIRE(m.erows_are(after));
+    m.with(U_LCTRL, U_Z);
+    CHECK(m.erows_are(before));
+    m.save_as("GW:/R3UNDO");
+    m.with(U_LCTRL, U_Y);
+    CHECK(m.erows_are(after));
+
+    m.command_clear();
+    m.with(U_LALT, U_X);
+    m.find("The program has changed", 0, 5000);
+    m.key(U_N); // No
+    REQUIRE(m.until("basic: done\r\n", 10000));
+    REQUIRE(prompt(m, 10000));
+    const std::vector<uint8_t> got = m.volume_file("GWV.IMG", "R3UNDO.BAS");
+    std::string want;
+    for (const std::string &l : R3)
+        want += l + "\r\n";
+    CHECK(std::string(got.begin(), got.end()) == want);
+    if (std::string(got.begin(), got.end()) != want)
+        std::printf("  the file: \"%s\"\n", std::string(got.begin(), got.end()).c_str());
+}
+
+// 21. The Edit menu's Undo and Redo, dim or enabled as there is something to undo or redo: both dim in a new program;
+// Undo enabled once a word is typed; both after an Undo; Redo alone once everything is undone. The menu shows Ctrl+Z
+// and Ctrl+Y beside them. Edit, Redo chosen from the menu by its letter, and Edit, Undo likewise. Guards the menu's
+// prepare function asking D-Flat's CanUndo and CanRedo, and the menu's commands reaching the edit box.
+TEST(the_edit_menu_shows_undo_and_redo_dim_or_enabled)
+{
+    Ide m;
+    m.start();
+    uint8_t on = 0, off = 0;
+    // The colours read with the selection bar on Delete, the last item (End), so it is on none of these.
+    auto look = [&](bool undo_on, bool redo_on, bool first) {
+        m.with(U_LALT, U_E);
+        const unsigned u = m.find("Undo", 2), r = m.find("Redo", 2), c = m.find("Cut", 2), p = m.find("Paste", 2);
+        m.key(U_END);
+        m.rig.run_for(ms(100));
+        CHECK(m.row_has(u, "Ctrl+Z"));
+        CHECK(m.row_has(r, "Ctrl+Y"));
+        // (Each read at a letter that isn't the item's highlighted one: Undo's "n", "R", "C", "a".)
+        const uint8_t ua = m.attr(m.col(u, "Undo") + 1, u), ra = m.attr(m.col(r, "Redo"), r);
+        const uint8_t ca = m.attr(m.col(c, "Cut"), c), pa = m.attr(m.col(p, "Paste") + 1, p);
+        CHECK(ca == pa); // (Cut and Paste are always enabled)
+        if (first)
+        {
+            on = ca;
+            off = ua;
+            CHECK(ra == ua);
+            CHECK(on != off);
+        }
+        if (ua != (undo_on ? on : off) || ra != (redo_on ? on : off))
+            std::printf("  Undo's colour %02X, Redo's %02X; enabled %02X, dim %02X\n", ua, ra, on, off);
+        CHECK(ua == (undo_on ? on : off));
+        CHECK(ra == (redo_on ? on : off));
+    };
+    auto close = [&] {
+        m.key(U_ESC);
+        CHECK(m.wait([&] {
+            for (unsigned y = 2; y < 12; ++y)
+                if (m.row(y).find("SHIFT+DEL") != std::string::npos)
+                    return false;
+            return true;
+        }, 2000));
+    };
+    look(false, false, true);
+    m.frame("edit-menu-dim");
+    close();
+    m.type("10 PRINT");
+    REQUIRE(m.erow_is(EDIT_Y, "10 PRINT"));
+    look(true, false, false);
+    close();
+    m.with(U_LCTRL, U_Z);
+    REQUIRE(m.erow_is(EDIT_Y, "10"));
+    look(true, true, false);
+    m.frame("edit-menu-undo-redo");
+    close();
+    m.with(U_LCTRL, U_Z);
+    REQUIRE(m.row_blank(EDIT_Y));
+    look(false, true, false);
+    // Edit, Redo from the menu, by its letter, and then Edit, Undo.
+    m.key(U_O);
+    CHECK(m.erow_is(EDIT_Y, "10"));
+    m.with(U_LALT, U_E);
+    m.find("Redo", 2);
+    m.key(U_U);
+    CHECK(m.row_blank(EDIT_Y));
 }
 
 int main()

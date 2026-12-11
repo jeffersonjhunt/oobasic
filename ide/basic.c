@@ -14,10 +14,10 @@
  * The line tools (Run menu): Check lines (F7) makes Save's and Run's checks alone, changing nothing; Renumber... is
  * RENUM new, from, step over the text (renum.c), after the checks and sorting; Auto numbers, a toggle, starts the
  * line after a numbered one, when Enter is pressed at its end, with the number plus RENUM's step (or half way to the
- * next line's number, if that is nearer; none if there is no number between). The Edit menu is D-Flat's clipboard
- * and its undo of a deletion, also on Ctrl+X, Ctrl+C and Ctrl+V; the Search menu D-Flat's Find, Find next and
- * Replace, and Go to line (Ctrl+G), which asks for a BASIC line number. The status bar shows the BASIC line number
- * the cursor is on and its column, beside the last message.
+ * next line's number, if that is nearer; none if there is no number between). The Edit menu is D-Flat's Undo and
+ * Redo of many steps (Ctrl+Z, Ctrl+Y; the sort and Renumber each one step) and its clipboard, also on Ctrl+X, Ctrl+C
+ * and Ctrl+V; the Search menu D-Flat's Find, Find next and Replace, and Go to line (Ctrl+G), which asks for a BASIC
+ * line number. The status bar shows the BASIC line number the cursor is on and its column, beside the last message.
  *
  * Help (help.txt, made into BASIC.HLP in the bundle by help.py and D-Flat's mkhelp.py) is D-Flat's help box: F1 opens
  * the page of the BASIC word at the cursor, or the contents; Shift+F1 the index; the Help menu the contents, the
@@ -105,6 +105,7 @@ static BOOL autonum;
 
 static int AppProc(WINDOW, MESSAGE, PARAM, PARAM);
 static int ProgramProc(WINDOW, MESSAGE, PARAM, PARAM);
+static void prep_edit(void *, struct Menu *);
 
 DEFMENU(BasicMenu)
     POPDOWN( "~File", NULL, "New, open and save programs" )
@@ -115,8 +116,9 @@ DEFMENU(BasicMenu)
         SEPARATOR
         SELECTION( "E~xit",       ID_EXIT,    ALT_X,     0 )
     ENDPOPDOWN
-    POPDOWN( "~Edit", NULL, "Cut Ctrl+X, copy Ctrl+C, paste Ctrl+V; undo a deletion" )
-        SELECTION( "~Undo",       ID_UNDO,       ALT_BS,    0 )
+    POPDOWN( "~Edit", prep_edit, "Undo Ctrl+Z, redo Ctrl+Y; cut Ctrl+X, copy Ctrl+C, paste Ctrl+V" )
+        SELECTION( "~Undo",       ID_UNDO,       CTRL('Z'), INACTIVE )
+        SELECTION( "Red~o",       ID_REDO,       CTRL('Y'), INACTIVE )
         SEPARATOR
         SELECTION( "Cu~t",        ID_CUT,        SHIFT_DEL, 0 )
         SELECTION( "~Copy",       ID_COPY,       CTRL_INS,  0 )
@@ -436,8 +438,7 @@ static BOOL tidy(BOOL sort)
     if (strcmp(out, t) != 0) {
         if (to == n || ln[to].at != cur)
             curcol = 0;
-        SendMessage(editor, SETTEXT, (PARAM)out, 0);
-        editor->TextChanged = TRUE;
+        UndoSetText(editor, out);       /* one step, which Undo takes back */
         land((int)to, (int)curcol);
     }
     free(out);
@@ -925,10 +926,7 @@ static void renumber(void)
     rn_new = nw;
     rn_from = from;
     rn_step = step;
-    if (strcmp(out, (const char *)GetText(editor)) != 0) {
-        SendMessage(editor, SETTEXT, (PARAM)out, 0);
-        editor->TextChanged = TRUE;
-    }
+    UndoSetText(editor, out);           /* one step, which Undo takes back; none if nothing changed */
     free(out);
     dfp_say("basic: renumbered ");
     saynum(editor->wlines);
@@ -1197,6 +1195,20 @@ static int ProgramProc(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
     return rtn;
 }
 
+/* The Edit menu, before it opens and before its keys are looked for: Undo and Redo enabled when the program has a
+ * step to undo or redo. */
+static void prep_edit(void *w, struct Menu *mnu)
+{
+    (void)w;
+    (void)mnu;
+    DeactivateCommand(&BasicMenu, ID_UNDO);
+    DeactivateCommand(&BasicMenu, ID_REDO);
+    if (editor != NULL && CanUndo(editor))
+        ActivateCommand(&BasicMenu, ID_UNDO);
+    if (editor != NULL && CanRedo(editor))
+        ActivateCommand(&BasicMenu, ID_REDO);
+}
+
 static int AppProc(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
 {
     if (msg == ADDSTATUS && p1 != (PARAM)status) {
@@ -1259,6 +1271,7 @@ static int AppProc(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
             about();
             break;
         case ID_UNDO:
+        case ID_REDO:
         case ID_CUT:
         case ID_COPY:
         case ID_PASTE:

@@ -162,7 +162,7 @@ conventions of the DOS IDEs of the day.
 | Menu | Items (keys) |
 |---|---|
 | **File** | New (Ctrl+N), Open... (Ctrl+O), Save (Ctrl+S), Save as..., Exit (Alt+X) |
-| **Edit** | Undo (Alt+Backspace), Cut (Shift+Del, Ctrl+X), Copy (Ctrl+Ins, Ctrl+C), Paste (Shift+Ins, Ctrl+V), Delete (Del) |
+| **Edit** | Undo (Ctrl+Z), Redo (Ctrl+Y), Cut (Shift+Del, Ctrl+X), Copy (Ctrl+Ins, Ctrl+C), Paste (Shift+Ins, Ctrl+V), Delete (Del) |
 | **Search** | Find... (Ctrl+F), Find next (F3), Replace..., Go to line... (Ctrl+G) |
 | **Run** | Run (F5), Check lines (F7), Renumber..., Auto numbers (toggle), Last error (F8: the message again, the cursor to its line) |
 | **Help** | Help on the word at the cursor (F1), Index (Shift+F1), Errors, Keys, About |
@@ -426,6 +426,45 @@ above:
   1 KB blocks: `BASIC.APP` **added**, 432,646 bytes in 424 blocks (`COMMAND.816` 323,013, `BASIC.HLP` 102,792,
   `DFLAT.TXT` 3,910, `LICENSE.TXT` 2,931), and `OOBASIC.816` one block more (96,555 bytes, 762 more for the hook).
   Free: 1,404 of 2,048 blocks before, 979 after.
+
+### Undo and Redo, as built
+
+Milestone 3 of oodos's `hw/future/undo.md` (the owner approved it, 2026-12-10, for OODOS 2.7), branch
+`feat/ide-undo`: the IDE takes D-Flat's Undo and Redo of many steps. D-Flat does the work (its `undo.c`, `CODE5`);
+the IDE changes by its menu, its sort and Renumber, and its help.
+
+- **OODOS_PIN** moved to oodos `721e863` (its own commit), the merge of D-Flat's `undo.c`: `CanUndo`, `CanRedo`,
+  `UndoSetText` and `ID_REDO` (`ID_INPUTTEXT + 64`, clear of the IDE's own commands, `ID_INPUTTEXT + 1` to `+ 12`).
+  All of `make test-oo2` passed at the new pin before the IDE changed.
+- **The Edit menu:** Undo (Ctrl+Z) and Redo (Ctrl+Y), in place of Undo (Alt+Backspace). Its prepare function,
+  `prep_edit`, enables each when the program has a step to undo or redo and dims it otherwise; D-Flat calls it before
+  the menu opens and before it looks for a menu's key. Edit's status line names Undo and Redo's keys first.
+- **The keys:** Ctrl+Z and Alt+Backspace undo, Ctrl+Y and Shift+Alt+Backspace redo, all four taken by D-Flat's
+  edit box itself, before the menu bar sees them; the IDE's `ProgramProc` takes only Ctrl+X, C and V, so the four
+  pass through. OOBASIC's own editor, outside the IDE, keeps Ctrl+Z as it was.
+- **The sort and Renumber are each one step:** the sort on Save and Run, and Renumber, set the new text by
+  `UndoSetText` instead of `SETTEXT` (which starts a new history). One Undo gives back the lines as they were, blank
+  lines and all; Redo makes the change again. A Renumber of a program out of order is two steps, the sort and then
+  the Renumber. Auto numbers needs nothing: Enter and the number are typed in one event, so one step.
+- **The help:** the Undo page says what it does now, and a Redo page is new; Keys lists the four keys; the menus'
+  page links Redo; Checking and renumbering, and Renumber's page, say Ctrl+Z takes either back. `help.py` checks,
+  as for every menu item, that `ID_REDO` has its page.
+
+**The tests** (`ob_ide`, cases 19-21): "10 PRINT ONE TWO" typed, Ctrl+Z and Alt+Backspace each take back a word,
+Ctrl+Y and Shift+Alt+Backspace each make one again, the cursor where each should be; a word typed after an Undo ends
+the redo. Lines typed out of order and saved: one Ctrl+Z gives the order typed back, one more the last word typed,
+Ctrl+Y twice the sorted lines; New then asks nothing, the text being as saved. A program renumbered, one Ctrl+Z
+gives its lines back, saved and read back by oofs byte for byte as typed; Ctrl+Y renumbers it again. The Edit
+menu's Undo and Redo, by their cells' colours, dim in a new program, Undo enabled after typing, both after an Undo,
+Redo alone after all is undone; Ctrl+Z and Ctrl+Y shown beside them; Redo and then Undo chosen from the menu by
+their letters.
+
+**Sizes**, of `COMMAND.816`'s banks while the IDE runs (oocc's map), from main's IDE to this branch's: `CODE` (with
+the port's and the IDE's code) 51,398 bytes (993 more: 949 from the pin's D-Flat port, 44 from the IDE); D-Flat's
+`CODE2` 59,091 (1,858 more) and `CODE3` 60,942 (1,290 more), the pin's; `CODE4` 55,996, the same; `CODE5`, D-Flat's
+`undo.c`, 12,184, new; the C library's `LIBCODE` 32,244 (167 fewer); the data bank (`RODATA`, `DATA`, `BSS`)
+40,538 (299 more, 23 of them the IDE's). On the heap, each program's log of changes, up to 64 KB, made at its first
+change. `COMMAND.816` 340,724 bytes (17,620 more), `BASIC.HLP` 103,474 (682 more).
 
 ## 10. Questions for the owner
 
