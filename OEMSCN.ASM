@@ -577,9 +577,10 @@ SCNIPL:
                 LDA     #80
                 LDX     #25
                 JSR     SCNSWI
-                JSR     PGINIT6
-                JSR     SCNBRK
-                JSR     CLRSCN
+                JSR     PGINIT6        ; every page blank (page 0 too, so CLRSCN's
+                JSR     SCNBRK         ;   fill isn't done again: its CURON and SCNCLR)
+                STZ     CURON
+                JSR     SCNCLR
                 JSR     VSHOW
                 JSR     KEYINI
                 JMP     P6OUT
@@ -1309,7 +1310,8 @@ FILL:           PHA                    ; the cached row written back first (FLUS
                 JMP     DMCALL
 
 ; PGINIT6: for the width (CRTWID): the pages' size (20 card pages at 80 columns, 12 at 40) and count (4, 8), the
-; stride, the rows' offsets, the active page's address; and every page blank.
+; stride, the rows' offsets, the active page's address; and every page blank: its LINCNT rows in ATTR, then BANDS the
+; rest.
 PGINIT6:         LDX     #20
                 LDY     #4
                 LDA     CRTWID
@@ -1335,8 +1337,8 @@ PGINIT6:         LDX     #20
                 CPX     #NMLINE + 1
                 BCC     @r
                 JSR     APGSET
-                LDA     #NMLINE        ; (every page a surface of its own: each one's 30 rows)
-                STA     SCI
+                LDA     LINCNT         ; (every page a surface of its own, of 30 rows: BANDS
+                STA     SCI            ;   fills those past LINCNT)
                 LDA     NPAGES
 @p8:            DEC     A
                 PHA

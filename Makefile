@@ -94,6 +94,7 @@ RUN         = --runner $(BUILD)/run816 --image $(BUILD)/test/oobasic
 test816: $(BUILD)/test/oobasic.a $(BUILD)/run816
 	$(PYTHON) test/check.py $(RUN) $(CHECK)
 	$(PYTHON) test/programs.py $(RUN)
+	$(PYTHON) test/entry.py $(RUN)
 	$(PYTHON) test/test_ooap.py $(RUN)
 
 # The tests under OODOS (test/oo2), on oodos's test rig: oodos at OODOS_PIN, the commit they are tested with, by git
