@@ -121,7 +121,8 @@ Checking and renumbering
 
  Then the lines are put in number order, and blank lines, and
  lines that are only a number, are left out: the text shows the
- program as OOBASIC will hold it.
+ program as OOBASIC will hold it. Ctrl+Z ({Undo|ID_UNDO}) gives
+ back the lines as they were.
 
  Check lines (F7) makes the same checks and changes nothing.
 
@@ -175,7 +176,10 @@ Keys
  Marked text
    Shift+Del, Ctrl+X   cut         Ctrl+Ins, Ctrl+C   copy
    Shift+Ins, Ctrl+V   paste       Del                delete
-   Alt+Backspace       put back the last text cut or deleted
+
+ Undo and Redo
+   Ctrl+Z, Alt+Backspace        undo the last change
+   Ctrl+Y, Shift+Alt+Backspace  redo what was undone
 
  Files: Ctrl+N new, Ctrl+O open, Ctrl+S save, Alt+X exit
  Search: Ctrl+F find, F3 find next, Ctrl+G go to line
@@ -198,7 +202,7 @@ The menus
  what it does.
 
  File     {New|ID_NEW}  {Open|ID_OPEN}  {Save|ID_SAVE}  {Save as|ID_SAVEAS}  {Exit|ID_EXIT}
- Edit     {Undo|ID_UNDO}  {Cut|ID_CUT}  {Copy|ID_COPY}  {Paste|ID_PASTE}  {Delete|ID_DELETETEXT}
+ Edit     {Undo|ID_UNDO}  {Redo|ID_REDO}  {Cut|ID_CUT}  {Copy|ID_COPY}  {Paste|ID_PASTE}  {Delete|ID_DELETETEXT}
  Search   {Find|ID_SEARCH}  {Find next|ID_SEARCHNEXT}  {Replace|ID_REPLACE}  {Go to line|ID_GOTOLINE}
  Run      {Run|ID_RUN}  {Last error|ID_LASTERR}  {Check lines|ID_CHECK}  {Renumber|ID_RENUM}
           {Auto numbers|ID_AUTO}
@@ -243,9 +247,28 @@ File, Exit (Alt+X)
  has changed.
 
 <ID_UNDO>
-Edit, Undo (Alt+Backspace)
- Puts back the last text cut or deleted as a block. Typing isn't
- undone.
+Edit, Undo (Ctrl+Z)
+ Takes back the last change to the program, and each time again
+ the change before that. Typing goes back a word at a time; a run
+ of Backspace or Del, a cut, a paste, or Replace's "every match"
+ is one step. The sort on Save and Run is one step too, and so is
+ Renumber: Undo gives back the lines as they were. The cursor
+ and any marked text go back to where they were.
+
+ As many as 1,000 changes, or some 64 KB of them, are kept; past
+ that the oldest go. Saving keeps them, and a program undone back
+ to what was saved counts as unchanged. New and Open start
+ afresh. Undo is dim when there is nothing to undo.
+
+ Alt+Backspace is Undo too.
+
+<ID_REDO>
+Edit, Redo (Ctrl+Y)
+ Makes again the change Undo took back, one step at a time. A new
+ change ends what there is to redo. Redo is dim when there is
+ nothing to redo.
+
+ Shift+Alt+Backspace is Redo too.
 
 <ID_CUT>
 Edit, Cut (Shift+Del, Ctrl+X)
@@ -310,6 +333,7 @@ Run, Renumber...
  first new number (10), From line the first line renumbered (0,
  all of them), Step the step (10); an empty box takes the value
  in brackets. Each box shows what was used last time.
+ Ctrl+Z ({Undo|ID_UNDO}) takes the whole Renumber back at once.
 
  See {Checking and renumbering|Line tools} and {RENUM}.
 
