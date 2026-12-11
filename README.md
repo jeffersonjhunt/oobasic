@@ -10,9 +10,9 @@ BASIC for the OO-2, a 65C816 computer, under its operating system, OODOS 2.x. Th
 
 `OOBASIC [file] [-F:n] [-S:n] [-C:n] [-M:n]` runs a program and sets the start-up switches, described in OODOS's
 User's Guide, chapter 5. A switch is a `-`, a letter and a `:` at the start of a word; anything else is the file's
-name, so `OOBASIC /GAMES/MY-GAME.BAS -S:256` runs that file. **The `/` forms (`/F:n`, `/S:n`, `/C:n`, `/M:n`) are
-deprecated:** they work as before, anywhere on the line, and are removed in OODOS 2.7's time, where on OODOS a switch
-starts with `-` and `/` starts a path.
+name, so `OOBASIC /GAMES/MY-GAME.BAS -S:256` runs that file. **The `/` forms of GW-BASIC (`/F:n`, `/S:n`, `/C:n`,
+`/M:n`) are gone**, as OODOS 2.7 removed its `/` switches: on OODOS a switch starts with `-` and `/` starts a path, so
+a `/F:3` is part of the file's name.
 
 One more switch, `-I:address`, is for a program that runs OOBASIC and reads back how the run ended: the BASIC IDE
 ([docs/basic-ide.md](docs/basic-ide.md), section 2). `address` is 1 to 6 hex digits, the address of 64 bytes of the

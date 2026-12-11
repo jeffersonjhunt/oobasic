@@ -895,9 +895,10 @@ TEST(t2_programs_more_typed_on_the_keyboard_print_on_the_screen_what_pc_basic_pr
 }
 
 // (GW7) A program named on the command line as the shell's Tab types it: a path with "/"s and a space after it, in
-// quotes when it has a space, the switches after it, "-" (OODOS's form) or "/" (deprecated), mixed; a "-" in a name;
-// and one that isn't there, said on the display, at the shell's prompt (OOBASIC has ended). Guards a "/" or a "-"
-// taken for a switch's, a "-" switch not taken, and an error no one at the screen sees.
+// quotes when it has a space, the switches after it, "-" in either case; a "-" in a name; and one that isn't there,
+// said on the display, at the shell's prompt (OOBASIC has ended). A "/" is never a switch's (OODOS 2.7 removed the
+// "/" forms): a "/F:3" is part of the name, and after a switch, Error detected in command line. Guards a "/" or a
+// "-" taken for a switch's, a "-" switch not taken, and an error no one at the screen sees.
 TEST(a_program_on_the_command_line_is_a_path_and_an_error_shows_on_the_display)
 {
     Scr m;
@@ -906,9 +907,8 @@ TEST(a_program_on_the_command_line_is_a_path_and_an_error_shows_on_the_display)
     m.enter("SAVE \"/SYSTEM/ONE\"", 1500);
     m.enter("SAVE \"/SYSTEM/TWO B\"", 1500);
     m.enter("SAVE \"/SYSTEM/MY-ONE\"", 1500);
-    for (const char *line : {"OOBASIC /System/ONE.BAS ", "OOBASIC \"/System/TWO B.BAS\" /F:3", "OOBASIC /System/ONE/F:3",
-                             "OOBASIC /System/ONE.BAS -F:3", "OOBASIC \"/System/TWO B.BAS\" -s:200 /C:1",
-                             "OOBASIC /System/MY-ONE.BAS -S:200 -m:&HF000"})
+    for (const char *line : {"OOBASIC /System/ONE.BAS ", "OOBASIC \"/System/TWO B.BAS\" -F:3", "OOBASIC /System/ONE.BAS -F:3",
+                             "OOBASIC \"/System/TWO B.BAS\" -s:200 -C:1", "OOBASIC /System/MY-ONE.BAS -S:200 -m:&HF000"})
     {
         m.keys("SYSTEM\r");
         REQUIRE(prompt(m));
@@ -921,25 +921,35 @@ TEST(a_program_on_the_command_line_is_a_path_and_an_error_shows_on_the_display)
     command(m, "OOBASIC NOPE");
     CHECK(m.until_row("File not found", 30000) >= 0);
     REQUIRE(prompt(m));
-    command(m, "OOBASIC /Q:1");
+    command(m, "OOBASIC -Q:1");
     CHECK(m.until_row("Error detected in command line", 30000) >= 0);
     REQUIRE(prompt(m));
-    // The second such error: a second row saying it (the first is still on the console's screen).
+    // Each later error: one more row saying it (the earlier ones are still on the console's screen).
     auto saying = [&](const char *text) {
         int n = 0;
         for (unsigned i = 0; i < 30; ++i)
             n += m.line(i).find(text) != std::string::npos;
         return n;
     };
-    const int before = saying("Error detected in command line");
-    command(m, "OOBASIC -S:0");
-    bool again = false;
-    for (unsigned t = 0; t <= 30000 && !again; t += 10)
-    {
-        again = saying("Error detected in command line") > before;
-        m.rig.run_for(ms(10));
-    }
-    CHECK(again);
+    auto another = [&](const char *line, const char *text) {
+        const int before = saying(text);
+        command(m, line);
+        bool again = false;
+        for (unsigned t = 0; t <= 30000 && !again; t += 10)
+        {
+            again = saying(text) > before;
+            m.rig.run_for(ms(10));
+        }
+        REQUIRE(prompt(m));
+        return again;
+    };
+    CHECK(another("OOBASIC -S:0", "Error detected in command line"));
+    // The "/" forms are gone: a "/F:3" after a name is the name's, a "/C:1" alone a path (a bad one: a ":" in a
+    // folder's place), a "/C:1" after a switch the command line's error.
+    CHECK(another("OOBASIC /System/ONE/F:3", "File not found"));
+    CHECK(another("OOBASIC /System/ONE.BAS /F:3", "File not found"));
+    CHECK(another("OOBASIC /C:1", "Bad file name"));
+    CHECK(another("OOBASIC /System/ONE.BAS -S:200 /C:1", "Error detected in command line"));
 }
 
 // The console's mode when the display can't be had (the plan's section 3, "Start-up and the two modes"): with no video
