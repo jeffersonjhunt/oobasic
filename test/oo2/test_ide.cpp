@@ -12,7 +12,7 @@
  * the status bar until the next key. Then the edit box's bottom scroll bar, as EDIT's, and a run that sorts nothing
  * leaving the program unchanged. Then EDIT's window frame: the system menu, moved, sized, maximized and closed. Then
  * Save and F5 writing a long program in one FS_WRITE, and F5 leaving RUN.BAS as it is when it holds the program. Then
- * a long typed line staying one line, and Ins's overtype.
+ * a long typed line staying one line, and Ins's overtype. Then a key pressed as "Press any key" shows.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
  * The card is idecard.img (tests.cmake): the shell, OOBASIC.816 and BASIC.APP in SYSTEM:/System/Commands, and GWV.IMG,
@@ -2213,6 +2213,37 @@ TEST(ins_toggles_overtype_shown_on_the_status_bar_and_undone)
     m.type("6");
     CHECK(m.erows_are({"10 PRINT 1236"}));
     CHECK(m.status_has("Line 10  Col 14"));
+}
+
+// 31. A key pressed the moment "Press any key" shows always returns to the IDE. OOBASIC put the prompt on the screen
+// and only then dropped the keys typed before it, so a key pressed as the prompt appeared could be dropped too, and
+// the IDE never came back (found by the ob_ide gate of fix/ide-run-speed, an intermittent failure of cases 18 and 24).
+// Five times: F5, the screen watched every 50 us of the machine's, and the key pressed as soon as the row is there;
+// the IDE back each time. Guards the drop coming before the prompt.
+TEST(a_key_pressed_as_press_any_key_appears_returns_to_the_ide)
+{
+    Ide m;
+    m.start();
+    m.program({"10 PRINT 1"});
+    for (int i = 0; i < 5; ++i)
+    {
+        m.command_clear();
+        m.key(U_F5);
+        REQUIRE(m.until("basic: run\r\n", 10000));
+        bool shown = false;
+        for (unsigned t = 0; t < 10'000'000 && !shown; t += 50) // (10 s of the machine's at most)
+        {
+            m.rig.run_for(ooe::test_api::us(50));
+            shown = upper(m.rig.screen_text()).find("PRESS ANY KEY TO RETURN TO THE IDE") != std::string::npos;
+        }
+        REQUIRE(shown);
+        m.key(U_X);
+        const bool back = m.until("basic: screen given up in ", 10000);
+        if (!back)
+            std::printf("  round %d: the key was dropped\n", i + 1);
+        REQUIRE(back);
+        REQUIRE(m.row_has(0, "Basic 1.0", 10000));
+    }
 }
 
 int main()

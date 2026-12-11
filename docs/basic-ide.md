@@ -574,6 +574,12 @@ branch `fix/ide-run-speed`.
   Col C" while it is on, EDIT's word; insert, the usual, says nothing there (EDIT says "INS"), so a message keeps its
   room. The cursor's shape changes as EDIT's does. D-Flat's Undo records an overtyped key with the character it
   replaced, and a word overtyped is one step, as a word typed is.
+- **A key at "Press any key" always counts.** OOBASIC (its hook, `OODOS.ASM`) put "Press any key to return to the
+  IDE" on the screen and only then dropped the keys typed during the run, so a key pressed as the prompt appeared
+  could be dropped with them, and the run never came back to the IDE until another key. It now drops them first
+  (`IDEDRN`: the events waiting taken and the queue emptied; in the console's mode the keys waiting read), then says
+  the prompt and waits. Keys typed during the run are still dropped; one pressed once the prompt shows is never.
+  The ob_ide gate found it, failing now one case and now another that pressed the key as soon as the row appeared.
 
 **The test** (`ob_ide`, case 27): a program of 200 lines, made by a program run in the IDE and opened; F5 writes
 RUN.BAS in at most a few `FS_WRITE`s (counted at OODOS's call entry) and its output shows within 5 s of the machine's
@@ -582,7 +588,8 @@ CR LF. Case 28: F5 again with no change makes no `FS_WRITE` and says so; a chang
 change; a program that writes RUN.BAS as it runs, then F5 with no change: RUN.BAS is written again, and the IDE's
 program is the one that runs. Case 29: a PRINT of 91 characters with blanks, typed: the row below stays empty, the
 status bar says line 10, column 92, and F5 runs it. Case 30: Ins, and "OVER" on the status bar; "45" typed over
-"12", Ctrl+Z puts "12" back in one step; Ins again, "OVER" gone, and a key at the end is put in.
+"12", Ctrl+Z puts "12" back in one step; Ins again, "OVER" gone, and a key at the end is put in. Case 31: five times, F5 and a key pressed within 50 us of
+the machine's of "Press any key" showing: the IDE back each time.
 
 ## 10. Questions for the owner
 
