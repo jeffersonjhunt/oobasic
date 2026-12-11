@@ -82,10 +82,9 @@ is and whether it is Microsoft's, partly or not at all.
 | `OEMSCN.ASM`, `OEMGFX.ASM`, `OEMSND.ASM`, `OEMCOM.ASM` | the OO-2's text screen, graphics, sound and clock, and serial port: the parts Microsoft left to each computer's maker |
 | `FARCALL.ASM` | calls between the program's two banks of code |
 | `OOBASIC.INC`, `OOBASIC.CFG` | the definitions every file includes (partly Microsoft's); the memory layout |
-| `VGA8X16.BIN` | the font |
 
 `ide/` is the IDE, `BASIC.APP`, a separate program in C (`basic.c`, and `renum.c` its `RENUM`) with its own Makefile,
-and its help (`help.txt`, which `help.py` checks against OOBASIC's own tables). `demos/` has BASIC programs to try, `test/` the tests, `tools/` what the build runs, and `docs/` the font's licence.
+and its help (`help.txt`, which `help.py` checks against OOBASIC's own tables). `demos/` has BASIC programs to try, `test/` the tests, `tools/` what the build runs, and `docs/` notes on the program.
 
 ## Trademarks
 
