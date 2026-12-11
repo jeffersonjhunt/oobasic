@@ -232,6 +232,7 @@ IDERDY:         LDA     f:IDEON
                 BNE     :+
                 RTS
 :               JSR     IDEFIL
+                JSR     IDEDRN         ; the keys typed before dropped, before the prompt can show
                 LDA     #<IDEPRS
                 STA     PTR
                 LDA     #>IDEPRS
@@ -436,15 +437,26 @@ IDESTN:         STZ     RCL
                 .i8
                 RTS
 
-; IDEKEY: a key waited for, any (^C one too); none typed before counts. On its own screen the events waiting read
-; first (EVP816: the keys to the queue) and the queue emptied, then EVP816's sleeping wait, a key's press; in the
-; console's mode CON_IN's. A, X and Y used.
-IDEKEY:         BIT     SCRMOD
+; IDEDRN: the keys typed before the prompt dropped, IDERDY's, before it says "Press any key": on its own screen the
+; events waiting read (EVP816: the keys to the queue) and the queue emptied; in the console's mode the keys waiting
+; read. Done before the prompt, not after it, so a key pressed once the prompt shows always counts: emptied after it,
+; a key pressed as it appeared could be dropped, and the run never came back to the IDE. A, X and Y used.
+IDEDRN:         BIT     SCRMOD
                 BPL     @con
-                JSR     TXSYNC         ; what was said, on the screen
                 JSL     B_EVP816
                 STZ     KYBQIN
                 STZ     KYBQOUT
+                RTS
+@con:           JSR     CONKEY
+                CMP     #0
+                BNE     @con
+                RTS
+
+; IDEKEY: a key waited for, any (^C one too), IDEDRN's having dropped those typed before. On its own screen what was
+; said put on the screen, then EVP816's sleeping wait, a key's press; in the console's mode CON_IN's. A, X and Y used.
+IDEKEY:         BIT     SCRMOD
+                BPL     @con
+                JSR     TXSYNC         ; what was said, on the screen
 @s:             LDA     #1
                 STA     f:EVWAIT
                 JSL     B_EVP816
@@ -453,10 +465,7 @@ IDEKEY:         BIT     SCRMOD
                 JSR     KYBGET
                 BCS     @s
 @x:             RTS
-@con:           JSR     CONKEY
-                CMP     #0
-                BNE     @con
-                OSC     CON_IN
+@con:           OSC     CON_IN
                 RTS
 
 ; YLDINI (START.ASM's start-up): YLD nonzero if group $04's interface is 2 or later (PROC_YIELD's): OS_VERSION

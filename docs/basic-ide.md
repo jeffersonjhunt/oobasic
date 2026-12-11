@@ -320,7 +320,8 @@ milestone 3 added the Edit and Search menus to the table's line tools. Where it 
 - **The status bar** has the message at the left and "Line 120  Col 5" at the right ("Line -" on a line with no
   number). It is painted once no key has come for 0.1 s: painted at each key, it made the edit box take keys more
   slowly than the tests type them, and keys were lost. It is painted only while the program has the focus, so a
-  menu's or a dialog's own words stay. Insert or overtype and the changed flag (section 5) aren't on it.
+  menu's or a dialog's own words stay. Insert or overtype and the changed flag (section 5) aren't on it (overtype is
+  since `fix/ide-run-speed`: below).
 - **GO TO and GO SUB** with blanks between are taken as GOTO and GOSUB. OOBASIC's own reading of them is uneven
   (found here, not changed): "GO TO 10" is GOTO 10, but "GO TO10" stays text, and "GO SUB10" becomes GOSUB 0, the
   character after SUB lost. That is OOBASIC's, for the owner.
@@ -497,8 +498,9 @@ border's row was there already, so the edit box keeps its 25 rows of text. D-Fla
 scrolled to, and takes the mouse on it as in EDIT: an arrow scrolls a column, the bar beside the thumb a page, and
 the thumb can be dragged.
 
-D-Flat's edit box wraps a typed line at its last blank when it reaches the right edge (EDIT has an option for it,
-the IDE none), so a long line scrolls sideways only where it has no blank or was opened from a file. And while the
+D-Flat's edit box wrapped a typed line at its last blank when it reached the right edge (EDIT has an option for it,
+the IDE none), so a long line scrolled sideways only where it had no blank or was opened from a file; since
+`fix/ide-run-speed` the IDE turns word wrap off (below), and every long line scrolls. And while the
 last line of the text is typed, D-Flat doesn't know its width until Enter, so the text doesn't follow the cursor past
 the right edge until then.
 
@@ -545,6 +547,49 @@ status bar work wherever it is, and a run comes back with it where it was.
 items; the box sized from the menu 20 columns narrower and 10 rows shorter and moved 5 right and 3 down by the
 keyboard; a line typed there, F5 and back with the box and the cursor where they were, Find and Undo; maximize fills
 Basic's window, restore puts it back; Close asks to save, and No leaves an empty program in the same box.
+
+### Faster saves and runs, as built
+
+The owner, on the OODOS 2.7 card (2026-12-11), found F5 on a program of 200 lines kept the screen still for 25 s;
+branch `fix/ide-run-speed`.
+
+- **One write.** The IDE wrote the program (RUN.BAS for F5, the file for Save) by C's `fwrite`, a line and then its
+  CR LF at a time; oocc's library opens a file line-buffered, so each line was an `FS_WRITE` of its own, and OOFS takes
+  about a tenth of a second for each. Now the IDE makes the file's bytes in a buffer as big as the program (32 KB at
+  most a buffer) and writes them by OODOS's `FS_OPEN`, `FS_WRITE` and `FS_CLOSE`: one write for any program up to
+  32 KB, whatever oocc's library does. While it writes, the status bar says "Saving..." (Save) or "Running..." (F5)
+  and the pointer is D-Flat's hourglass, as EDIT says "Loading...". On the 2.7 card a program of 200 lines (7.8 KB)
+  now shows its output 1.9 s after F5, of which OOBASIC loading it is about 1.1 s; it was 26.4 s. Save takes 0.75 s.
+- **RUN.BAS not written again** when it holds the program already. F5 first reads RUN.BAS back and compares it, byte
+  for byte, with what it would write; the same, it is left (COM1: "basic: RUN.BAS as it was"). Comparing the file
+  itself, rather than remembering what was written, means a RUN.BAS that a run changed (a program may write it), or
+  anything else did, or that is gone, is always written again. Reading is the cheaper part of OOFS: emptying a file
+  as it is opened and the write each take about a tenth of a second.
+- **Word wrap off.** D-Flat turns word wrap on for every edit box of many lines, and the IDE never turned it off: a
+  line typed past the right edge was split at its last blank, its rest a new line with no number, so the next Save or
+  Run said "Line number missing". The IDE turns it off as it makes the edit box, with no menu item: a BASIC line is
+  one line, and a long one scrolls sideways (the bottom scroll bar, above).
+- **Ins** toggles insert and overtype, as in EDIT: in overtype a key typed replaces the character under the cursor
+  (Enter still breaks the line, and a key at a line's end is put in). The status bar says "OVER" before "Line N
+  Col C" while it is on, EDIT's word; insert, the usual, says nothing there (EDIT says "INS"), so a message keeps its
+  room. The cursor's shape changes as EDIT's does. D-Flat's Undo records an overtyped key with the character it
+  replaced, and a word overtyped is one step, as a word typed is.
+- **A key at "Press any key" always counts.** OOBASIC (its hook, `OODOS.ASM`) put "Press any key to return to the
+  IDE" on the screen and only then dropped the keys typed during the run, so a key pressed as the prompt appeared
+  could be dropped with them, and the run never came back to the IDE until another key. It now drops them first
+  (`IDEDRN`: the events waiting taken and the queue emptied; in the console's mode the keys waiting read), then says
+  the prompt and waits. Keys typed during the run are still dropped; one pressed once the prompt shows is never.
+  The ob_ide gate found it, failing now one case and now another that pressed the key as soon as the row appeared.
+
+**The test** (`ob_ide`, case 27): a program of 200 lines, made by a program run in the IDE and opened; F5 writes
+RUN.BAS in at most a few `FS_WRITE`s (counted at OODOS's call entry) and its output shows within 5 s of the machine's
+(the time said); Save writes the file in at most a few, and the file read back is the program, each line ended by
+CR LF. Case 28: F5 again with no change makes no `FS_WRITE` and says so; a change, then F5, writes RUN.BAS and runs the
+change; a program that writes RUN.BAS as it runs, then F5 with no change: RUN.BAS is written again, and the IDE's
+program is the one that runs. Case 29: a PRINT of 91 characters with blanks, typed: the row below stays empty, the
+status bar says line 10, column 92, and F5 runs it. Case 30: Ins, and "OVER" on the status bar; "45" typed over
+"12", Ctrl+Z puts "12" back in one step; Ins again, "OVER" gone, and a key at the end is put in. Case 31: five times, F5 and a key pressed within 50 us of
+the machine's of "Press any key" showing: the IDE back each time.
 
 ## 10. Questions for the owner
 

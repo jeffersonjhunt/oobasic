@@ -175,6 +175,8 @@ Keys
    Backspace, Del      delete before the cursor, under it
    Shift+movement      mark text
    Tab                 blanks to the next tab stop
+   Ins                 insert or overtype ("OVER" on the
+                       status bar)
 
  Marked text
    Shift+Del, Ctrl+X   cut         Ctrl+Ins, Ctrl+C   copy

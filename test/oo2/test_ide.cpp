@@ -10,7 +10,9 @@
  * D-Flat's Undo and Redo in the IDE (oodos hw/future/undo.md): typing a word at a time on all four keys, the sort and
  * Renumber each one step, and the Edit menu's Undo and Redo dim or enabled. Then Find wrapping around, its word on
  * the status bar until the next key. Then the edit box's bottom scroll bar, as EDIT's, and a run that sorts nothing
- * leaving the program unchanged. Then EDIT's window frame: the system menu, moved, sized, maximized and closed.
+ * leaving the program unchanged. Then EDIT's window frame: the system menu, moved, sized, maximized and closed. Then
+ * Save and F5 writing a long program in one FS_WRITE, and F5 leaving RUN.BAS as it is when it holds the program. Then
+ * a long typed line staying one line, and Ins's overtype. Then a key pressed as "Press any key" shows.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
  * The card is idecard.img (tests.cmake): the shell, OOBASIC.816 and BASIC.APP in SYSTEM:/System/Commands, and GWV.IMG,
@@ -535,6 +537,30 @@ namespace
                 std::printf("  %s\n", out.substr(g, out.find("\r\n", g) - g).c_str());
             const size_t at = out.rfind("basic: ran ");
             return out.substr(at, out.find("\r\n", at) - at);
+        }
+        /// The FS_WRITE calls (OODOS's $0307) the machine makes until COM1 says `text`, within `limit_ms` of the
+        /// machine's (REQUIREd): each call taken at the calls' entry, $00F800, the machine run an instruction at a time
+        /// meanwhile.
+        unsigned writes_until(const std::string &text, unsigned limit_ms = 30000)
+        {
+            unsigned n = 0;
+            const unsigned long end = now() + limit_ms;
+            if (seen > out.size())
+                seen = 0;
+            out += rig.take_output();
+            while (out.find(text, seen) == std::string::npos)
+            {
+                if (now() > end)
+                    std::printf("  no \"%s\" in:\n%s\n", text.c_str(), out.c_str());
+                REQUIRE(now() <= end);
+                if (rig.break_at_long(0x00F800, ms(5), [](const Rig &r) { return r.regs816().x == 0x0307; }))
+                {
+                    ++n;
+                    rig.run(1); // (past the entry)
+                }
+                out += rig.take_output();
+            }
+            return n;
         }
         /// COM1's text so far forgotten, so until() looks only at what comes next.
         void command_clear()
@@ -1781,8 +1807,7 @@ TEST(the_edit_box_has_a_bottom_scroll_bar_that_scrolls_long_lines)
     CHECK(m.status_has("Line 250"));
     m.frame("hscroll-full");
 
-    // A line of 150 characters, wider than the edit box's 76 columns, with no blank in it (D-Flat's edit box wraps a
-    // typed line at its last blank, as the IDE has it).
+    // A line of 150 characters, wider than the edit box's 76 columns.
     m.with(U_LCTRL, 0x4D); // Ctrl+End
     std::string longline = "260REM";
     for (unsigned i = 0; longline.size() < 150; ++i)
@@ -2015,6 +2040,210 @@ TEST(the_edit_box_has_edits_frame_and_keeps_working_moved_sized_and_maximized)
     m.with(U_LALT, U_X);
     CHECK(m.until("basic: done\r\n", 10000));
     CHECK(prompt(m, 10000));
+}
+
+// 27. Saving is one write (the owner, 2026-12-11: F5 on a program of 200 lines kept the screen still for 25 s on the
+// OODOS 2.7 card). C's streams wrote the file a line at a time, and OOFS takes about a tenth of a second for each
+// FS_WRITE. A program of 200 lines, made by a program run in the IDE and opened: F5 writes RUN.BAS in at most a few
+// FS_WRITEs, and its output is on the screen in well under the 25 s it took (the time said); Save writes the file in
+// at most a few too, and the file read back is the program, each line ended by CR LF. Guards the writing staying
+// a buffer at a time.
+TEST(saving_a_long_program_is_one_write_and_f5_is_quick)
+{
+    Ide m;
+    command(m, "MOUNT GW: GWV.IMG");
+    REQUIRE(prompt(m, 10000));
+    m.start();
+    m.program({"10 OPEN \"O\",#1,\"GW:LONG.BAS\"", "15 L$=\" REM a line of a long program, to be saved\"",
+               "20 FOR I=1 TO 199: PRINT #1,MID$(STR$(I*10),2);L$: NEXT",
+               "30 PRINT #1,\"2000 PRINT \";CHR$(34);\"DONE\";CHR$(34)", "40 CLOSE"});
+    m.run_to_key();
+    CHECK(m.back().find("end 0 ") != std::string::npos);
+    m.with(U_LCTRL, U_N);
+    m.find("The program has changed", 0, 5000);
+    m.key(U_N);
+    REQUIRE(m.row_has(2, "Untitled"));
+    m.open_path("GW:/LONG.BAS");
+    REQUIRE(m.row_has(EDIT_Y, "10 REM a line of a long program"));
+
+    // F5: RUN.BAS written, and the output.
+    m.command_clear();
+    const unsigned long t = m.now();
+    m.key(U_F5);
+    const unsigned writes = m.writes_until("basic: run\r\n");
+    const unsigned y = m.find("DONE", 0, 30000);
+    const unsigned long took = m.now() - t;
+    std::printf("  F5 to the output of 200 lines: %lu ms of the machine's, RUN.BAS in %u FS_WRITE\n", took, writes);
+    CHECK(writes >= 1 && writes <= 3);
+    CHECK(took < 5000);
+    CHECK(m.find("PRESS ANY KEY TO RETURN TO THE IDE", y, 5000) > y);
+    CHECK(m.back().find("end 0 ") != std::string::npos);
+
+    // Save.
+    m.command_clear();
+    const unsigned long t2 = m.now();
+    m.with(U_LCTRL, U_S);
+    const unsigned swrites = m.writes_until("basic: saved GW:/LONG.BAS (");
+    REQUIRE(m.until(" bytes)\r\n"));
+    std::printf("  Save of 200 lines: %lu ms of the machine's, in %u FS_WRITE\n", m.now() - t2, swrites);
+    CHECK(swrites >= 1 && swrites <= 3);
+    CHECK(m.status_has("Saved LONG.BAS"));
+
+    m.command_clear();
+    m.with(U_LALT, U_X);
+    REQUIRE(m.until("basic: done\r\n", 10000));
+    REQUIRE(prompt(m, 10000));
+    const std::vector<uint8_t> got = m.volume_file("GWV.IMG", "LONG.BAS");
+    std::string want;
+    for (unsigned i = 1; i <= 199; ++i)
+        want += std::to_string(i * 10) + " REM a line of a long program, to be saved\r\n";
+    want += "2000 PRINT \"DONE\"\r\n";
+    CHECK(std::string(got.begin(), got.end()) == want);
+    if (std::string(got.begin(), got.end()) != want)
+        std::printf("  the file: %zu bytes, not %zu\n", got.size(), want.size());
+}
+
+// 28. F5 with no change since the last run doesn't write RUN.BAS again: the IDE reads it back and compares, so only
+// a file that holds the program byte for byte is left. A program run, then F5 again: no FS_WRITE, and the IDE says so
+// on COM1; a change, then F5: RUN.BAS written, and the change runs. Then a program that writes RUN.BAS itself as it
+// runs: the next F5, with no change in the IDE, writes RUN.BAS again, and the IDE's program is the one that runs.
+// Guards the skip never running a RUN.BAS that isn't the program.
+TEST(f5_with_no_change_leaves_run_bas_and_a_change_writes_it)
+{
+    Ide m;
+    m.start();
+    m.program({"10 PRINT 1"});
+    auto f5 = [&] {
+        m.command_clear();
+        m.key(U_F5);
+        return m.writes_until("basic: run\r\n");
+    };
+    // OOBASIC printed `n` (" 12 ") above its "Press any key".
+    auto printed = [&](const std::string &n) {
+        const unsigned press = m.find("PRESS ANY KEY TO RETURN TO THE IDE", 0, 10000);
+        for (unsigned r = 0; r < press; ++r)
+            if (m.row(r).compare(0, n.size(), n) == 0)
+                return true;
+        return false;
+    };
+    CHECK(f5() >= 1);
+    CHECK(m.find("PRESS ANY KEY TO RETURN TO THE IDE", 0, 10000) > 0);
+    CHECK(m.back().find("end 0 ") != std::string::npos);
+
+    CHECK(f5() == 0);
+    CHECK(m.said("basic: RUN.BAS as it was\r\n"));
+    CHECK(m.find("PRESS ANY KEY TO RETURN TO THE IDE", 0, 10000) > 0);
+    CHECK(m.back().find("end 0 ") != std::string::npos);
+
+    m.type("2"); // 10 PRINT 12
+    CHECK(m.erows_are({"10 PRINT 12"}));
+    CHECK(f5() >= 1);
+    CHECK(!m.said("as it was"));
+    CHECK(printed(" 12 "));
+    CHECK(m.back().find("end 0 ") != std::string::npos);
+
+    // A program that writes RUN.BAS as it runs.
+    m.with(U_LCTRL, 0x4D); // Ctrl+End
+    m.type("\r20 OPEN \"O\",#1,\"/System/Commands/BASIC.APP/RUN.BAS\"\r30 PRINT #1,\"10 PRINT 99\": CLOSE");
+    CHECK(m.row_has(EDIT_Y + 2, "30 PRINT #1"));
+    CHECK(f5() >= 1);
+    CHECK(printed(" 12 "));
+    CHECK(m.back().find("end 0 ") != std::string::npos);
+    CHECK(f5() >= 1);
+    CHECK(!m.said("as it was"));
+    CHECK(printed(" 12 "));
+    CHECK(!printed(" 99 "));
+    CHECK(m.back().find("end 0 ") != std::string::npos);
+}
+
+// 29. A long line stays one line (the owner, 2026-12-11): D-Flat's edit box wrapped a line typed past its right edge at
+// the last blank, so the rest became a line with no number and Run said "Line number missing". A PRINT of 91
+// characters with blanks typed: the row below stays empty, the status bar is on line 10 at column 92, and F5 runs it.
+// Guards word wrap staying off in the IDE's edit box.
+TEST(a_long_typed_line_stays_one_line_and_runs)
+{
+    Ide m;
+    m.start();
+    const std::string words = "ONE TWO THREE FOUR FIVE SIX SEVEN EIGHT NINE TEN ELEVEN TWELVE THIRTEEN FOURTEEN";
+    const std::string line = "10 PRINT \"" + words + "\"";
+    for (size_t at = 0; at < line.size(); at += 20) // a piece at a time, as fast as the edit box takes keys
+    {
+        const std::string piece = line.substr(at, 20);
+        m.type(piece);
+        REQUIRE(m.status_has("Col " + std::to_string(at + piece.size() + 1), 10000));
+    }
+    CHECK(m.status_has("Line 10  Col " + std::to_string(line.size() + 1)));
+    CHECK(m.row_blank(EDIT_Y + 1));
+    m.key(U_HOME);
+    CHECK(m.erow_is(EDIT_Y, line.substr(0, 70)));
+
+    m.run_to_key();
+    CHECK(m.find(words.substr(0, 40), 0, 5000) < ROWS);
+    const std::string res = m.back();
+    CHECK(res.find("end 0 ") != std::string::npos);
+    if (res.find("end 0 ") == std::string::npos)
+        std::printf("  %s\n", res.c_str());
+    CHECK(m.status_has("Ended"));
+}
+
+// 30. Ins toggles insert and overtype, as in EDIT (the owner, 2026-12-11: Ins did nothing). "10 PRINT 123", the cursor
+// on the 1, Ins: the status bar says "OVER"; "45" typed replaces "12"; Ctrl+Z takes the two back in one step; Ins
+// again: "OVER" gone, and a key typed at the end is put in. Guards the key reaching the edit box's mode, the status
+// bar showing it, and D-Flat's Undo of overtyped keys in the IDE.
+TEST(ins_toggles_overtype_shown_on_the_status_bar_and_undone)
+{
+    Ide m;
+    m.start();
+    m.program({"10 PRINT 123"});
+    m.key(U_HOME);
+    for (int i = 0; i < 9; ++i)
+        m.key(U_RIGHT);
+    CHECK(m.status_has("Line 10  Col 10"));
+    CHECK(m.status().find("OVER") == std::string::npos);
+    m.key(U_INS);
+    CHECK(m.status_has("OVER  Line 10  Col 10"));
+    m.type("45");
+    CHECK(m.erows_are({"10 PRINT 453"}));
+    CHECK(m.status_has("OVER  Line 10  Col 12"));
+    m.with(U_LCTRL, U_Z);
+    CHECK(m.erows_are({"10 PRINT 123"}));
+    m.key(U_INS);
+    CHECK(m.wait([&] { return m.status().find("OVER") == std::string::npos; }, 3000));
+    m.key(U_END);
+    m.type("6");
+    CHECK(m.erows_are({"10 PRINT 1236"}));
+    CHECK(m.status_has("Line 10  Col 14"));
+}
+
+// 31. A key pressed the moment "Press any key" shows always returns to the IDE. OOBASIC put the prompt on the screen
+// and only then dropped the keys typed before it, so a key pressed as the prompt appeared could be dropped too, and
+// the IDE never came back (found by the ob_ide gate of fix/ide-run-speed, an intermittent failure of cases 18 and 24).
+// Five times: F5, the screen watched every 50 us of the machine's, and the key pressed as soon as the row is there;
+// the IDE back each time. Guards the drop coming before the prompt.
+TEST(a_key_pressed_as_press_any_key_appears_returns_to_the_ide)
+{
+    Ide m;
+    m.start();
+    m.program({"10 PRINT 1"});
+    for (int i = 0; i < 5; ++i)
+    {
+        m.command_clear();
+        m.key(U_F5);
+        REQUIRE(m.until("basic: run\r\n", 10000));
+        bool shown = false;
+        for (unsigned t = 0; t < 10'000'000 && !shown; t += 50) // (10 s of the machine's at most)
+        {
+            m.rig.run_for(ooe::test_api::us(50));
+            shown = upper(m.rig.screen_text()).find("PRESS ANY KEY TO RETURN TO THE IDE") != std::string::npos;
+        }
+        REQUIRE(shown);
+        m.key(U_X);
+        const bool back = m.until("basic: screen given up in ", 10000);
+        if (!back)
+            std::printf("  round %d: the key was dropped\n", i + 1);
+        REQUIRE(back);
+        REQUIRE(m.row_has(0, "Basic 1.0", 10000));
+    }
 }
 
 int main()

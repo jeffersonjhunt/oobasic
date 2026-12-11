@@ -26,7 +26,8 @@
  *
  * It says on COM1 (the console is COM1's alone while a program holds the display), for the tests and for anyone
  * watching: "basic: at text=N" once its screen is up (N its text surface), "basic: opened PATH (N bytes)" and
- * "basic: saved PATH (N bytes)", "basic: run" before a run and "basic: ran code C how H end E err N line L stmt S"
+ * "basic: saved PATH (N bytes)", "basic: RUN.BAS as it was" when F5 finds RUN.BAS holding the program already (it
+ * isn't written again), "basic: run" before a run and "basic: ran code C how H end E err N line L stmt S"
  * after it (how, PROC_RUN's, end the block's, "end none" for no block), "basic: screen given up in A ms, back in B
  * ms, OOBASIC C ms" (tm_ms's), "basic: renumbered N lines" and "basic: undefined line R in L" for each reference to
  * a line not there, and "basic: done" as it ends.
@@ -199,9 +200,11 @@ static void sayfile(const char *what, const char *path, unsigned long n)
 }
 
 /* The status bar: the message, then "Line N  Col C" for the cursor (its line's BASIC number, if it has one) at the
- * right, 60 characters in all, which D-Flat centres between its "F1=Help" and its clock. Painted only when it
- * changes, and only once no key has come for STATUS_MS (main's loop): painting the bar at each key would make typing
- * slower than the keys come. Painted while the program has the focus: a menu's or a dialog's own words stay. */
+ * right, "OVER" before it when Ins has put the edit box in overtype (EDIT's word; insert, the usual, says nothing, so
+ * the message keeps its room), 60 characters in all, which D-Flat centres between its "F1=Help" and its clock.
+ * Painted only when it changes, and only once no key has come for STATUS_MS (main's loop): painting the bar at each
+ * key would make typing slower than the keys come. Painted while the program has the focus: a menu's or a dialog's
+ * own words stay. */
 #define STATUS_MS   100
 static BOOL status_due;
 static unsigned long key_at;            /* tm_ms of the last key */
@@ -213,7 +216,7 @@ static void show_status(void)
 
 static void paint_status(void)
 {
-    char pos[20], s[64];
+    char pos[28], s[64];
     const char *t;
     unsigned len = 0, end = 0, n, k;
     unsigned long v = 0;
@@ -227,7 +230,7 @@ static void paint_status(void)
             len++;
         v = rn_number(t, len, &end);
     }
-    strcpy(pos, "Line ");
+    strcpy(pos, editor->InsertMode ? "Line " : "OVER  Line ");   /* overtype as EDIT says it */
     if (t != NULL && end)
         addnum(pos, v);
     else
@@ -577,33 +580,165 @@ static BOOL load(void)
     return TRUE;
 }
 
-/* The text to `path`, each line ended by CR LF: the bytes written, or -1. */
-static long write_text(const char *path)
-{
-    FILE *fp;
-    const char *t, *e;
-    unsigned long n = 0;
-    BOOL ok = TRUE;
+/* The file's bytes, made a buffer at a time and written by OODOS's own calls: one FS_WRITE for each buffer, so one
+ * for any program up to CHUNK bytes. (C's streams write a line at a time to a file, and each FS_WRITE costs OOFS
+ * about a tenth of a second, so a program of 200 lines took 25 seconds.) */
+#define CHUNK       0x8000u
 
-    if ((fp = fopen(path, "wb")) == NULL)
-        return -1;
-    t = (const char *)GetText(editor);
-    while (t != NULL && *t && ok) {
-        if (!t[strspn(t, "\n")])       /* the breaks after the last line: nothing */
+struct out {
+    unsigned h;                         /* the file's handle */
+    char *buf;
+    char *got;                          /* not NULL: the file read and compared, not written */
+    unsigned cap, used;
+    BOOL ok;                            /* written, or (compared) the same so far */
+};
+
+/* Up to `n` bytes of the file read into `b`, a short read read again for the rest: the bytes read (fewer at its
+ * end). */
+static unsigned read_full(unsigned h, char *b, unsigned n)
+{
+    unsigned got = 0, done;
+
+    while (got < n && fs_read(h, b + got, n - got, &done) == 0 && done != 0)
+        got += done;
+    return got;
+}
+
+static void out_flush(struct out *o)
+{
+    unsigned done;
+
+    if (o->used && o->ok) {
+        if (o->got != NULL)
+            o->ok = read_full(o->h, o->got, o->used) == o->used && memcmp(o->got, o->buf, o->used) == 0;
+        else if (fs_write(o->h, o->buf, o->used, &done) != 0 || done != o->used)
+            o->ok = FALSE;
+    }
+    o->used = 0;
+}
+
+static void out_put(struct out *o, const char *p, unsigned n)
+{
+    unsigned k;
+
+    while (n) {
+        k = o->cap - o->used < n ? o->cap - o->used : n;
+        memcpy(o->buf + o->used, p, k);
+        o->used += k;
+        p += k;
+        n -= k;
+        if (o->used == o->cap)
+            out_flush(o);
+    }
+}
+
+/* The text's lines, each ended by CR LF, to `o` if it isn't NULL (the breaks after the last line: nothing): the
+ * file's length. */
+static unsigned long put_text(struct out *o)
+{
+    const char *t = (const char *)GetText(editor), *e;
+    unsigned long n = 0;
+
+    while (t != NULL && *t) {
+        if (!t[strspn(t, "\n")])
             break;
         e = strchr(t, '\n');
         if (e == NULL)
             e = t + strlen(t);
-        if (fwrite(t, 1, (unsigned)(e - t), fp) != (unsigned)(e - t))
-            ok = FALSE;
-        if (fwrite("\r\n", 1, 2, fp) != 2)
-            ok = FALSE;
+        if (o != NULL) {
+            out_put(o, t, (unsigned)(e - t));
+            out_put(o, "\r\n", 2);
+        }
         n += (unsigned long)(e - t) + 2;
         t = *e ? e + 1 : e;
     }
-    if (fclose(fp) != 0)
-        ok = FALSE;
-    return ok ? (long)n : -1;
+    return n;
+}
+
+/* A buffer for the file of `n` bytes, and one to compare with if `cmp`: FALSE if there is no room. */
+static BOOL out_room(struct out *o, unsigned long n, BOOL cmp)
+{
+    o->cap = n < CHUNK ? (unsigned)n : CHUNK;
+    if (o->cap < 16)
+        o->cap = 16;
+    o->got = NULL;
+    for (;;) {                          /* (less room: more writes) */
+        if ((o->buf = malloc(o->cap)) != NULL && (!cmp || (o->got = malloc(o->cap)) != NULL))
+            break;
+        free(o->buf);
+        o->buf = NULL;
+        if (o->cap <= 256)
+            return FALSE;
+        o->cap /= 2;
+    }
+    o->used = 0;
+    o->ok = TRUE;
+    return TRUE;
+}
+
+/* The text to `path`, each line ended by CR LF: the bytes written, or -1. */
+static long write_text(const char *path)
+{
+    struct out o;
+    unsigned long n = put_text(NULL);
+
+    if (!out_room(&o, n, FALSE))
+        return -1;
+    if (fs_open(path, FSO_WRITE | FSO_CREATE | FSO_TRUNC, &o.h) != 0) {
+        free(o.buf);
+        return -1;
+    }
+    put_text(&o);
+    out_flush(&o);
+    if (fs_close(o.h) != 0)
+        o.ok = FALSE;
+    free(o.buf);
+    return o.ok ? (long)n : -1;
+}
+
+/* `path` holds the text already, byte for byte as write_text would write it: read back and compared, so a file
+ * changed or removed since it was written (by a run, or anything else) is never taken for the same. Reading it is
+ * quicker than writing it (OOFS's FS_OPEN to empty a file and its FS_WRITE are each about a tenth of a second). */
+static BOOL same_text(const char *path)
+{
+    struct out o;
+    char end[1];
+    BOOL same;
+
+    if (!out_room(&o, put_text(NULL), TRUE))
+        return FALSE;
+    if (fs_open(path, FSO_READ, &o.h) != 0) {
+        free(o.got);
+        free(o.buf);
+        return FALSE;
+    }
+    put_text(&o);
+    out_flush(&o);
+    same = o.ok && read_full(o.h, end, 1) == 0;      /* and nothing more */
+    fs_close(o.h);
+    free(o.got);
+    free(o.buf);
+    return same;
+}
+
+/* write_text, the status bar saying `doing` meanwhile (and the pointer D-Flat's hourglass), as EDIT says "Loading...":
+ * shown before the write starts. If `skip`, a file that holds the text already is left as it is (0). */
+static long write_busy(const char *path, const char *doing, BOOL skip)
+{
+    WINDOW w = WatchIconMessage(doing);
+    long n;
+
+    if (skip && same_text(path)) {
+        dfp_say("basic: ");
+        dfp_say(name_of(path));
+        dfp_say(" as it was\r\n");
+        n = 0;
+    } else
+        n = write_text(path);
+
+    SendMessage(w, CLOSE_WINDOW, 0, 0);
+    say_status("");
+    return n;
 }
 
 static BOOL save(BOOL as)
@@ -621,7 +756,7 @@ static BOOL save(BOOL as)
         whole_path(file, chosen);
         entitle();
     }
-    if ((n = write_text(file)) < 0) {
+    if ((n = write_busy(file, "Saving...", FALSE)) < 0) {
         ErrorMessage("The file wasn't all written");
         return FALSE;
     }
@@ -719,7 +854,7 @@ static void run(void)
     }
     strcpy(runpath, bundle);
     strcat(runpath, "/RUN.BAS");
-    if ((n = write_text(runpath)) < 0) {
+    if ((n = write_busy(runpath, "Running...", TRUE)) < 0) {
         ErrorMessage("RUN.BAS couldn't be written\nin the IDE's bundle");
         return;
     }
@@ -1174,9 +1309,9 @@ static void about(void)
 
 static BOOL closing;                    /* Basic is ending: its windows close */
 
-/* The program's edit box: Ctrl+X, Ctrl+C and Ctrl+V as Cut, Copy and Paste, and Enter's auto number, before D-Flat's
- * own procedure; after it, the status bar kept up with the cursor. Close (its system menu, Ctrl+F4) is File New:
- * there is one program window, so it is never closed while Basic runs. */
+/* The program's edit box: Ctrl+X, Ctrl+C and Ctrl+V as Cut, Copy and Paste, Ins, and Enter's auto number, before
+ * D-Flat's own procedure; after it, the status bar kept up with the cursor. Close (its system menu, Ctrl+F4) is
+ * File New: there is one program window, so it is never closed while Basic runs. */
 static int ProgramProc(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
 {
     int rtn, c = (int)p1;
@@ -1205,6 +1340,12 @@ static int ProgramProc(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
         return TRUE;
     }
     if (msg == KEYBOARD && !((int)p2 & ALTKEY)) {
+        if (c == INS) {                 /* insert or overtype, as in EDIT; the cursor's shape shows which */
+            wnd->InsertMode = !wnd->InsertMode;
+            SendMessage(NULL, SHOW_CURSOR, wnd->InsertMode, 0);
+            show_status();
+            return TRUE;
+        }
         if ((int)p2 & CTRLKEY) {
             if (c == CTRL('X') || c == CTRL('C') || c == CTRL('V')) {
                 SendMessage(wnd, COMMAND, c == CTRL('X') ? ID_CUT : c == CTRL('C') ? ID_COPY : ID_PASTE, 0);
@@ -1361,6 +1502,7 @@ int main(void)
     editor = CreateWindow(EDITBOX, Untitled, 1, 2, SCREENHEIGHT - 3, SCREENWIDTH - 2, NULL, app, ProgramProc,
                           SHADOW | MINMAXBOX | CONTROLBOX | VSCROLLBAR | HSCROLLBAR | MOVEABLE | HASBORDER | SIZEABLE |
                               MULTILINE);
+    editor->WordWrapMode = FALSE;       /* a long line stays one line: wrapped at a blank, its rest has no number */
     SendMessage(editor, SETFOCUS, TRUE, 0);
     say_status("");
     dfp_say("basic: at text=");
