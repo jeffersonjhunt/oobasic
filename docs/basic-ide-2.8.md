@@ -366,3 +366,24 @@ blocked except Print, which waits for OODOS.
 10. **Milestones:** five branches as section 5, a UAT candidate at the end of each, the next started after the owner
     has tried it, milestone 1 first? *Recommended: yes.*
 11. **The version:** the title and About say "Basic 2.0" from milestone 5, for OODOS 2.8? *Recommended: yes.*
+
+## 10. The owner's answers (2026-12-11)
+
+The owner took every recommendation in section 9 ("go"):
+
+1. Several programs, EDIT's way; F5 runs the active window's program; F8 is each window's own.
+2. A program runs in its own file's folder.
+3. Word wrap always off in Basic, with no item; Paragraph left out. The one-line fix goes into OODOS 2.7, with the
+   Ins key's overtype, as 2.7 gets another candidate anyway.
+4. Basic's own `OPTIONS.TXT`, not shared with EDIT; the Display dialog loses "Snowy" (a small oodos change).
+5. Print left out until OODOS has a printer.
+6. The OODOS shell in File, with the changed-file check on return.
+7. The ASCII table inserting `CHR$(n)`; no Calendar.
+8. Upcase as OOBASIC lists, and Statistics; Clear, Downcase and Delete left out.
+9. `renum.c` and the utilities in `CODE6`.
+10. Five milestones, each ending with a candidate the owner tries before the next starts; milestone 1 first, after
+    OODOS 2.7 is released.
+11. "Basic 2.0" from milestone 5, for OODOS 2.8.
+
+Also for 2.8: OOBASIC's loading of a text program checks the last line first before `FNDLIN` searches from the
+start (an OO-2 difference from Microsoft's source, the owner's third), and clears only the shown text page at start.
