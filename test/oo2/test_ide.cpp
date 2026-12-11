@@ -12,7 +12,7 @@
  * the status bar until the next key. Then the edit box's bottom scroll bar, as EDIT's, and a run that sorts nothing
  * leaving the program unchanged. Then EDIT's window frame: the system menu, moved, sized, maximized and closed. Then
  * Save and F5 writing a long program in one FS_WRITE, and F5 leaving RUN.BAS as it is when it holds the program. Then
- * a long typed line staying one line.
+ * a long typed line staying one line, and Ins's overtype.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
  * The card is idecard.img (tests.cmake): the shell, OOBASIC.816 and BASIC.APP in SYSTEM:/System/Commands, and GWV.IMG,
@@ -2184,6 +2184,35 @@ TEST(a_long_typed_line_stays_one_line_and_runs)
     if (res.find("end 0 ") == std::string::npos)
         std::printf("  %s\n", res.c_str());
     CHECK(m.status_has("Ended"));
+}
+
+// 30. Ins toggles insert and overtype, as in EDIT (the owner, 2026-12-11: Ins did nothing). "10 PRINT 123", the cursor
+// on the 1, Ins: the status bar says "OVER"; "45" typed replaces "12"; Ctrl+Z takes the two back in one step; Ins
+// again: "OVER" gone, and a key typed at the end is put in. Guards the key reaching the edit box's mode, the status
+// bar showing it, and D-Flat's Undo of overtyped keys in the IDE.
+TEST(ins_toggles_overtype_shown_on_the_status_bar_and_undone)
+{
+    Ide m;
+    m.start();
+    m.program({"10 PRINT 123"});
+    m.key(U_HOME);
+    for (int i = 0; i < 9; ++i)
+        m.key(U_RIGHT);
+    CHECK(m.status_has("Line 10  Col 10"));
+    CHECK(m.status().find("OVER") == std::string::npos);
+    m.key(U_INS);
+    CHECK(m.status_has("OVER  Line 10  Col 10"));
+    m.type("45");
+    CHECK(m.erows_are({"10 PRINT 453"}));
+    CHECK(m.status_has("OVER  Line 10  Col 12"));
+    m.with(U_LCTRL, U_Z);
+    CHECK(m.erows_are({"10 PRINT 123"}));
+    m.key(U_INS);
+    CHECK(m.wait([&] { return m.status().find("OVER") == std::string::npos; }, 3000));
+    m.key(U_END);
+    m.type("6");
+    CHECK(m.erows_are({"10 PRINT 1236"}));
+    CHECK(m.status_has("Line 10  Col 14"));
 }
 
 int main()

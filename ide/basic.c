@@ -200,9 +200,11 @@ static void sayfile(const char *what, const char *path, unsigned long n)
 }
 
 /* The status bar: the message, then "Line N  Col C" for the cursor (its line's BASIC number, if it has one) at the
- * right, 60 characters in all, which D-Flat centres between its "F1=Help" and its clock. Painted only when it
- * changes, and only once no key has come for STATUS_MS (main's loop): painting the bar at each key would make typing
- * slower than the keys come. Painted while the program has the focus: a menu's or a dialog's own words stay. */
+ * right, "OVER" before it when Ins has put the edit box in overtype (EDIT's word; insert, the usual, says nothing, so
+ * the message keeps its room), 60 characters in all, which D-Flat centres between its "F1=Help" and its clock.
+ * Painted only when it changes, and only once no key has come for STATUS_MS (main's loop): painting the bar at each
+ * key would make typing slower than the keys come. Painted while the program has the focus: a menu's or a dialog's
+ * own words stay. */
 #define STATUS_MS   100
 static BOOL status_due;
 static unsigned long key_at;            /* tm_ms of the last key */
@@ -214,7 +216,7 @@ static void show_status(void)
 
 static void paint_status(void)
 {
-    char pos[20], s[64];
+    char pos[28], s[64];
     const char *t;
     unsigned len = 0, end = 0, n, k;
     unsigned long v = 0;
@@ -228,7 +230,7 @@ static void paint_status(void)
             len++;
         v = rn_number(t, len, &end);
     }
-    strcpy(pos, "Line ");
+    strcpy(pos, editor->InsertMode ? "Line " : "OVER  Line ");   /* overtype as EDIT says it */
     if (t != NULL && end)
         addnum(pos, v);
     else
@@ -591,7 +593,8 @@ struct out {
     BOOL ok;                            /* written, or (compared) the same so far */
 };
 
-/* Up to `n` bytes of the file read into `b`, a short read read again for the rest: the bytes read (fewer at its end). */
+/* Up to `n` bytes of the file read into `b`, a short read read again for the rest: the bytes read (fewer at its
+ * end). */
 static unsigned read_full(unsigned h, char *b, unsigned n)
 {
     unsigned got = 0, done;
@@ -1306,9 +1309,9 @@ static void about(void)
 
 static BOOL closing;                    /* Basic is ending: its windows close */
 
-/* The program's edit box: Ctrl+X, Ctrl+C and Ctrl+V as Cut, Copy and Paste, and Enter's auto number, before D-Flat's
- * own procedure; after it, the status bar kept up with the cursor. Close (its system menu, Ctrl+F4) is File New:
- * there is one program window, so it is never closed while Basic runs. */
+/* The program's edit box: Ctrl+X, Ctrl+C and Ctrl+V as Cut, Copy and Paste, Ins, and Enter's auto number, before
+ * D-Flat's own procedure; after it, the status bar kept up with the cursor. Close (its system menu, Ctrl+F4) is
+ * File New: there is one program window, so it is never closed while Basic runs. */
 static int ProgramProc(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
 {
     int rtn, c = (int)p1;
@@ -1337,6 +1340,12 @@ static int ProgramProc(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
         return TRUE;
     }
     if (msg == KEYBOARD && !((int)p2 & ALTKEY)) {
+        if (c == INS) {                 /* insert or overtype, as in EDIT; the cursor's shape shows which */
+            wnd->InsertMode = !wnd->InsertMode;
+            SendMessage(NULL, SHOW_CURSOR, wnd->InsertMode, 0);
+            show_status();
+            return TRUE;
+        }
         if ((int)p2 & CTRLKEY) {
             if (c == CTRL('X') || c == CTRL('C') || c == CTRL('V')) {
                 SendMessage(wnd, COMMAND, c == CTRL('X') ? ID_CUT : c == CTRL('C') ? ID_COPY : ID_PASTE, 0);

@@ -320,7 +320,8 @@ milestone 3 added the Edit and Search menus to the table's line tools. Where it 
 - **The status bar** has the message at the left and "Line 120  Col 5" at the right ("Line -" on a line with no
   number). It is painted once no key has come for 0.1 s: painted at each key, it made the edit box take keys more
   slowly than the tests type them, and keys were lost. It is painted only while the program has the focus, so a
-  menu's or a dialog's own words stay. Insert or overtype and the changed flag (section 5) aren't on it.
+  menu's or a dialog's own words stay. Insert or overtype and the changed flag (section 5) aren't on it (overtype is
+  since `fix/ide-run-speed`: below).
 - **GO TO and GO SUB** with blanks between are taken as GOTO and GOSUB. OOBASIC's own reading of them is uneven
   (found here, not changed): "GO TO 10" is GOTO 10, but "GO TO10" stays text, and "GO SUB10" becomes GOSUB 0, the
   character after SUB lost. That is OOBASIC's, for the owner.
@@ -568,6 +569,11 @@ branch `fix/ide-run-speed`.
   line typed past the right edge was split at its last blank, its rest a new line with no number, so the next Save or
   Run said "Line number missing". The IDE turns it off as it makes the edit box, with no menu item: a BASIC line is
   one line, and a long one scrolls sideways (the bottom scroll bar, above).
+- **Ins** toggles insert and overtype, as in EDIT: in overtype a key typed replaces the character under the cursor
+  (Enter still breaks the line, and a key at a line's end is put in). The status bar says "OVER" before "Line N
+  Col C" while it is on, EDIT's word; insert, the usual, says nothing there (EDIT says "INS"), so a message keeps its
+  room. The cursor's shape changes as EDIT's does. D-Flat's Undo records an overtyped key with the character it
+  replaced, and a word overtyped is one step, as a word typed is.
 
 **The test** (`ob_ide`, case 27): a program of 200 lines, made by a program run in the IDE and opened; F5 writes
 RUN.BAS in at most a few `FS_WRITE`s (counted at OODOS's call entry) and its output shows within 5 s of the machine's
@@ -575,7 +581,8 @@ RUN.BAS in at most a few `FS_WRITE`s (counted at OODOS's call entry) and its out
 CR LF. Case 28: F5 again with no change makes no `FS_WRITE` and says so; a change, then F5, writes RUN.BAS and runs the
 change; a program that writes RUN.BAS as it runs, then F5 with no change: RUN.BAS is written again, and the IDE's
 program is the one that runs. Case 29: a PRINT of 91 characters with blanks, typed: the row below stays empty, the
-status bar says line 10, column 92, and F5 runs it.
+status bar says line 10, column 92, and F5 runs it. Case 30: Ins, and "OVER" on the status bar; "45" typed over
+"12", Ctrl+Z puts "12" back in one step; Ins again, "OVER" gone, and a key at the end is put in.
 
 ## 10. Questions for the owner
 
