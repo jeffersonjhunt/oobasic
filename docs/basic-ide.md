@@ -634,6 +634,10 @@ leaves RUN.BAS; Alt+X asks nothing. Case 33: blank lines alone named; No runs; a
 No, then F5 asks nothing; New and the same text typed asks again. Case 34: `demos/fib.bas` (on the IDE's card as
 `SYSTEM:/Demos/FIB.BAS`), F5, No, 12 terms (the 12th, 144), the text as the file has it, Alt+X asks nothing.
 
+**Sizes** (oocc's map, from main's IDE): `CODE` 57,289 bytes (2,023 more), `RODATA` 6,557 (220 more), `DATA` 24,933
+(915 more, most of it the box's `DBOX`), `BSS` 10,468 (180 more); the other banks the same. `COMMAND.816` 350,398 bytes
+(3,738 more), `BASIC.HLP` 104,857 (830 more). On the heap while F5 or Save asks, the tidy copy, as big as the text.
+
 ## 10. Questions for the owner
 
 1. **The shape:** an IDE program, `BASIC.APP`, typed `BASIC`, its title "OOBASIC IDE", running OOBASIC with a small
