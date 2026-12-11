@@ -2,7 +2,7 @@
 ; Copyright (c) Microsoft Corporation. MIT licence, see LICENSE.
 ;
 ; GWMAIN.ASM: the interpreter: the main loop, program entry, and most of the statements. Microsoft's GWMAIN.ASM,
-; translated from the 8086 to the 65816, but for what is this project's own: GOGON4, GOREADY, NOTSPK and the
+; translated from the 8086 to the 65816, but for what is this project's own: GOGON4, GOREADY, NOTSPK, FNDEND and the
 ; changes marked OO-2.
 
 .include "OOBASIC.INC"
@@ -11,10 +11,11 @@
 .import ERRHOOK
 .endif
 .export AUTOP, BRKMSG, CHEAD, CHRGT2, CHRGTR, CLROV, CONFAC, CONFC1, DATA, DEFDBL, DEFINT, DEFREA, DEFSTR
-.export DEPTR, DV0ERR, ELSES, ERRMSG, ERROR, ERRORS, FCERR, FINI, FINIH, FINOVC, FNDFOR, FNDLIN, FOR, FORADV
+.export DEPTR, DV0ERR, ELSES, ENDLIN, ERRMSG, ERROR, ERRORS, FCERR, FINI, FINIH, FINOVC, FNDFOR, FNDLIN, FOR, FORADV
 .export FORSSP
 .export FRMQNT, FRQINT, GONE2, GONE4, GOREADY, GOSPSH, GOSUB, GOTO, IFS, INPCOM, INPUTP, INTID2, INTIDX, LET
-.export LETCN4, LINEP, LINGET, LINKER, LINSPC, MAIN, MOERR, NEWSTT, NFERR, NOTRFN, NOTSPK, ONGOTOP, OPTION
+.export LETCN4, LINEP, LINGET, LINKER, LINORD, LINSPC, MAIN, MOERR, NEWSTT, NFERR, NOTRFN, NOTSPK, ONGOTOP
+.export OPTION
 .export OVERR, PEEK, POKE, RANDOMP, READ, READY, REM, RENCRN, RESEQP, RESUME, RETURN, RUN, SCCPTR, SCNLIN
 .export SNERR, TMERR, UFERR, USERR, WNDSCN
 .import ADVERR, ALPTAB, BLTU, BRKTXT, BUF, BUFMIN, B_DSBYTE, CHKINT, CHKSTR, CHNRET, CLEARC, CMDERR, COMARM
@@ -665,7 +666,7 @@ EDENT2:         JSR     PROCHK         ; no change to a protected program
 
 ; AUTRES (GWMAIN.ASM 694)
 AUTRES:         STZ     AUTFLG
-AUTGOD:         JSR     FNDLIN         ; RCL: the line, or where it goes; PTR2 the next
+AUTGOD:         JSR     FNDEND         ; RCL: the line, or where it goes; PTR2 the next
                 BCS     LEXIST
                 LDA     KTRM
                 BNE     LXISTS
@@ -791,16 +792,108 @@ FINI2:          LDA     KSRC           ; FINI: the links from the place on
                 JSR     CHEAD
                 JMP     FINI
 
+; FNDEND: FNDLIN for a line being put in (EDENT2), OO-2: a line numbered past the program's last goes at its end,
+; found without the search from the start, so loading a text file, a line at a time, isn't quadratic. ENDLIN, the
+; last line, as CHEAD last found it, is taken only if it still is: in the program, below the end's zero link, its
+; link that zero link; and only if LINORD says every line is below the last. Then FNDLIN's answer for a line past
+; them all: Z set, C clear, CX and PTR2 at the end's zero link. Anything else, FNDLIN.
+FNDEND:         LDA     LINORD
+                BEQ     @fnd
+                LDA     ENDLIN
+                STA     PTR
+                LDA     ENDLIN+1
+                STA     PTR+1
+                LDA     PTR            ; at or past TXTTAB
+                CMP     TXTTAB
+                LDA     PTR+1
+                SBC     TXTTAB+1
+                BCC     @fnd
+                SEC                    ; CX: the end's zero link, VARTAB - 2
+                LDA     VARTAB
+                SBC     #2
+                STA     RCL
+                LDA     VARTAB+1
+                SBC     #0
+                STA     RCH
+                LDA     PTR            ; below it
+                CMP     RCL
+                LDA     PTR+1
+                SBC     RCH
+                BCS     @fnd
+                LDA     (PTR)          ; its link to it
+                CMP     RCL
+                BNE     @fnd
+                LDY     #1
+                LDA     (PTR),Y
+                CMP     RCH
+                BNE     @fnd
+                LDA     (RCL)          ; and that link zero
+                ORA     (RCL),Y
+                BNE     @fnd
+                LDY     #2             ; the last line's number below DX
+                LDA     (PTR),Y
+                CMP     RDL
+                INY
+                LDA     (PTR),Y
+                SBC     RDH
+                BCS     @fnd
+                LDA     RCL            ; as FNDLIN leaves it at the end
+                STA     PTR2
+                TAX
+                LDA     RCH
+                STA     PTR2+1
+                LDY     #1
+                LDA     #0
+                CLC
+                RTS
+@fnd:           JMP     FNDLIN
+
 ; --- LINKER, CHEAD (GWMAIN.ASM 799) ------------------------------------------------------
 
 ; LINKER: from the start; CHEAD: from the line at DX. Each line's end found
 ; by its zero (stepping over embedded constants, which may hold one), and
-; its link made to point past it, to the zero link at the end.
+; its link made to point past it, to the zero link at the end. OO-2, for FNDEND: CHEAD leaves ENDLIN the last line it
+; linked (its high byte 0: none). LINKER, which links a program however it came, then sets LINORD if each line's
+; number is above the one before it; EDENT2's and DELETE's changes, which CHEAD links from a line, keep that order.
 LINKER:         LDA     TXTTAB
                 STA     RDL
                 LDA     TXTTAB+1
                 STA     RDH
-CHEAD:          LDA     RDL
+                JSR     CHEAD
+                LDA     #$FF           ; OO-2: LINORD (TXTPTR kept: at the end's zero link)
+                STA     LINORD
+                LDA     TXTTAB
+                STA     PTR
+                LDA     TXTTAB+1
+                STA     PTR+1
+@l:             LDA     (PTR)          ; the next line: PTR2
+                STA     PTR2
+                LDY     #1
+                LDA     (PTR),Y
+                STA     PTR2+1
+                ORA     PTR2
+                BEQ     @x             ; none: the end
+                LDA     (PTR2)
+                ORA     (PTR2),Y
+                BEQ     @x             ; PTR the last
+                LDY     #2             ; PTR's number below the next's?
+                LDA     (PTR),Y
+                CMP     (PTR2),Y
+                INY
+                LDA     (PTR),Y
+                SBC     (PTR2),Y
+                BCC     :+
+                STZ     LINORD
+                RTS
+:               LDA     PTR2
+                STA     PTR
+                LDA     PTR2+1
+                STA     PTR+1
+                BRA     @l
+@x:             RTS
+
+CHEAD:          STZ     ENDLIN+1       ; OO-2: none yet
+CHEADL:         LDA     RDL
                 STA     TXTPTR
                 LDA     RDH
                 STA     TXTPTR+1
@@ -809,7 +902,11 @@ CHEAD:          LDA     RDL
                 ORA     (TXTPTR),Y
                 BNE     :+
                 RTS
-:               CLC                    ; to the byte before the text
+:               LDA     RDL            ; OO-2: the last so far
+                STA     ENDLIN
+                LDA     RDH
+                STA     ENDLIN+1
+                CLC                    ; to the byte before the text
                 LDA     TXTPTR
                 ADC     #3
                 STA     TXTPTR
@@ -839,7 +936,7 @@ CZLIN:          INCW    TXTPTR         ; the next line
                 LDA     TXTPTR+1
                 STA     (PTR),Y
                 STA     RDH
-                BRA     CHEAD
+                JMP     CHEADL
 
 ; --- SCNLIN, LINSPC (GWMAIN.ASM 842, 1950) -----------------------------------------------
 
@@ -3010,7 +3107,8 @@ PEEK:          JSR     FRQINT         ; BX
 
 ; POKE (GWMAIN.ASM 3062): the address (FRMQNT: DX), kept on the 6502's
 ; stack as the 8086 keeps it on its own; PRODIR; ","; the byte (GETBYT).
-POKE:          JSR     FRMQNT
+POKE:          STZ     LINORD         ; OO-2: it may change the program (FNDEND)
+                JSR     FRMQNT
                 LDA     RDH            ; PUSH DX
                 PHA
                 LDA     RDL
@@ -3670,3 +3768,5 @@ RSPTR:          .res    2              ; the first line renumbered (old's)
 AUFST:          .res    2              ; AUTO: its first line, till the rest is read
 
 RUNPND:         .res    1              ; OO-2: bit 7, run once the line is in (MAIN, FINIH)
+ENDLIN:         .res    2              ; OO-2: the last line CHEAD linked, for FNDEND (high byte 0: none)
+LINORD:         .res    1              ;   nonzero: the lines' numbers rise (LINKER, SCRTCH)

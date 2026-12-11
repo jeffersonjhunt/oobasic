@@ -6,7 +6,7 @@
 .include "OOBASIC.INC"
 
 .export CALLS, CALLSL
-.import CHRGTR, FCERR, FRQINT, GETSTK, PTRGET, SAVSEG, SPUSHA, SUBFLG, SYNCHR, VMOVFM
+.import CHRGTR, FCERR, FRQINT, GETSTK, LINORD, PTRGET, SAVSEG, SPUSHA, SUBFLG, SYNCHR, VMOVFM
 
 .code
 
@@ -22,7 +22,8 @@ CALLSL:         SEC
                 BRA     CALLS1
 
 CALLS:          CLC
-CALLS1:         ROR     CLFLG          ; bit 7: CALLS (4-byte entries)
+CALLS1:         STZ     LINORD         ; OO-2: its routine may change the program (GWMAIN.ASM FNDEND)
+                ROR     CLFLG          ; bit 7: CALLS (4-byte entries)
                 LDA     CURLIN         ; PRODIR (inline): not direct, if protected
                 AND     CURLIN+1
                 INC     A

@@ -10,6 +10,7 @@
 .import B_CSRLNP, B_POINTP, B_SCRNFP, CAT, CHKSTR, CHRGTR, CONFAC, CONIA, CONSIH, CRDO, DATA, DBLDSP, DSCTMP
 .import ERROR, EVALX, FCERR, FDIVT, FIN, FIXINP, FLGSCN, FPWRQ, FRCDBL, FRCINT, FRCSNG, FRCTBL, FREFAC, FRMQNT
 .import FUNACT, FUNDSP, GETPTR, GETSTK, GETYP, IDIV, IMOD, INEG2, INKEY, INSTR, INTDSP, ISLET2, LETCN4, LHSMID
+.import LINORD
 .import MAKINT, MOERR, MOVFR, MOVRF, OPTAB, OVERR, PARM1, POPR, PRMLEN, PRMLN2, PRMSTK, PRODIR, PTRGET, PTRGT2
 .import PTRGTN, PUSHF, PUTTMP, RELBIT, RNDMON, SAVSEG, SCRMOD, SNERR, SNGDSP, SPOP, SPOPA, SPUSH, SPUSHA
 .import STRCMP, STRCPY, STRLTI, STRNGS, SUBFLG, SYNCHR, TMERR, UFERR, VARPT2, VFAC, VMOVAF, VMOVE, VMOVFM
@@ -757,7 +758,8 @@ SNGFLT:         STA     RBL
 ; VALTYP it returns in; it keeps the rest of $00-$EF, never touches $F0-$FF (the RSXs'), the windows or the
 ; vectors, and returns with D clear and I as it found it. CALL's rule (CALL86.ASM): DEF SEG 0's workspace bank,
 ; by JSL (USRCAL), back by RTL, the same registers.
-USRFN:         JSR     PRODIR         ; not direct, if protected
+USRFN:         STZ     LINORD         ; OO-2: its routine may change the program (GWMAIN.ASM FNDEND)
+               JSR     PRODIR         ; not direct, if protected
                 JSR     SCNUSR         ; DX: USRTAB's entry
                 LDX     #RDL
                 LDA     #2
