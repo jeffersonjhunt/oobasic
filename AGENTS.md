@@ -15,7 +15,9 @@ Read [README.md](README.md) and [NOTICE.md](NOTICE.md) first.
 - **What it should do:** Microsoft's source, and IBM's BASIC 3.0 manual where it speaks. Where the source and PC-BASIC
   differ, the source wins, with one exception, by the owner's decision of 2026-12-10: CRUNCH keeps the character after
   GO SUB and GO  TO (the source passes over it, so GO SUB10 was GOSUB 0), as released GW-BASIC does, as PC-BASIC
-  models it. Dropping a typed character helps nobody. GWMAIN.ASM's GPUTRS is marked OO-2.
+  models it. Dropping a typed character helps nobody. GWMAIN.ASM's GPUTRS is marked OO-2. And the start-up switches
+  start with `-`, never `/` (`-S:n`, not the source's `/S:n`), by OODOS's rule that `/` starts a path (the owner,
+  2026-12-10; OODOS 2.7 removed its `/` switches). GWINIT.ASM's ISSWT and SCANSW are marked OO-2.
 - **OODOS takes OOBASIC at a pin,** `OOBASIC_PIN` in oodos's `test/oo2/CMakeLists.txt`: a change reaches its card when
   the pin moves there.
 - **The OO-1's version is finished,** at the tag `oobasic-1.0`. Its tag never moves.

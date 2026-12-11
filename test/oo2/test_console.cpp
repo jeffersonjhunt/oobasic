@@ -298,7 +298,7 @@ TEST(the_workspace_filled_to_the_top_of_its_bank_arrays_and_strings_read_back)
         "80 NEXT\n"
         "90 PRINT \"N\";N>200;\"E\";E;\"LOW\";FRE(\"\")<2000\n";
     CHECK(same(m.run(strings), "N-1 E 0 LOW-1 \r\n"));
-    // T2's corpus in what the strings leave: CLEAR's and /M:'s tops to &HFFFF (and below).
+    // T2's corpus in what the strings leave: CLEAR's and -M:'s tops to &HFFFF (and below).
     CHECK(same(m.say("CLEAR ,&HFFFF"), ""));
     const long top = number_in(m.say("PRINT FRE(0)"));
     CHECK(same(m.say("CLEAR ,&H8000"), ""));
@@ -311,16 +311,16 @@ TEST(the_workspace_filled_to_the_top_of_its_bank_arrays_and_strings_read_back)
     CHECK(m.depth() < stop - base);
     command(m, "SYSTEM");
     REQUIRE(prompt(m));
-    m.start("/M:&H9000");
+    m.start("-M:&H9000");
     const long low = number_in(m.say("PRINT FRE(0)"));
     command(m, "SYSTEM");
     REQUIRE(prompt(m));
-    m.start("/M:&HFFFF");
+    m.start("-M:&HFFFF");
     const long all = number_in(m.say("PRINT FRE(0)"));
-    std::printf("  FRE(0) after /M:&HFFFF: %ld; after /M:&H9000: %ld\n", all, low);
+    std::printf("  FRE(0) after -M:&HFFFF: %ld; after -M:&H9000: %ld\n", all, low);
     CHECK(all - low == 0x10000 - 1 - 0x9000);
     CHECK(all > top); // (CLEAR keeps its own room below the top; the start, as 1.x's, doesn't)
-    // -M: (OODOS's form, 2.6) is /M:'s (deprecated), in either case.
+    // -M: in either case.
     command(m, "SYSTEM");
     REQUIRE(prompt(m));
     m.start("-m:&H9000");

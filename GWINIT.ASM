@@ -104,9 +104,9 @@ NOSCRN:
 ; it, for INITSA's LRUN to take as a formula (the 8086's TEMP8 then BUF); else BUF a zero. The tail (OO-2:
 ; BP_DMA's, its length first, as CP/M's TBUFF) is moved down over its length and ended by a zero; leading spaces
 ; skipped (CHRGTR); the name runs to the end or a switch, where the switches start (SCANSW). PTR2 is TEMP8. ((a):
-; "/" separates folders too, and the shell's Tab types it): only a "-" or "/", a character and a ":" start the
-; switches (ISSWT); the name's trailing spaces are dropped (Tab ends a file's name with one); and a name given in
-; quotes has them already.
+; "/" separates folders too, and the shell's Tab types it): OO-2, only a "-" at a word's start, a character and a
+; ":" start the switches (ISSWT), never a "/"; the name's trailing spaces are dropped (Tab ends a file's name with
+; one); and a name given in quotes has them already.
                 LDX     CMDT           ; CH: the count
                 LDY     #0
                 CPX     #0
@@ -161,12 +161,9 @@ NXSLH:          JSR     CHRGTR
 
 ; ISSWT: A (TXTPTR)'s character: Z set if a switch is there; else Z clear, A kept. OO-2: a switch is a "-", a
 ; character and a ":", the "-" at a word's start (the line's first character, or after a space), since OODOS's
-; switches start with "-" and a name may hold one ("MY-GAME.BAS", a volume "A-B:"). Or, as before, a "/", a
-; character and a ":" anywhere: OODOS 2.x's deprecated form, removed in 2.7's time. Neither is ever a path's, as no
-; name holds a ":" after a "/"; so "/GAMES/X.BAS" and "-X.BAS" are names.
-ISSWT:          CMP     #'/'
-                BEQ     @sw
-                CMP     #'-'
+; switches start with "-" and a name may hold one ("MY-GAME.BAS", a volume "A-B:"). A "/" is never a switch's: on
+; OODOS it starts a path (OODOS 2.7 removed the "/" switches), so "/GAMES/X.BAS", "/F:3" and "-X.BAS" are names.
+ISSWT:          CMP     #'-'
                 BNE     @x
                 LDA     TXTPTR+1       ; the line's first character?
                 CMP     #>CMDT
@@ -188,7 +185,7 @@ ISSWT:          CMP     #'/'
                 LDA     (TXTPTR),Y
                 CMP     #':'
                 BEQ     @x
-@n:             LDA     (TXTPTR)       ; the "-" or "/" again (Z clear)
+@n:             LDA     (TXTPTR)       ; the "-" again (Z clear)
 @x:             RTS
 
 ; TRIMSP: the spaces before TXTPTR made zeros (the name's quote stops it).
@@ -210,18 +207,16 @@ TRIMSP:         LDA     TXTPTR
                 RTS
 
 FNDSW:          JSR     TRIMSP
-FNDSLH:         LDA     (TXTPTR)       ; OO-2: the "/" or "-", for WASI
-                STA     f:SWCH1
-                LDA     #0             ; the name ends at the "/"
+FNDSLH:         LDA     #0             ; the name ends at the switch's "-"
                 STA     (TXTPTR)
 ; SCANSW (GWINIT.ASM 237): the switches, each "/" and a letter, a colon and a number (GETVAL); OO-2: "-" for the
-; "/" (OODOS's form; "/" is deprecated, removed in OODOS 2.7's time), the two mixed as one likes. /M: is the
+; "/", as OODOS's switches are (OODOS 2.7 removed the "/" forms), the letter in either case. /M: is the
 ; memory's top (MSWSIZ, MSWFLG set); /F: is read and ignored, as the 8086's ("dynamic number of files": OO-2,
 ; the files are 3). /S: (OO-2-11-21, which narrows that decision to /F) is the most a random file's LEN may be,
 ; MAXREC, 1 to 32,767, as the IBM manual's OPEN has it (p. 221), 128 if it isn't given; 0 or past 32,767 is the
 ; command line's error (the source's WASS reads it and ignores it: "GIO has dynamic record size"). /C: is read
 ; and ignored (OO-2: COM1's buffer isn't sized, so CSWFLG and CSWSIZ aren't kept). Any other letter, or a switch
-; not followed by "/", "-" or the end, is Syntax error, which before start-up is done is CMDERR's "Error detected
+; not followed by "-" or the end, is Syntax error, which before start-up is done is CMDERR's "Error detected
 ; in command line". OO-2: -I: (WASI) is the IDE's.
 SCANSW:         JSR     CHRGTR         ; the letter after the "/"
 SCANS1:         JSR     MAKUPL
@@ -246,12 +241,8 @@ SCANS1:         JSR     MAKUPL
 FOK:            DECW    TXTPTR         ; that character again
                 JSR     CHRGTR
                 BEQ     DONCMD         ; the end
-                CMP     #'-'           ; OO-2: the next switch's "-"
-                BEQ     :+
-                JSR     SYNCHR         ; or its "/"
-                .byte   '/'
-                BRA     SCANS1
-:               JSR     CHRGTR
+                JSR     SYNCHR         ; OO-2: the next switch's "-", not "/"
+                .byte   '-'
                 BRA     SCANS1
 
 WASS:           JSR     GETVAL         ; OO-2: MAXREC, 1 to 32,767
@@ -383,17 +374,8 @@ CNSGET:         CMP     #'&'
 ERRORJ:         JMP     ERROR
 
 ; WASI (OO-2): -I:address, given by the IDE (docs/basic-ide.md, section 2): its block's address, 1 to 6 hex digits,
-; to IDEADR, and IDEON set (OODOS.ASM IDEFIL). The "-" form only: "/I:" is Syntax error.
-WASI:           DECW    TXTPTR         ; the character before the letter
-                LDA     (TXTPTR)
-                PHA
-                INCW    TXTPTR
-                PLA
-                BNE     :+
-                LDA     f:SWCH1        ; (the first switch's: FNDSLH made it the name's end)
-:               CMP     #'-'
-                BNE     @e
-                JSR     CHRGTR
+; to IDEADR, and IDEON set (OODOS.ASM IDEFIL).
+WASI:           JSR     CHRGTR
                 JSR     SYNCHR
                 .byte   ':'
                 STZ     RDL            ; RDL, RDH and RBL: the address
@@ -474,4 +456,3 @@ MSWFLG:         .res    1              ; and whether there was one
 
 .segment "FARRAM"
 
-SWCH1:          .res    1              ; OO-2: the first switch's "/" or "-" (WASI's)

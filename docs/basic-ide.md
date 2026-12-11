@@ -107,7 +107,7 @@ already teaches. **`CONT` can't follow:** OOBASIC has ended, so a run always sta
 
 **Where it goes:** the switch in `GWINIT.ASM`'s switch scan, and the call at `READY` in `GWMAIN.ASM` (Microsoft's
 files, each marked "OO-2"); the routine that fills the block and waits, in `OODOS.ASM` (our own). It takes only the
-`-` form, as OODOS 2.5 deprecates `/` switches. As built, how a run ended is noted where it is known, each place
+`-` form, as OODOS's switches are. As built, how a run ended is noted where it is known, each place
 marked "OO-2" too: an error not trapped (`NOTRAP`) and ^C (`BRKMSG`) in `GWMAIN.ASM`, `STOP` in `BIMISC.ASM`; `SYSTEM`
 fills the block in `GIODSK.ASM`, a program not loaded in `GWMAIN.ASM`'s `ERRFIN`; and `ERRPRT`'s search of the message
 table is a routine of its own, `ERRMSG`, for the block's message.
