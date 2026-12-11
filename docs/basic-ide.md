@@ -14,6 +14,9 @@ Written 2026-12-10 against oobasic `c7f6fd0`, oodos's `release/2.5.1` (D-Flat's 
 mouse in absolute mode, the blinking cursor, Edit 1.0) and oocc `a06ad0a` (code segments `CODE5` to `CODE14`).
 It sits in `docs/`, as oobasic keeps no `plans` folder and its rules ask for no new folders.
 
+**Basic 2.0, for OODOS 2.8:** [basic-ide-2.8.md](basic-ide-2.8.md) designs the next step: several programs in windows,
+and the rest of EDIT's menus, each item kept, adapted or left out (for the owner's decision, 2026-12-11).
+
 ## What it builds on
 
 - **OODOS runs one program from another and waits:** `PROC_RUN` gives the child's exit code (16 bits) and how it
