@@ -7,7 +7,8 @@ is built until the owner decides. Each recommendation comes first in its section
 
 **Decided** (the owner, 2026-12-10, "go"): every recommendation in section 10, as written. An IDE program,
 `BASIC.APP`, running OOBASIC through the hook; an `ide/` folder in oobasic, as an exception to "no new folders"; lines
-sorted and blank ones dropped on Save and Run without asking; each run from `RUN.BAS` in the bundle; syntax colour
+sorted and blank ones dropped on Save and Run without asking (superseded by the owner, 2026-12-11: Run and Save ask
+first, and Run sorts only the copy it runs; [below](#run-and-save-never-tidy-unasked-as-built)); each run from `RUN.BAS` in the bundle; syntax colour
 and F4 decided after milestone 4; shipped in the first OODOS release after milestone 4. Milestone 1 starts now.
 
 Written 2026-12-10 against oobasic `c7f6fd0`, oodos's `release/2.5.1` (D-Flat's hourglass and status message, the
@@ -125,6 +126,8 @@ apart) would be a new D-Flat control, in banks that are tight, for little a user
   twice. The first fault refuses the save or run and puts the cursor on its line ("Line number missing", "Line 120
   appears twice"). Then it **sorts the lines into number order** (the cursor staying on its line) and leaves out blank
   lines, so the text shown is the program BASIC will hold. A line that is only a number is left out, as BASIC drops it.
+  (Superseded, the owner, 2026-12-11: the text is tidied only when the user says Yes;
+  [below](#run-and-save-never-tidy-unasked-as-built).)
 - **Files** are written as OOBASIC's `SAVE "name",A` writes them: plain text, each line ended by CR LF. A file in
   OOBASIC's tokenized or protected form is refused with how to convert it (`LOAD` it in OOBASIC, then
   `SAVE "name",A`). Text is at most 64 KB (one D-Flat buffer, one C object): about the size of OOBASIC's own 60 KB
@@ -591,6 +594,50 @@ status bar says line 10, column 92, and F5 runs it. Case 30: Ins, and "OVER" on 
 "12", Ctrl+Z puts "12" back in one step; Ins again, "OVER" gone, and a key at the end is put in. Case 31: five times, F5 and a key pressed within 50 us of
 the machine's of "Press any key" showing: the IDE back each time.
 
+### Run and Save never tidy unasked, as built
+
+The owner, 2026-12-11, for OODOS 2.7: the demo `FIB.BAS` (a blank line between 100 and 999) changed on the screen at
+every F5, and Exit then asked to save a program he hadn't edited. His rule: running never changes the code on the
+screen or in the user's file; only the copy OOBASIC runs, `RUN.BAS`, may differ. This **supersedes the decision of
+2026-12-10** (section 10, question 3) that Save and Run sort the lines and drop blank ones without asking. Branch
+`fix/ide-no-silent-tidy`.
+
+- **The checks are as before** (missing number, over 65529, too long, a number twice, too many lines), on Run and Save,
+  each refusing with the cursor on its line.
+- **The tidy copy:** after the checks the IDE makes, in memory, the lines in number order with blank lines and lines
+  that are only a number left out. **F5 writes it to `RUN.BAS`** (one write, and none if `RUN.BAS` holds it already,
+  compared byte for byte, as before) and runs that. The text, its changed flag and its undo are not touched by a run.
+- **Asked first:** if the tidy copy differs from the text (blank lines, number-only lines, or lines out of order; the
+  breaks after the last line are no difference), Run and Save ask, in a box of D-Flat's made as its Yes and No box is:
+  "This program has blank lines and lines out of order. / OOBASIC runs it sorted, without them. / Tidy the program in
+  the editor too?", naming only the reasons that apply ("This program has blank lines." / "OOBASIC runs it without
+  them."; "...lines out of order." / "...runs it sorted."). Yes (Y, Enter) tidies the text as the sort did before, one
+  step for Ctrl+Z, the cursor kept on its line, then runs or saves; No (N) runs or saves the text as it is; Cancel (C,
+  Esc) does neither.
+- **No is remembered** while the text stays as it was: the IDE keeps its length and two 16-bit sums over it (Fletcher's,
+  so a change or a move changes them; the breaks after the last line left out), and asks again once they differ, so
+  any edit asks again. Opening a program or New forgets it. Run and Save share it: No to one isn't asked again by the
+  other.
+- **Save writes exactly the text,** each line ended by CR LF as before, blank lines and order as they are, after No.
+- **Renumber** still tidies the text first without asking (one step, then the Renumber's), as the user asked for a
+  change; **Check lines** (F7) changes nothing, as before. There is no separate Sort item.
+- **On COM1:** "basic: tidy? yes", "no" or "cancel" for each answer.
+- **The help:** the IDE page, Running, Checking and renumbering, Run and Save say so; a page for the box, `TidyDB`
+  (`help.py` asks a page for each dialog).
+
+**The tests** (`ob_ide`): cases 7, 20 and 25 relied on the tidy unasked and now answer Yes where they sorted before
+(Save in 7 and 20, F5 in 25), keeping what they guard: Yes sorts, as one step. Case 24 also checks nothing is asked
+for a program already tidy. Case 32: a program out of order, with a blank line and a line starting with a blank,
+typed; Save, No, and the file is the text byte for byte; opened again, F5 asks (both reasons), No runs it sorted, the
+text back byte for byte and its title the name alone, RUN.BAS on the card the tidy copy; F5 again asks nothing and
+leaves RUN.BAS; Alt+X asks nothing. Case 33: blank lines alone named; No runs; an edit asks again, Esc runs nothing;
+No, then F5 asks nothing; New and the same text typed asks again. Case 34: `demos/fib.bas` (on the IDE's card as
+`SYSTEM:/Demos/FIB.BAS`), F5, No, 12 terms (the 12th, 144), the text as the file has it, Alt+X asks nothing.
+
+**Sizes** (oocc's map, from main's IDE): `CODE` 57,289 bytes (2,023 more), `RODATA` 6,557 (220 more), `DATA` 24,933
+(915 more, most of it the box's `DBOX`), `BSS` 10,468 (180 more); the other banks the same. `COMMAND.816` 350,398 bytes
+(3,738 more), `BASIC.HLP` 104,857 (830 more). On the heap while F5 or Save asks, the tidy copy, as big as the text.
+
 ## 10. Questions for the owner
 
 1. **The shape:** an IDE program, `BASIC.APP`, typed `BASIC`, its title "OOBASIC IDE", running OOBASIC with a small
@@ -598,7 +645,9 @@ the machine's of "Press any key" showing: the IDE back each time.
 2. **A new folder, `ide/`,** for the IDE's C source, Makefile and help text. oobasic's rules say no new folders, written
    for the interpreter's source; the IDE is a separate program. *Recommended: yes, as an exception for it.*
 3. **Sorting on Save and Run:** the IDE sorts lines into number order and drops blank ones, the cursor kept on its
-   line, without asking? *Recommended: yes; it is what BASIC holds anyway.*
+   line, without asking? *Recommended: yes; it is what BASIC holds anyway.* (Decided yes, 2026-12-10; superseded by
+   the owner, 2026-12-11: running or saving never changes the program without asking;
+   [below](#run-and-save-never-tidy-unasked-as-built).)
 4. **The run's copy** in the bundle (`RUN.BAS`), rather than saving the user's file before each run? *Recommended:
    the copy.*
 5. **Later, not now:** syntax colour (a hook in oodos's D-Flat), and an "output screen" key (F4) that shows the last

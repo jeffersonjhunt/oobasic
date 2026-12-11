@@ -49,7 +49,8 @@ ob_test(dev OODOS_SCRATCH="${OB_BUILD}")
 
 # The BASIC IDE (docs/basic-ide.md): BASIC.APP built by ide/'s Makefile against this rig's oodos tree (its D-Flat and
 # os.lib, by oocc as the rig's programs are), and its own card, idecard.img: the shell, OOBASIC.816 and BASIC.APP in
-# /System/Commands, and GWV.IMG, the empty OOFS volume, in the FAT root. Only ob_ide uses them.
+# /System/Commands, demos/fib.bas as /Demos/FIB.BAS, and GWV.IMG, the empty OOFS volume, in the FAT root. Only ob_ide
+# uses them.
 set(OB_IDE "${OB_TEST}/../../ide")
 file(GLOB OB_IDE_SOURCES CONFIGURE_DEPENDS "${OB_IDE}/*.c" "${OB_IDE}/*.h" "${OB_IDE}/*.txt" "${OB_IDE}/*.py"
      "${OB_IDE}/Makefile" "${OB_TEST}/../../LICENSE" "${OB_TEST}/../../IBMRES.ASM" "${OB_TEST}/../../GWDATA.ASM"
@@ -65,17 +66,17 @@ add_custom_command(
 add_custom_command(
     OUTPUT "${OB_BUILD}/idecard.img"
     COMMAND "${Python3_EXECUTABLE}" -I "${MKSYSCARD}" ${SYSCARD_ARGS} --command "OOBASIC.816=${BASIC_BUILD}/OOBASIC.816"
-            --command "BASIC.APP=${OB_BUILD}/ide/BASIC.APP" --file "GWV.IMG=${FS_IMAGES}/WORK.IMG"
-            "${OB_BUILD}/idecard.img"
+            --command "BASIC.APP=${OB_BUILD}/ide/BASIC.APP" --text "Demos/FIB.BAS=${OB_TEST}/../../demos/fib.bas"
+            --file "GWV.IMG=${FS_IMAGES}/WORK.IMG" "${OB_BUILD}/idecard.img"
     DEPENDS ${SYSCARD_DEPS} "${BASIC_BUILD}/OOBASIC.816" "${OB_BUILD}/ide/BASIC.APP/COMMAND.816"
-            "${OB_BUILD}/ide/BASIC.APP/BASIC.HLP"
+            "${OB_BUILD}/ide/BASIC.APP/BASIC.HLP" "${OB_TEST}/../../demos/fib.bas"
             "${FS_IMAGES}/WORK.IMG"
-    COMMENT "the IDE's card: the shell, OOBASIC.816, BASIC.APP and an empty volume"
+    COMMENT "the IDE's card: the shell, OOBASIC.816, BASIC.APP, the demo FIB.BAS and an empty volume"
     VERBATIM)
 add_custom_target(ob_idecard DEPENDS "${OB_BUILD}/idecard.img")
 add_dependencies(ob_idecard oo2_card oo2_oofsbin oo2_progs oo2_images oo2_oslib oo2_oobasic)
 oo2_progtest(ob_ide SOURCE "${OB_TEST}/test_ide.cpp" OOBASIC_IDECARD="${OB_BUILD}/idecard.img"
-             OOBASIC_IBMRES="${OB_TEST}/../../IBMRES.ASM"
+             OOBASIC_IBMRES="${OB_TEST}/../../IBMRES.ASM" OOBASIC_FIB="${OB_TEST}/../../demos/fib.bas"
              OODOS_OOFS="$<TARGET_FILE:oofs.tool>" OODOS_SCRATCH="${OB_BUILD}/idescratch")
 add_dependencies(test_ob_ide ob_idecard oofs.tool)
 add_dependencies(ob_tests test_ob_ide)
