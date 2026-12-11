@@ -438,7 +438,12 @@ static BOOL tidy(BOOL sort)
         for (i = 0; i < n; i++)         /* else the last */
             if (to == n || ln[i].at > ln[to].at)
                 to = i;
-    if (strcmp(out, t) != 0) {
+    /* The same lines in the same order are no change: the breaks after the last line (the edit box's own, and any
+     * empty rows below it) hold nothing BASIC keeps, and write_text writes nothing for them. */
+    i = (unsigned)strlen(t);
+    while (i && t[i - 1] == '\n')
+        i--;
+    if (strlen(out) != i || memcmp(out, t, i) != 0) {
         if (to == n || ln[to].at != cur)
             curcol = 0;
         UndoSetText(editor, out);       /* one step, which Undo takes back */
@@ -584,6 +589,8 @@ static long write_text(const char *path)
         return -1;
     t = (const char *)GetText(editor);
     while (t != NULL && *t && ok) {
+        if (!t[strspn(t, "\n")])       /* the breaks after the last line: nothing */
+            break;
         e = strchr(t, '\n');
         if (e == NULL)
             e = t + strlen(t);
@@ -706,7 +713,7 @@ static void run(void)
 
     if (!tidy(TRUE))
         return;
-    if (GetText(editor) == NULL || *GetText(editor) == '\0') {
+    if (GetText(editor) == NULL || !GetText(editor)[strspn((const char *)GetText(editor), "\n")]) {
         say_status("There is no program to run");
         return;
     }
@@ -893,7 +900,7 @@ static void renumber(void)
         return;
     line = (unsigned)editor->CurrLine;
     col = (unsigned)editor->CurrCol;
-    if (GetText(editor) == NULL || *GetText(editor) == '\0') {
+    if (GetText(editor) == NULL || !GetText(editor)[strspn((const char *)GetText(editor), "\n")]) {
         say_status("There is no program to renumber");
         return;
     }
@@ -909,7 +916,26 @@ static void renumber(void)
         return;
     }
     memset(&u, 0, sizeof u);
-    r = renum((const char *)GetText(editor), nw, from, step, &out, undefined, &u);
+    {                                   /* the lines alone: the breaks after the last line put back after */
+        const char *t = (const char *)GetText(editor);
+        unsigned len = (unsigned)strlen(t), i = len;
+        char *src, *o;
+
+        while (i && t[i - 1] == '\n')
+            i--;
+        src = DFmalloc(i + 1);
+        memcpy(src, t, i);
+        src[i] = '\0';
+        r = renum(src, nw, from, step, &out, undefined, &u);
+        free(src);
+        if (r == RN_OK) {
+            if ((o = realloc(out, strlen(out) + (len - i) + 1)) == NULL) {
+                free(out);
+                r = RN_NOMEM;
+            } else
+                strcat(out = o, t + i);
+        }
+    }
     switch (r) {
     case RN_OK:
         break;
@@ -1146,13 +1172,24 @@ static void about(void)
 
 /* ---- the windows ---- */
 
+static BOOL closing;                    /* Basic is ending: its windows close */
+
 /* The program's edit box: Ctrl+X, Ctrl+C and Ctrl+V as Cut, Copy and Paste, and Enter's auto number, before D-Flat's
- * own procedure; after it, the status bar kept up with the cursor. */
+ * own procedure; after it, the status bar kept up with the cursor. Close (its system menu, Ctrl+F4) is File New:
+ * there is one program window, so it is never closed while Basic runs. */
 static int ProgramProc(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
 {
     int rtn, c = (int)p1;
     unsigned n;
     char b[8], *p;
+
+    if (msg == CLOSE_WINDOW && !closing) {
+        new_file();
+        if (inFocus != wnd)
+            SendMessage(wnd, SETFOCUS, TRUE, 0);
+        show_status();
+        return TRUE;
+    }
 
     if (msg == KEYBOARD) {
         key_at = tm_ms();
@@ -1217,6 +1254,12 @@ static void prep_edit(void *w, struct Menu *mnu)
 
 static int AppProc(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
 {
+    if (msg == CLOSE_WINDOW) {          /* Exit, Alt+F4, or Close on its system menu: changes offered for saving */
+        if (!closing && !keep_or_save())
+            return TRUE;
+        closing = TRUE;
+        return DefaultWndProc(wnd, msg, p1, p2);
+    }
     if (msg == ADDSTATUS && p1 != (PARAM)status) {
         if (p1 && *(const char *)p1 && inFocus == editor) {
             say_status((const char *)p1);   /* D-Flat's words for the program: the message, until the next key */
@@ -1292,9 +1335,7 @@ static int AppProc(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
         case ID_REPLACE:
             SendMessage(editor, COMMAND, p1, 0);
             break;
-        case ID_EXIT:
-            if (!keep_or_save())
-                return TRUE;
+        case ID_EXIT:                   /* (CLOSE_WINDOW, above, asks) */
             return DefaultWndProc(wnd, msg, p1, p2);
         default:
             return DefaultWndProc(wnd, msg, p1, p2);
@@ -1316,9 +1357,10 @@ int main(void)
     find_bundle();
     load_help();
     app = CreateWindow(APPLICATION, TITLE, 0, 0, -1, -1, &BasicMenu, NULL, AppProc,
-                       MOVEABLE | SIZEABLE | HASBORDER | HASSTATUSBAR);
+                       MOVEABLE | SIZEABLE | HASBORDER | MINMAXBOX | HASSTATUSBAR);
     editor = CreateWindow(EDITBOX, Untitled, 1, 2, SCREENHEIGHT - 3, SCREENWIDTH - 2, NULL, app, ProgramProc,
-                          HASBORDER | MULTILINE | VSCROLLBAR);
+                          SHADOW | MINMAXBOX | CONTROLBOX | VSCROLLBAR | HSCROLLBAR | MOVEABLE | HASBORDER | SIZEABLE |
+                              MULTILINE);
     SendMessage(editor, SETFOCUS, TRUE, 0);
     say_status("");
     dfp_say("basic: at text=");

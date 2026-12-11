@@ -485,6 +485,64 @@ oodos's Search and Replace that wrap around (its `hw/future/dflat.md`, OODOS 2.7
 the status bar says "Search wrapped to the top" beside "Line 10  Col 4", and still does half a second on; the next
 key clears it, "Line 10  Col 5".
 
+### The bottom scroll bar, as built
+
+The owner, trying the OODOS 2.7 candidate (2026-12-11), found the edit box had no bottom scroll bar, which EDIT's
+windows have; branch `fix/ide-hscrollbar`. The edit box is made with `HSCROLLBAR` beside `VSCROLLBAR`, as EDIT makes its
+own. D-Flat draws the bar in the edit box's bottom border, above the status bar: ◄, the bar and its thumb, ►. The
+border's row was there already, so the edit box keeps its 25 rows of text. D-Flat keeps the thumb where the text is
+scrolled to, and takes the mouse on it as in EDIT: an arrow scrolls a column, the bar beside the thumb a page, and
+the thumb can be dragged.
+
+D-Flat's edit box wraps a typed line at its last blank when it reaches the right edge (EDIT has an option for it,
+the IDE none), so a long line scrolls sideways only where it has no blank or was opened from a file. And while the
+last line of the text is typed, D-Flat doesn't know its width until Enter, so the text doesn't follow the cursor past
+the right edge until then.
+
+**The test** (`ob_ide`, case 23): the bar's cells in the bottom border, the corners beside the arrows, and 25 lines
+above it; a line of 150 characters, Right from its start to column 81 scrolls the text and moves the thumb; Home
+scrolls back, and a click on ► scrolls one column.
+
+### A run that sorts nothing, as built
+
+The owner, trying the same candidate, found F5 marked a program changed that he hadn't edited, so Exit, New and Open
+asked to save it; branch `fix/ide-hscrollbar`. The sort on Run (and on Save and Renumber) compared the sorted lines
+with the edit box's text, which keeps a break after its last line once a key is typed there, and the sorted text has
+none: so it always differed, and the sort replaced the text with `UndoSetText`, an undo step and the changed flag.
+
+- **The sort** now compares the lines alone: breaks after the last line (that one, and any empty rows under the
+  last line) are no change. The same lines in the same order leave the text, its changed flag and its undo as they
+  were; lines put in order, or blank lines taken out, are a change, one step, as before.
+- **`write_text`** writes nothing for the breaks after the last line, so RUN.BAS and a saved file are as before.
+- **Renumber** works on the lines alone and puts those breaks back after, so a Renumber that changes no number is no
+  step, as before; Run's and Renumber's "There is no program" count a text of breaks alone as empty.
+- Check lines (F7) never changed the text; writing RUN.BAS and coming back from the run don't touch it.
+
+**The tests** (`ob_ide`, cases 24 and 25): a program typed in order, F5 and back, and one Ctrl+Z takes back the last
+word typed; saved, opened, F7 and F5, and Alt+X ends Basic with no question, the title the file's name. A file
+written out of order (by a program run in the IDE) opened and run: sorted, Ctrl+Z puts the order back and Ctrl+Y sorts
+again, and Alt+X asks to save.
+
+### EDIT's window frame, as built
+
+The owner approved it for OODOS 2.7 (2026-12-11), on branch `fix/ide-hscrollbar`. The edit box is made as EDIT makes
+its windows: `SHADOW`, `MINMAXBOX`, `CONTROLBOX`, both scroll bars, `MOVEABLE`, `SIZEABLE`. Basic's own window gets
+`MINMAXBOX`, as EDIT's has. D-Flat does the rest: the control box opens the system menu (Restore, Move, Size,
+Minimize, Maximize, Close), the buttons minimize, maximize and restore, and the title bar and the corner drag. The
+IDE keeps nothing of its own about where the box is (`land` asks D-Flat for its size), so the run, Find, Undo and the
+status bar work wherever it is, and a run comes back with it where it was.
+
+- **Close** (the system menu, Ctrl+F4, a double click on the control box) is File New: the program offered for saving
+  if it has changed, then an empty program in the same box. There is one program window, so it is never closed while
+  Basic runs.
+- **Ending Basic** asks in one place, when Basic's window closes: so Alt+F4 and Close on Basic's own system menu now
+  ask to save a changed program, as Exit (Alt+X) did; before, they ended Basic without asking.
+
+**The test** (`ob_ide`, case 26): the control box and the buttons, and Basic's two buttons; the system menu's six
+items; the box sized from the menu 20 columns narrower and 10 rows shorter and moved 5 right and 3 down by the
+keyboard; a line typed there, F5 and back with the box and the cursor where they were, Find and Undo; maximize fills
+Basic's window, restore puts it back; Close asks to save, and No leaves an empty program in the same box.
+
 ## 10. Questions for the owner
 
 1. **The shape:** an IDE program, `BASIC.APP`, typed `BASIC`, its title "OOBASIC IDE", running OOBASIC with a small
