@@ -519,7 +519,9 @@ Section 2's Utilities menu, Upcase and Statistics as designed, in `ide/utils.c` 
   `utils.c`'s dialog is held to having its page.
 
 **Times** (ob_ide, on the emulated OO-2, the machine's milliseconds): the item chosen to the table drawn 260-270 ms.
-Upcase and Statistics are within a key's time.
+Upcase and Statistics are within a key's time. In the Mac app (One Off Emulator 1.3.1 at ooe-6502 `cb8fd0e`, a card
+of oodos `6065e7c` with this branch), A in the Utilities menu to the table on the screen took 0.64-0.70 s, as a
+screenshot first showed it; a key in the table, 0.68-0.85 s.
 
 **Sizes** (`BASIC.map`, against the Makefile's oodos pin `f7ee2c5`, as section 13's): `CODE` **in use** 62,386 of
 65,536 (**added** 505, the menus' glue; 3,150 free); **`CODE6`** 15,730 in use (**added** 7,845, about twice section
