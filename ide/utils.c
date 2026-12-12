@@ -17,6 +17,9 @@
  * last), and gives the line numbers of the first and last numbered lines; of the lines the marked text is on, or of
  * the whole program. It says on COM1 "basic: statistics N lines, B bytes, F to L" ("none" for no numbered line).
  *
+ * For Window, Compare, D-Flat's (oodos's compare.c), the key it pairs lines by, a line's number, and the count of
+ * differences Basic shows on its status bar.
+ *
  * Written from what they do; nothing of FreeDOS Edit's.
  *
  * Copyright (c) 2024–2026 Jefferson J. Hunt. Released under the MIT License.
@@ -397,4 +400,60 @@ void ut_stats(WINDOW w)
         strcpy(said, "none\r\n");
     dfp_say(said);
     MessageBox("Statistics", stats_msg);
+}
+
+/* ---- Window, Compare: the key and the count ---- */
+
+unsigned ut_linekey(const char *line, unsigned *skip)
+{
+    unsigned i = 0, n = 0, d = 0;
+
+    while (line[i] == ' ' || line[i] == '\t')
+        i++;
+    while (line[i] >= '0' && line[i] <= '9' && n * 10UL + (unsigned)(line[i] - '0') <= 65529UL) {
+        n = n * 10 + (unsigned)(line[i++] - '0');
+        d++;
+    }
+    if (!d)
+        return CK_NONE;
+    while (line[i] == ' ' || line[i] == '\t')
+        i++;
+    *skip = i;
+    return n;
+}
+
+static char *put_num(char *s, unsigned n)
+{
+    char d[6];
+    int i = 0;
+
+    do {
+        d[i++] = (char)('0' + n % 10);
+        n /= 10;
+    } while (n);
+    while (i)
+        *s++ = d[--i];
+    *s = '\0';
+    return s;
+}
+
+void ut_comparetext(WINDOW w, char *s)
+{
+    unsigned count;
+    int d = CompareWhere(w, &count);
+
+    *s = '\0';
+    if (d == -2)
+        return;
+    if (count == 0)
+        strcpy(s, "No differences");
+    else if (d >= 0) {
+        strcpy(s, "Difference ");
+        s = put_num(s + 11, (unsigned)d + 1);
+        strcpy(s, " of ");
+        put_num(s + 4, count);
+    } else {
+        s = put_num(s, count);
+        strcpy(s, count == 1 ? " difference" : " differences");
+    }
 }

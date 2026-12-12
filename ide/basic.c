@@ -212,8 +212,21 @@ DEFMENU(BasicMenu)
         SELECTION( "~Save options", ID_SAVEOPTIONS, 0,     0 )
     ENDPOPDOWN
     /* The windows: prep_window fills the ID_WINDOW slots and finds them, and More windows after them, by their
-     * commands, not their places, so items may come before them. */
-    POPDOWN( "~Window", prep_window, "Choose or close the programs' windows (Alt+F6 the next)" )
+     * commands, not their places, so items may come before them. Above them D-Flat's arranging and Compare
+     * (oodos's arrange.c and compare.c), as EDIT has them: Cascade by A, as C is Close all's, and More windows by O,
+     * as M is Compare's. */
+    POPDOWN( "~Window", prep_window, "Arrange, compare, choose or close the programs' windows (Alt+F6 the next)" )
+        SELECTION( "Tile ~side by side",   ID_TILESIDE,    SHIFT_F4,        0 )
+        SELECTION( "Tile s~tacked",        ID_TILESTACK,   0,               0 )
+        SELECTION( "C~ascade",             ID_CASCADE,     0,               0 )
+        SEPARATOR
+        SELECTION( "Co~mpare...",          ID_COMPARE,     0,               0 )
+        SELECTION( "~Next difference",     ID_NEXTDIFF,    ALT_DN,          0 )
+        SELECTION( "~Previous difference", ID_PREVDIFF,    ALT_UP,          0 )
+        SELECTION( "Copy to the ~right",   ID_COPYTORIGHT, ALT_SHIFT_RIGHT, 0 )
+        SELECTION( "Copy to the ~left",    ID_COPYTOLEFT,  ALT_SHIFT_LEFT,  0 )
+        SELECTION( "~End compare",         ID_ENDCOMPARE,  0,               0 )
+        SEPARATOR
         SELECTION( "~Close all",    ID_CLOSEALL, 0,        0 )
         SEPARATOR
         SELECTION( NULL,            ID_WINDOW,   0,        0 )
@@ -340,7 +353,7 @@ static void show_status(void)
 
 static void paint_status(void)
 {
-    char pos[32], s[64];
+    char pos[56], s[64];
     const char *t;
     unsigned len = 0, end = 0, n, k;
     unsigned long v = 0;
@@ -362,6 +375,13 @@ static void paint_status(void)
         strcat(pos, "-");
     strcat(pos, "  Col ");
     addnum(pos, (unsigned long)editor->CurrCol + 1);
+    if (!*message && CompareOn) {      /* comparing: the count where a message would be, a message first */
+        ut_comparetext(editor, s);
+        n = strlen(s);
+        memmove(pos + n + 2, pos, strlen(pos) + 1);
+        memcpy(pos, s, n);
+        pos[n] = pos[n + 1] = ' ';
+    }
     n = strlen(message);
     k = strlen(pos);
     memset(s, ' ', 60);
@@ -1291,7 +1311,7 @@ static void open_file(void)
  * checked; more windows than slots, and the item after the slots (More windows) shown. */
 #define WINDOW_SLOTS 9
 static char window_items[WINDOW_SLOTS][26];
-static char more_windows[] = "~More windows...";
+static char more_windows[] = "M~ore windows...";
 
 static struct PopDown *window_slots(struct Menu *mnu, unsigned *slots)
 {
@@ -1310,13 +1330,15 @@ static void prep_window(void *w, struct Menu *mnu)
 {
     struct PopDown *slot;
     unsigned slots, n = 0, seq = 0;
+    int closeall, more;
     WINDOW p;
 
     (void)w;
     slot = window_slots(mnu, &slots);
     if (!slots)
         return;
-    mnu->Selection = 0;                 /* (Close all, unless the active window is listed) */
+    WindowMenuSlots(mnu, &closeall, &more);
+    mnu->Selection = closeall > 0 ? closeall : 0; /* (Close all, unless the active window is listed) */
     while ((p = by_seq(&seq)) != NULL) {
         if (n < slots) {
             strcpy(window_items[n], "~1. ");
@@ -1331,6 +1353,8 @@ static void prep_window(void *w, struct Menu *mnu)
         }
         n++;
     }
+    if (closeall > 0)                   /* Tile and Cascade dim with one window; Compare's items, D-Flat's */
+        PrepArrangeItems(mnu, closeall, (int)n);
     if (n < slots)
         slot[n].SelectionTitle = NULL;  /* (the menu ends at the first item with no title) */
     else if (slot[slots].ActionId == ID_MOREWINDOWS)
@@ -2454,6 +2478,15 @@ static int AppProc(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
         case ID_REPLACE:
             SendMessage(editor, COMMAND, p1, 0);
             break;
+        case ID_COMPARE:                /* D-Flat's (compare.c); then its count on the status bar, no message */
+        case ID_NEXTDIFF:
+        case ID_PREVDIFF:
+        case ID_COPYTORIGHT:
+        case ID_COPYTOLEFT:
+        case ID_ENDCOMPARE:
+            DefaultWndProc(wnd, msg, p1, p2);
+            say_status("");
+            break;
         case ID_EXIT:                   /* (CLOSE_WINDOW, above, asks) */
             return DefaultWndProc(wnd, msg, p1, p2);
         default:
@@ -2484,6 +2517,8 @@ int main(void)
     app = CreateWindow(APPLICATION, TITLE, 0, 0, -1, -1, &BasicMenu, NULL, AppProc,
                        MOVEABLE | SIZEABLE | HASBORDER | MINMAXBOX | HASSTATUSBAR);
     display_without_snowy();
+    CompareKeyed(ut_linekey, "Match lines by ~number:"); /* Compare pairs a program's lines by number, or not */
+    CompareOwnStatus = TRUE;            /* (its count laid out by paint_status, beside the line and column) */
     new_window();
     say_status("");
     dfp_say("basic: at text=");

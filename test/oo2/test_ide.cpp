@@ -20,7 +20,9 @@
  * colour schemes, Tabs, Save options and OPTIONS.TXT read at the start, with names it doesn't know and with none.
  * Then File, OODOS shell (milestone 3): EXIT back to the windows as they were, the shell's exit code and Pause, files
  * changed in the shell asked about, and the shell run again and again. Then the Utilities menu's ASCII table, its
- * grid, its ways of choosing and Enter's CHR$(n), and the Edit menu's Upcase and Statistics (milestone 4).
+ * grid, its ways of choosing and Enter's CHR$(n), and the Edit menu's Upcase and Statistics (milestone 4). Then the
+ * Window menu's Tile and Cascade and Compare (milestone D, D-Flat's): two programs compared by number, stepped
+ * through and copied each way, a renumbered copy by text, and one, two and three windows tiled and cascaded.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
  * The card is idecard.img (tests.cmake): the shell, OOBASIC.816 and BASIC.APP in SYSTEM:/System/Commands, the demo
@@ -38,6 +40,7 @@
 #include "fs_rig.h"
 #include "usb_card.h"
 
+#include <algorithm>
 #include <cctype>
 #include <cstdint>
 #include <cstdio>
@@ -2740,7 +2743,7 @@ TEST(the_window_menu_lists_the_windows_and_more_windows_lists_them_all)
 
     m.with(U_LALT, U_W);
     m.find("More windows...", 2, 5000);
-    m.key(0x10); // M
+    m.key(U_O); // (its letter: M is Compare's)
     const bool box = m.wait([&] { // (the dialog's title; the status bar's row may say "windows" too)
         for (unsigned y = 2; y < ROWS - 1; ++y)
             if (m.row(y).find("WINDOWS") != std::string::npos)
@@ -3670,6 +3673,271 @@ TEST(statistics_count_the_program_and_the_marked_lines)
     CHECK(said_line(m, "basic: statistics ") == "3 lines, 27 bytes, 10 to 20");
     m.find("Bytes as saved:  27", 2);
     m.type("\r");
+}
+
+// Window's arranging and Compare (oodos's D-Flat, arrange.c and compare.c; docs/basic-ide-2.8.md, milestone D). Two
+// windows side by side: the left's frame in column 1, its text from 2; the right's frame in 40, its text from 41. A
+// repaint of both windows takes the machine some hundreds of milliseconds, so each check waits for what it looks for.
+
+namespace
+{
+    constexpr uint8_t K_M = 0x10, K_E = 0x08, K_LEFT = 0x50, K_HOME = 0x4A;
+    constexpr unsigned LX = 1, RX = 40; // the two windows' left frames, side by side
+
+    /// Row y's text in a window whose frame is in column fx (its text from fx + 1, `w` columns), blanks dropped.
+    std::string wtext(Ide &m, unsigned fx, unsigned y, unsigned w = 37)
+    {
+        std::string l = m.row(y).substr(fx + 1, w);
+        l.erase(l.find_last_not_of(' ') + 1);
+        return l;
+    }
+    /// `ok()` holds within 5 s; the screen and `what` said if it never does.
+    template <typename F> bool until_seen(Ide &m, const char *what, F ok)
+    {
+        const bool got = m.wait(ok, 5000);
+        if (!got)
+        {
+            std::printf("  never: %s\n", what);
+            m.dump();
+        }
+        return got;
+    }
+    /// The status bar's count is n: "n differences", "1 difference", or "Difference i of n" with the cursor in one.
+    bool count_is(Ide &m, unsigned n)
+    {
+        const std::string a = " " + std::to_string(n) + " DIFFERENCE", b = " OF " + std::to_string(n) + " ";
+        return until_seen(m, "the count on the status bar", [&] {
+            const std::string r = m.status();
+            return r.find(a) != std::string::npos || r.find(b) != std::string::npos;
+        });
+    }
+    /// A window's text rows, frame in column fx, from its first to the first empty one.
+    std::vector<std::string> wlines(Ide &m, unsigned fx)
+    {
+        std::vector<std::string> v;
+        for (unsigned y = EDIT_Y; y < ROWS - 2; ++y)
+        {
+            const std::string l = wtext(m, fx, y);
+            if (l.empty())
+                break;
+            v.push_back(l);
+        }
+        return v;
+    }
+    bool is_corner(uint8_t c) { return c == 0xC9 || c == 0xBB || c == 0xDA || c == 0xBF; }
+    /// Window, Compare...: the dialog up, its "Match lines by number" box `on` or not, then OK; the count n shown.
+    void compare(Ide &m, bool number, unsigned n)
+    {
+        m.with(U_LALT, U_W);
+        m.find("Tile side by side", 2);
+        m.key(K_M);
+        const unsigned box = m.find("Match lines by number:", 2);
+        m.rig.run_for(ms(500)); // (the dialog's focus set)
+        const bool on = m.row(box).find("[X]") != std::string::npos;
+        if (on != number)
+        {
+            m.with(U_LALT, U_N);
+            CHECK(m.row_has(box, number ? "[X]" : "[ ]"));
+        }
+        m.frame(number ? "compare-dialog" : "compare-dialog-by-text");
+        m.key(U_ENTER);
+        REQUIRE(count_is(m, n));
+    }
+} // namespace
+
+// 53. Compare by line number: two programs, the second (on the left) the first with line 20 changed, a line 35 put
+// in and line 60 taken out. The dialog's "Match lines by number" box is on at first. The two side by side, the
+// count on the status bar; 20 marked changed on both sides, in cyan; 35 put in on the left, in green, its place on
+// the right; 60 only on the right; the lines alike plain. Alt+Down through the three, the count saying which, the
+// last staying; Alt+Up back. Alt+Shift+Right copies 20 to the right; one Ctrl+Z there takes it back; from the right,
+// Alt+Shift+Left copies 60 to the left; one Ctrl+Z there takes that back. End compare takes the marks and the count
+// away. Guards Basic's Window menu reaching D-Flat's compare, its key (the numbers), its count beside the line and
+// column, and the keys each way.
+TEST(compare_by_number_marks_steps_through_and_copies_each_way)
+{
+    Ide m;
+    m.start();
+    const std::vector<std::string> one = {"10 A", "20 B", "30 C", "40 D", "50 E", "60 F", "70 G"},
+                                   two = {"10 A", "20 X", "30 C", "35 NEW", "40 D", "50 E", "70 G"};
+    m.program(one);
+    m.with(U_LCTRL, U_N);
+    REQUIRE(m.row_blank(EDIT_Y));
+    m.program(two);
+    m.with(U_LCTRL, K_HOME);
+    compare(m, true, 3);
+    CHECK(m.status_has("3 differences  * Line 10  Col 1"));
+    const unsigned y20 = EDIT_Y + 1, y35 = EDIT_Y + 3, y60 = EDIT_Y + 5;
+    CHECK(until_seen(m, "the two side by side, the second on the left", [&] {
+        return wtext(m, LX, EDIT_Y) == "10 A" && wtext(m, LX, y35) == "35 NEW" && wtext(m, RX, y60) == "60 F" &&
+               m.ch(RX, y20) == '*';
+    }));
+    m.frame("compare-by-number");
+    CHECK(m.ch(LX, y20) == '*');
+    CHECK((m.attr(LX + 2, y20) >> 4) == 3 && (m.attr(RX + 2, y20) >> 4) == 3); // cyan: changed
+    CHECK(m.ch(LX, y35) == '+');
+    CHECK((m.attr(LX + 2, y35) >> 4) == 2); // green: only on the left
+    CHECK(m.ch(RX, y35) == '^');            // (40 D, the line after its place)
+    CHECK(m.ch(RX, y60) == '+');
+    CHECK((m.attr(RX + 2, y60) >> 4) == 2);
+    CHECK(m.ch(LX, y60 + 1) == '^'); // (70 G)
+    for (unsigned y : {EDIT_Y, EDIT_Y + 2u})
+    {
+        CHECK(m.ch(LX, y) != '*' && m.ch(LX, y) != '+' && m.ch(LX, y) != '^');
+        CHECK((m.attr(LX + 2, y) >> 4) != 3 && (m.attr(LX + 2, y) >> 4) != 2);
+    }
+
+    const char *at[] = {"Difference 1 of 3  * Line 20", "Difference 2 of 3  * Line 35", "Difference 3 of 3  * Line 70"};
+    for (const char *s : at)
+    {
+        m.with(U_LALT, U_DOWN);
+        CHECK(m.status_has(s));
+    }
+    m.with(U_LALT, U_DOWN); // past the last: it stays
+    m.rig.run_for(ms(500));
+    CHECK(m.status_has(at[2]));
+    m.with(U_LALT, U_UP);
+    CHECK(m.status_has(at[1]));
+    m.with(U_LALT, U_UP);
+    CHECK(m.status_has(at[0]));
+
+    // 20 copied to the right, and taken back there by one Ctrl+Z
+    m.with2(U_LALT, U_LSHIFT, U_RIGHT);
+    CHECK(until_seen(m, "20 X copied to the right", [&] { return wtext(m, RX, y20) == "20 X"; }));
+    CHECK(count_is(m, 2));
+    m.frame("compare-copied-right");
+    m.with(U_LALT, U_F6);
+    m.with(U_LCTRL, U_Z);
+    CHECK(until_seen(m, "the copy taken back", [&] { return wtext(m, RX, y20) == "20 B"; }));
+    CHECK(count_is(m, 3));
+    CHECK(wtext(m, LX, y20) == "20 X");
+
+    // from the right: to 60 (the third), copied to the left, and taken back there
+    m.with(U_LALT, U_DOWN);
+    m.with(U_LALT, U_DOWN);
+    CHECK(m.status_has("Difference 3 of 3  * Line 60"));
+    m.with2(U_LALT, U_LSHIFT, K_LEFT);
+    // (the left scrolled so its 60 is level with the right's: its rows read whole)
+    const std::vector<std::string> merged = {"20 X", "30 C", "35 NEW", "40 D", "50 E", "60 F", "70 G"},
+                                   unmerged = {"20 X", "30 C", "35 NEW", "40 D", "50 E", "70 G"};
+    CHECK(until_seen(m, "60 F copied to the left", [&] {
+        const auto l = wlines(m, LX);
+        return l.size() >= merged.size() && std::equal(merged.begin(), merged.end(), l.end() - merged.size());
+    }));
+    CHECK(count_is(m, 2));
+    m.with(U_LALT, U_F6);
+    m.with(U_LCTRL, U_Z);
+    CHECK(until_seen(m, "the copy to the left taken back", [&] {
+        const auto l = wlines(m, LX);
+        return l.size() >= unmerged.size() && std::equal(unmerged.begin(), unmerged.end(), l.end() - unmerged.size());
+    }));
+    CHECK(count_is(m, 3));
+
+    // End compare: the marks and the count gone, the texts kept
+    m.with(U_LALT, U_W);
+    m.find("End compare", 2);
+    m.key(K_E);
+    CHECK(until_seen(m, "the marks gone", [&] {
+        for (unsigned y = EDIT_Y; y < EDIT_Y + 8; ++y)
+            for (unsigned x : {LX, RX})
+                if (m.ch(x, y) == '*' || m.ch(x, y) == '+' || m.ch(x, y) == '^')
+                    return false;
+        return m.status().find("DIFFERENCE") == std::string::npos;
+    }));
+    m.frame("compare-ended");
+    const auto l = wlines(m, LX), r = wlines(m, RX);
+    CHECK(std::find(l.begin(), l.end(), "20 X") != l.end());
+    CHECK(std::find(r.begin(), r.end(), "20 B") != r.end());
+}
+
+// 54. Compare by text: a program and a renumbered copy of it (10 to 40 as 100 to 130, its GOTO's target too). With
+// "Match lines by number" off, the numbers are set aside: one difference, the GOTO's line, against its partner. Compare
+// again, the box on: every line differs by its number, one block of four. Guards the key's characters left out by
+// text, the box's choice reaching the matching, and Compare again.
+TEST(compare_by_text_matches_a_renumbered_copy_line_for_line)
+{
+    Ide m;
+    m.start();
+    m.program({"10 PRINT 1", "20 PRINT 2", "30 GOTO 10", "40 END"});
+    m.with(U_LCTRL, U_N);
+    REQUIRE(m.row_blank(EDIT_Y));
+    m.program({"100 PRINT 1", "110 PRINT 2", "120 GOTO 100", "130 END"});
+    m.with(U_LCTRL, K_HOME);
+    compare(m, false, 1);
+    CHECK(until_seen(m, "only the GOTO's line marked", [&] {
+        return m.ch(LX, EDIT_Y + 2) == '*' && m.ch(RX, EDIT_Y + 2) == '*' && m.ch(LX, EDIT_Y + 1) != '*' &&
+               m.ch(RX, EDIT_Y + 3) != '*';
+    }));
+    m.frame("compare-by-text");
+    compare(m, true, 1);
+    CHECK(until_seen(m, "every line marked", [&] {
+        for (unsigned y = EDIT_Y; y < EDIT_Y + 4; ++y)
+            if (m.ch(LX, y) != '*' || m.ch(RX, y) != '*')
+                return false;
+        return true;
+    }));
+}
+
+// 55. Tile and Cascade with one, two and three windows. One: Shift+F4 leaves it filling Basic's window. Two: Shift+F4
+// sets them side by side (39 columns each), the active one at the left; again, stacked (13 and 14 rows). Three: Tile
+// side by side, 26 columns each; Tile stacked, 9 rows each; Cascade, each a row lower and two columns right, the
+// active one in front. Guards the menu's items and Shift+F4 reaching D-Flat's arranging from Basic.
+TEST(tile_and_cascade_one_two_and_three_windows)
+{
+    Ide m;
+    m.start();
+    m.program({"10 REM ONE"});
+    m.with(U_LSHIFT, U_F4);
+    m.rig.run_for(ms(500));
+    CHECK(is_corner(m.ch(1, 2)) && is_corner(m.ch(78, 2)));
+    CHECK(!is_corner(m.ch(39, 2)) && !is_corner(m.ch(40, 2)));
+    CHECK(wtext(m, 1, EDIT_Y, 76) == "10 REM ONE");
+
+    m.with(U_LCTRL, U_N);
+    REQUIRE(m.row_blank(EDIT_Y));
+    m.program({"10 REM TWO"});
+    m.with(U_LSHIFT, U_F4);
+    CHECK(until_seen(m, "two side by side", [&] {
+        return is_corner(m.ch(1, 2)) && is_corner(m.ch(39, 2)) && is_corner(m.ch(40, 2)) &&
+               is_corner(m.ch(78, 2)) && wtext(m, 1, EDIT_Y) == "10 REM TWO" && wtext(m, 40, EDIT_Y) == "10 REM ONE";
+    }));
+    m.frame("tile-two-side-by-side");
+    m.with(U_LSHIFT, U_F4);
+    CHECK(until_seen(m, "two stacked", [&] {
+        return is_corner(m.ch(1, 2)) && is_corner(m.ch(1, 15)) && is_corner(m.ch(78, 15)) &&
+               wtext(m, 1, EDIT_Y, 76) == "10 REM TWO" && wtext(m, 1, 16, 76) == "10 REM ONE";
+    }));
+
+    m.with(U_LCTRL, U_N);
+    REQUIRE(m.row_blank(EDIT_Y));
+    m.program({"10 REM THREE"});
+    auto window_item = [&](uint8_t letter) {
+        m.with(U_LALT, U_W);
+        m.find("Tile side by side", 2);
+        m.key(letter);
+    };
+    window_item(U_S);
+    CHECK(until_seen(m, "three side by side", [&] {
+        for (unsigned x : {1u, 26u, 27u, 52u, 53u, 78u})
+            if (!is_corner(m.ch(x, 2)))
+                return false;
+        std::set<std::string> others = {wtext(m, 27, EDIT_Y, 24), wtext(m, 53, EDIT_Y, 24)};
+        return wtext(m, 1, EDIT_Y, 24) == "10 REM THREE" &&
+               others == std::set<std::string>{"10 REM ONE", "10 REM TWO"};
+    }));
+    m.frame("tile-three-side-by-side");
+    window_item(0x17); // T
+    CHECK(until_seen(m, "three stacked", [&] {
+        for (unsigned y : {2u, 11u, 20u})
+            if (!is_corner(m.ch(1, y)) || !is_corner(m.ch(78, y)))
+                return false;
+        return wtext(m, 1, EDIT_Y, 76) == "10 REM THREE";
+    }));
+    window_item(U_A);
+    CHECK(until_seen(m, "three cascaded, the active one in front", [&] {
+        return is_corner(m.ch(1, 2)) && is_corner(m.ch(3, 3)) && m.ch(5, 4) == 0xC9 &&
+               wtext(m, 5, 5, 60) == "10 REM THREE";
+    }));
+    m.frame("cascade-three");
 }
 
 int main()
