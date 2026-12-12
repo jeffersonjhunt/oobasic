@@ -28,8 +28,11 @@
  * line after a numbered one, when Enter is pressed at its end, with the number plus RENUM's step (or half way to the
  * next line's number, if that is nearer; none if there is no number between). The Edit menu is D-Flat's Undo and
  * Redo of many steps (Ctrl+Z, Ctrl+Y; the sort and Renumber each one step) and its clipboard, also on Ctrl+X, Ctrl+C
- * and Ctrl+V; the Search menu D-Flat's Find, Find next and Replace, and Go to line (Ctrl+G), which asks for a BASIC
- * line number. Options, Display... is D-Flat's choice of three colour schemes (Color, Mono, Reverse); Insert (Ins)
+ * and Ctrl+V, then Upcase (the marked text, or the cursor's line, in upper case as OOBASIC lists it: strings, remarks
+ * and DATA's items as they are; one step) and Statistics (the lines, the bytes as saved, the first and last line
+ * numbers); Utilities, ASCII table... is a dialog of the 256 characters, whose Enter puts CHR$(n) in at the cursor
+ * (these three utils.c's, in a code bank of their own; docs/basic-ide-2.8.md, section 2); the Search menu is
+ * D-Flat's Find, Find next and Replace, and Go to line (Ctrl+G), which asks for a BASIC line number. Options, Display... is D-Flat's choice of three colour schemes (Color, Mono, Reverse); Insert (Ins)
  * switches every window between insert and overtype; Tabs sets the Tab key's step (2, 4, 6 or 8 columns); Save options
  * writes them, with Auto numbers and Renumber's step, to OPTIONS.TXT in the bundle, which Basic reads as it starts
  * (docs/basic-ide-2.8.md, section 3). File, OODOS shell runs OODOS's shell as Run runs OOBASIC, Basic waiting with
@@ -56,7 +59,8 @@
  * ms, OOBASIC C ms" (tm_ms's; "the shell C ms" for the shell), "basic: shell" before the shell and "basic: shell code
  * C how H" (or "basic: shell error E") after it, "basic: changed NAME? yes" or "no" for each file changed meanwhile,
  * "basic: gone NAME" for one no longer there, and "basic: loaded again PATH (N bytes)", "basic: renumbered N lines"
- * and "basic: undefined line R in L" for each reference to a line not there, "basic: options from PATH (N bytes)"
+ * and "basic: undefined line R in L" for each reference to a line not there, "basic: statistics N lines, B bytes, F
+ * to L" (utils.c's) for Statistics, "basic: options from PATH (N bytes)"
  * when it reads OPTIONS.TXT and "basic: options saved PATH (N bytes)" when it writes it, and "basic: done" as it ends.
  *
  * Its file handling starts from oodos's DFEDIT (oodos2/dflat/demo/dfedit.c, MIT), whose own followed MemoPad's.
@@ -68,6 +72,7 @@
 #include "dflat.h"
 #include "os.h"
 #include "renum.h"
+#include "utils.h"
 
 char DFlatApplication[] = "BASIC";
 
@@ -109,6 +114,9 @@ char DFlatApplication[] = "BASIC";
 #define ID_CONTENTS (ID_INPUTTEXT + 12)     /* (D-Flat's menu bar keeps ID_HELP for itself) */
 #define ID_TIDYNO   (ID_INPUTTEXT + 13)     /* the tidy question's No, and the save question's */
 #define ID_CLOSE    (ID_INPUTTEXT + 14)     /* File, Close */
+#define ID_UPCASE   (ID_INPUTTEXT + 15)     /* Edit, Upcase */
+#define ID_STATS    (ID_INPUTTEXT + 16)     /* Edit, Statistics... */
+#define ID_ASCII    (ID_INPUTTEXT + 17)     /* Utilities, ASCII table... */
 
 #ifndef SHIFT_F1
 #define SHIFT_F1    (212 + OFFSET)          /* the port's code for Shift+F1 (oo2input.c), which keys.h doesn't name */
@@ -174,6 +182,9 @@ DEFMENU(BasicMenu)
         SELECTION( "~Copy",       ID_COPY,       CTRL_INS,  0 )
         SELECTION( "~Paste",      ID_PASTE,      SHIFT_INS, 0 )
         SELECTION( "~Delete",     ID_DELETETEXT, DEL,       0 )
+        SEPARATOR
+        SELECTION( "Upc~ase",     ID_UPCASE,     0,         0 )
+        SELECTION( "~Statistics...", ID_STATS,   0,         0 )
     ENDPOPDOWN
     POPDOWN( "~Search", NULL, "Find and replace text, go to a line" )
         SELECTION( "~Find...",       ID_SEARCH,     CTRL('F'), 0 )
@@ -189,6 +200,9 @@ DEFMENU(BasicMenu)
         SEPARATOR
         SELECTION( "Re~number...",  ID_RENUM,   0,         0 )
         SELECTION( "~Auto numbers", ID_AUTO,    0,         TOGGLE )
+    ENDPOPDOWN
+    POPDOWN( "~Utilities", NULL, "The ASCII table: each character's code, CHR$(n) put in" )
+        SELECTION( "~ASCII table...", ID_ASCII, 0,         0 )
     ENDPOPDOWN
     POPDOWN( "~Options", prep_options, "The colours, insert or overtype, the tab stops; saved for the next start" )
         SELECTION( "~Display...",   ID_DISPLAY, 0,         0 )
@@ -2026,6 +2040,40 @@ static void about(void)
                "port from OODOS (MIT): DFLAT.TXT.");
 }
 
+/* ---- the utilities (docs/basic-ide-2.8.md, section 2; utils.c) ---- */
+
+/* Utilities, ASCII table...: the character chosen put in at the cursor as CHR$(n), one step of Undo. */
+static void ascii_table(void)
+{
+    char s[12];
+    int c = ut_ascii(app);
+
+    if (c < 0)
+        return;
+    strcpy(s, "CHR$(");
+    addnum(s, (unsigned long)c);
+    strcat(s, ")");
+    if ((c = ut_insert(editor, s)) < 0)
+        say_status("No room in the program for it");
+    else
+        land(editor->CurrLine, c);
+}
+
+/* Edit, Upcase: the marked text, or the cursor's line, in upper case as OOBASIC lists it; how many letters said. */
+static void upcase(void)
+{
+    char msg[40];
+    unsigned n = ut_upcase(editor);
+
+    *msg = '\0';
+    if (n) {
+        addnum(msg, n);
+        strcat(msg, n == 1 ? " letter put in upper case" : " letters put in upper case");
+    } else
+        strcpy(msg, "Nothing to put in upper case");
+    say_status(msg);
+}
+
 /* ---- the options (docs/basic-ide-2.8.md, section 3) ---- */
 
 /* OPTIONS.TXT in the bundle, Basic's own: a NAME=value a line, each ended by CR LF; the colour scheme (D-Flat's
@@ -2385,6 +2433,15 @@ static int AppProc(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
             break;
         case ID_ABOUT:
             about();
+            break;
+        case ID_ASCII:
+            ascii_table();
+            break;
+        case ID_UPCASE:
+            upcase();
+            break;
+        case ID_STATS:
+            ut_stats(editor);
             break;
         case ID_UNDO:
         case ID_REDO:
