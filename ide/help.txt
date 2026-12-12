@@ -18,6 +18,7 @@ OOBASIC IDE help: contents
    {Several programs|Programs}                 {Using help|HelpHelp}
    {Checking and renumbering|Line tools}         {The index|HelpIndex}
    {The IDE's messages|IDE messages}             {Options}
+   {The OODOS shell|ID_DOS}
 
  BASIC, by topic
    {Program lines|Lines}                    {Screen and keyboard}
@@ -93,6 +94,10 @@ The OOBASIC IDE
 
  The Options menu chooses the colours, insert or overtype and
  the tab stops, and saves them for the next time ({Options}).
+
+ File, OODOS shell gives OODOS's prompt for a while, the IDE
+ waiting with every program as it is; EXIT comes back
+ ({The OODOS shell|ID_DOS}).
 
  See also: {Keys|KeysHelp}  {The menus|Menus}  {Messages|IDE messages}
 
@@ -221,6 +226,11 @@ The IDE's messages
                          next key
  Options saved           (Save options) in OPTIONS.TXT, for the
                          next time the IDE starts
+ Back from the OODOS shell   EXIT ended the shell
+ The shell ended with exit code N   EXIT N ended it
+ The shell was ended by Break   Pause ended the shell
+ The OODOS shell couldn't be run   SHELL.816 is missing, or
+                         there was no room for it
 
  See also: {Checking and renumbering|Line tools}  {Running a program|Running}  {Errors}
 
@@ -267,7 +277,7 @@ The menus
  what it does.
 
  File     {New|ID_NEW}  {Open|ID_OPEN}  {Save|ID_SAVE}  {Save as|ID_SAVEAS}  {Close|ID_CLOSE}
-          {Exit|ID_EXIT}
+          {OODOS shell|ID_DOS}  {Exit|ID_EXIT}
  Edit     {Undo|ID_UNDO}  {Redo|ID_REDO}  {Cut|ID_CUT}  {Copy|ID_COPY}  {Paste|ID_PASTE}  {Delete|ID_DELETETEXT}
  Search   {Find|ID_SEARCH}  {Find next|ID_SEARCHNEXT}  {Replace|ID_REPLACE}  {Go to line|ID_GOTOLINE}
  Run      {Run|ID_RUN}  {Last error|ID_LASTERR}  {Check lines|ID_CHECK}  {Renumber|ID_RENUM}
@@ -318,6 +328,29 @@ File, Close (Ctrl+F4)
  was saved, the IDE asks first whether to save it
  ({Save the program?|SaveDB}). Closing the last window leaves a
  new, untitled one.
+
+<ID_DOS>
+File, OODOS shell
+ Gives OODOS's prompt, as the IDE gives OOBASIC the screen for a
+ run: the IDE waits, every window as it is. Type commands as at
+ any prompt (DIR, COPY, EDIT, another program); type EXIT to come
+ back. The windows, their programs, the cursor and Undo are as
+ they were. The shell starts in the IDE's current folder, the
+ one the Open and Save as dialogs went to last.
+
+ Nothing is saved first. A program changed in the IDE isn't yet
+ on the card: save it before another program reads it, and
+ before REBOOT or MONITOR, which leave the IDE too.
+
+ Back, the IDE looks at each window's file. One changed on the
+ card meanwhile (by EDIT, COPY, or a program) is asked about
+ ({Changed outside Basic|ChangedDB}); one deleted is said, and
+ its text kept, so Save writes it again.
+
+ EXIT N ends the shell with the exit code N, which the status
+ bar says. Pause (Break) ends the shell too.
+
+ See also: {IDE messages}  {Several programs|Programs}
 
 <ID_EXIT>
 File, Exit (Alt+X)
@@ -605,6 +638,20 @@ Tidy the program?
  Cancel (Esc)  neither runs nor saves.
 
  See also: {Checking and renumbering|Line tools}  {ID_RUN}  {ID_SAVE}
+
+<ChangedDB>
+Changed outside Basic
+ Asked when the IDE comes back from the OODOS shell, for each
+ window whose file was changed on the card meanwhile: its time
+ or its length is no longer as the IDE read or saved it. The
+ window is brought to the front first.
+
+ Yes (Y)     loads the file again into the window. Ctrl+Z gives
+             back the text the window had.
+ No (N, Esc) keeps the window's text, marked * as changed: Save
+             writes it over the file.
+
+ See also: {The OODOS shell|ID_DOS}
 
 <SaveDB>
 Save the program?
@@ -2411,7 +2458,8 @@ KILL statement
    10 KILL "OLD.BAS"
 
  On the OO-2: name$ may be a path, and may hold * and ?, which
- delete every file that matches.
+ delete every file that matches. In the IDE, the OODOS shell's
+ DELETE deletes files too ({The OODOS shell|ID_DOS}).
 
  See also: {NAME}  {FILES}  {RMDIR}  {Files|Disk files}
 
