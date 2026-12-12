@@ -486,3 +486,47 @@ now), **added** 1,960 (about twice section 7's estimate again: the check, its qu
 step); the data segment 46,649 in use (1,751 added, most of it the question's dialog), 18,886 free; `LIBCODE` and
 `CODE2` to `CODE6` unchanged. On the card `COMMAND.816` is 368,939 bytes (4,065 added) and `BASIC.HLP` 112,884 (1,373
 added). Each window's note of its file adds 14 bytes.
+
+## 14. Milestone 4, as built (`feat/ide-utilities`)
+
+Section 2's Utilities menu, Upcase and Statistics as designed, in `ide/utils.c` (compiled into `CODE6`, beside
+`renum.c`, section 7), with these choices made in the building, for the owner to judge at the candidate:
+
+- **The menus:** Utilities, between Run and Options, has one item, ASCII table (letter A). Edit gains, after a
+  separator, Upcase (letter A: U is Undo's) and Statistics (letter S). Calendar is left out, as decided.
+- **The ASCII table:** a dialog of 22 rows by 56 columns, centred: column numbers 0-15 across the top, each row's first
+  code down the left, the 256 characters in the console's font, the chosen one in reverse, and below the grid the
+  chosen code as `65  &H41  CHR$(65)`. It has no buttons: its last line says "Enter or a double click puts CHR$(n) in;
+  Esc closes". The arrows, Home and End (the row's first and last), PgUp and PgDn (the column's top and bottom), a
+  printable key (that character) and a click choose; Enter or a double click puts `CHR$(n)` in at the cursor as one Undo step, the cursor
+  after it; Esc puts nothing in; F1 gives its help page. It opens on the last character chosen (`A` the first time).
+  The characters D-Flat's `wputs` takes for its own (0, its tab and form feed marks, its colour codes) are written one
+  by one with `wputch`, so all 256 show. A program already at the editor's limit (`MAXTEXTLEN`) gets "No room in the program
+  for it".
+- **Upcase:** the marked lines (from the start of the first), or the cursor's line with none marked. A line is read as
+  OOBASIC's CRUNCH reads it: a keyword followed by a letter, digit or "." is part of a name (except `FN` and `USR`), so
+  only what LIST would show in capitals changes; strings, what follows `REM` or `'`, and `DATA`'s items (to a ":"
+  outside quotes) are kept. The status bar says "N letters put in upper case" or "Nothing to put in upper case"; one
+  Undo step, the cursor left where it was.
+- **Statistics:** a message box: "The whole program" or "The lines marked", the lines, the bytes as saved (CR LF
+  counted at each line's end, said in the box) and the first and last line numbers (by place, so an unsorted program
+  says its first and last lines'; "none" without numbers). The whole program's trailing empty lines aren't counted,
+  as Save doesn't write them; a block counts each line it touches, less its last when marked only to that line's
+  start. COM1 says `basic: statistics N lines, B bytes, F to L`, for the tests.
+- **Help:** pages for Upcase (`ID_UPCASE`), Statistics (`ID_STATS`), the item (`ID_ASCII`) and the dialog (`AsciiDB`,
+  its keys and the characters PRINT acts on: 7, 9 to 13 and 28 to 31); the contents, the menus' page, the IDE's page
+  and its messages name them; `CHR$` and `ASC` link to the table. `help.py` now reads more than one C file, so
+  `utils.c`'s dialog is held to having its page.
+
+**Times** (ob_ide, on the emulated OO-2, the machine's milliseconds): the item chosen to the table drawn 260-270 ms.
+Upcase and Statistics are within a key's time.
+
+**Sizes** (`BASIC.map`, against the Makefile's oodos pin `f7ee2c5`, as section 13's): `CODE` **in use** 62,386 of
+65,536 (**added** 505, the menus' glue; 3,150 free); **`CODE6`** 15,730 in use (**added** 7,845, about twice section
+7's estimate, as before: the table's drawing and its keys and mouse, Upcase's reading of a line, Statistics; 49,806
+free); the data segment 48,482 in use (1,833 added: the dialog, the menus, the messages), 17,053 free; `LIBCODE` and
+`CODE2` to `CODE5` unchanged. On the card `COMMAND.816` is 380,251 bytes (11,312 added) and `BASIC.HLP` 115,261
+(2,377 added). Built on oodos main (`6065e7c`), where D-Flat is larger, the same code adds the same: `CODE` 58,033 in
+use, `CODE6` 15,730, the data segment 52,533; `COMMAND.816` 413,258 bytes, `BASIC.HLP` 129,206.
+
+**Left out:** Calendar (decided), and a Downcase (EDIT has none for BASIC either; not asked).
