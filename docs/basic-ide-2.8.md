@@ -532,3 +532,40 @@ free); the data segment 48,482 in use (1,833 added: the dialog, the menus, the m
 use, `CODE6` 15,730, the data segment 52,533; `COMMAND.816` 413,258 bytes, `BASIC.HLP` 129,206.
 
 **Left out:** Calendar (decided), and a Downcase (EDIT has none for BASIC either; not asked).
+
+## 15. Milestone D (Compare), as built (`feat/ide-compare`)
+
+oodos's `hw/future/dflat-compare.md` (sections 1 and 2, milestone D): D-Flat's Tile, Cascade and Compare in Basic's
+Window menu, Basic giving Compare its key, the line's number. It needed two things D-Flat's milestone B hadn't built,
+added first in oodos (`feat/dflat-compare-key`, `dflat-compare.md` section 13): `CompareKeyed`, the program's key for
+a line and the dialog's box for it, and `CompareWhere` with `CompareOwnStatus`, so Basic lays out the count itself. The
+choices made in the building, for the owner to judge at the candidate:
+
+- **The Window menu,** as EDIT's: Tile side by side (Shift+F4; again, stacked), Tile stacked, Cascade (A), a
+  separator, Compare... (M), Next difference (Alt+Down), Previous difference (Alt+Up), Copy to the right
+  (Alt+Shift+Right), Copy to the left (Alt+Shift+Left), End compare, a separator, then Close all and the windows as
+  milestone 1 has them. `prep_window` finds Close all by its command (`WindowMenuSlots`) and lets D-Flat's
+  `PrepArrangeItems` dim Tile and Cascade with one window and the compare's items outside a compare. **More windows'
+  letter is now O** (`M~ore windows...`): M is Compare's, as in EDIT (where D-Flat's own "~More Windows..." is never
+  reached by its letter, the first M taking it).
+- **The key:** a line's number, the digits after any blanks (to 65529, as `RENUM` reads them), and the blanks after
+  it its characters (`ut_linekey`, `utils.c`). The dialog's box is "Match lines by number", on at first and kept until
+  Basic ends: on, lines are paired by number; off, matched by their text with the numbers left out, for a renumbered
+  copy. A changed line next to one put in or taken out is one block marked changed on both sides, as D-Flat's
+  differences are blocks between alike lines.
+- **The status bar:** while the active window is one of the two compared, "Difference 2 of 5", "5 differences" or
+  "No differences" takes the message's place before the `*`, Line and Col; a message, while there is one, comes first
+  (until the next key). Compare's commands clear the message, so the count shows at once.
+- **Copying** is D-Flat's: one step of Undo in the window that takes the lines; Basic adds nothing. On a Mac,
+  Option+Shift+Left and Right reach the machine as Alt+Shift since ooe-6502 `c736636`.
+- **Help:** a page for each of the nine items, the Compare dialog (`CompareDB`, now among `help.py`'s D-Flat dialogs)
+  and a topic, "Comparing programs"; the menus' page, the IDE's, the keys and the messages name them. The menus' page
+  links Compare's items through the topic, as D-Flat's help box holds 50 links a page.
+- **The title** stays "Basic 1.0" (milestone 5 names the version).
+
+**Sizes** (`BASIC.map`, both built on oodos `feat/dflat-compare-key` against the same at main `fb7d0b9` for the base):
+see the table below, the figures **added** and **in use** of each bank.
+
+**Left out:** linked scrolling without a compare, as decided; and the User's Guide's BASIC chapter, which still
+describes Basic 1.0's one window (milestone 5 brings it to Basic 2.0, these menus with it).
+

@@ -22,4 +22,12 @@ unsigned ut_upcase(WINDOW w);
  * lines the marked text is on, or of the whole program if none is marked. */
 void ut_stats(WINDOW w);
 
+/* Window, Compare (oodos's D-Flat, compare.c): a line's key, its number (the digits after any blanks, up to 65529),
+ * or CK_NONE; *skip the characters the number and the blanks after it take. Given to CompareKeyed. */
+unsigned ut_linekey(const char *line, unsigned *skip);
+
+/* The compare's words for program window `w` in `s` (at least 24 bytes): "Difference 2 of 5", "5 differences" or "No
+ * differences"; "" if `w` isn't one of the two compared. */
+void ut_comparetext(WINDOW w, char *s);
+
 #endif

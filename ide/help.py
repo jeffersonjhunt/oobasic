@@ -35,7 +35,8 @@ ALIAS = {"GO TO": "GOTO", "SPC(": "SPC", "TAB(": "TAB"}
 # Keyword pages for forms that aren't words of the table by themselves.
 KEYWORDS = ["INPUT$", "LINE INPUT", "ON ERROR", "DEF FN", "DEF SEG", "DEF USR"]
 # D-Flat's own commands the IDE's menus take (commands.h), and dialogs of D-Flat's the IDE opens.
-DFLAT_DIALOGS = ["FileOpen", "SaveAs", "SearchTextDB", "ReplaceTextDB", "InputBoxDB", "Windows", "Display"]
+DFLAT_DIALOGS = ["FileOpen", "SaveAs", "SearchTextDB", "ReplaceTextDB", "InputBoxDB", "Windows", "Display",
+                 "CompareDB"]
 PART_LINKS = 45
 PART_ROWS = 20                          # the rows D-Flat's help box shows before it scrolls
 MAX_LINKS = 50

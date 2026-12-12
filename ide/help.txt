@@ -86,7 +86,8 @@ The OOBASIC IDE
  The status bar shows the IDE's last message at its left; at its
  right, * if the program has changed since it was saved, OVER in
  overtype (Ins), and the BASIC line number and column of the
- cursor.
+ cursor. While two programs are compared, the count of their
+ differences goes before the line number.
 
  Programs are saved as plain text, each line ended by CR LF, as
  OOBASIC's SAVE "name",A writes them. A program saved in
@@ -104,6 +105,10 @@ The OOBASIC IDE
  Edit, Upcase puts code in upper case as OOBASIC lists it
  ({Upcase|ID_UPCASE}); Edit, Statistics counts the lines and the
  bytes ({Statistics|ID_STATS}).
+
+ The Window menu puts the windows side by side, one above
+ another or cascaded, and compares two programs line by line,
+ taking a line from one into the other ({Comparing programs|Comparing}).
 
  See also: {Keys|KeysHelp}  {The menus|Menus}  {Messages|IDE messages}
 
@@ -139,6 +144,10 @@ Several programs
  whether to save the program if it has changed; Cancel keeps it.
  Close all and Exit ask so for each changed program in turn.
  Closing the last window leaves a new untitled one.
+
+ Tile and Cascade in the Window menu set the windows out side by
+ side, one above another, or overlapping; Compare compares two
+ of them ({Comparing programs|Comparing}).
 
  See also: {ID_WINDOW}  {ID_CLOSE}  {ID_CLOSEALL}  {Running}
 
@@ -237,6 +246,9 @@ The IDE's messages
  The shell was ended by Break   Pause ended the shell
  The OODOS shell couldn't be run   SHELL.816 is missing, or
                          there was no room for it
+ Difference D of N, N differences, No differences   (Compare)
+                         the count while two programs are compared,
+                         and the one the cursor is in
  N letters put in upper case   (Upcase) what it changed
  Nothing to put in upper case  (Upcase) the code was in upper
                          case already
@@ -267,7 +279,11 @@ Keys
    Ctrl+Y, Shift+Alt+Backspace  redo what was undone
 
  Files: Ctrl+N new, Ctrl+O open, Ctrl+S save, Alt+X exit
- Windows: Ctrl+F4 close, Alt+F6 the next window
+ Windows: Ctrl+F4 close, Alt+F6 the next window, Shift+F4 tile
+   side by side (again: stacked)
+ Compare: Alt+Down, Alt+Up the next, the previous difference;
+   Alt+Shift+Right, Alt+Shift+Left copy it to the right, the left
+   (on a Mac, Option for Alt)
  Search: Ctrl+F find, F3 find next, Ctrl+G go to line
  Run: F5 run, F8 last error, F7 check lines
  Help: F1 the word at the cursor, Shift+F1 the index
@@ -296,7 +312,9 @@ The menus
           {Auto numbers|ID_AUTO}
  Utilities {ASCII table|ID_ASCII}
  Options  {Display|ID_DISPLAY}  {Insert|ID_INSERT}  {Tabs|ID_TABS}  {Save options|ID_SAVEOPTIONS}
- Window   {Close all|ID_CLOSEALL}  {the windows|ID_WINDOW}  {More windows|ID_MOREWINDOWS}
+ Window   {Tile side by side|ID_TILESIDE}  {Tile stacked|ID_TILESTACK}  {Cascade|ID_CASCADE}
+          {Compare|ID_COMPARE} and its items ({Comparing programs|Comparing})
+          {Close all|ID_CLOSEALL}  {the windows|ID_WINDOW}  {More windows|ID_MOREWINDOWS}
  Help     {Word at the cursor|ID_HELPWORD}  {Contents|ID_CONTENTS}  {Index|ID_HELPINDEX}
           {Keys|ID_KEYSHELP}  {Errors|ID_ERRORS}  {Using help|ID_HELPHELP}  {The IDE|ID_EXTHELP}
           {About|ID_ABOUT}
@@ -568,6 +586,136 @@ Options, Save options
  saved". Changing an option doesn't save it: only this does.
 
  See {Options}.
+
+<ID_TILESIDE>
+Window, Tile side by side
+ Shift+F4. Sets the windows out side by side, filling Basic's
+ window: two in two columns, three in three, more in a grid. The
+ active window goes first, at the left. Shift+F4 again puts them
+ one above another. Minimized windows stay icons along the
+ bottom. Dim with only one window.
+
+ See also: {ID_TILESTACK}  {ID_CASCADE}  {Several programs|Programs}
+
+<ID_TILESTACK>
+Window, Tile stacked
+ Sets the windows out one above another, each the full width:
+ two in two rows, three in three, more in a grid. The active
+ window goes first, at the top. Dim with only one window.
+
+ See also: {ID_TILESIDE}  {ID_CASCADE}
+
+<ID_CASCADE>
+Window, Cascade
+ Lays the windows over one another, each a row lower and two
+ columns to the right of the one behind it, the active one in
+ front, so each title can be seen. Dim with only one window.
+
+ See also: {ID_TILESIDE}  {ID_TILESTACK}
+
+<ID_COMPARE>
+Window, Compare...
+ Compares the active program with another, line by line. Choose
+ the other window, or File... to open a program to compare with
+ ({The Compare dialog|CompareDB}). The two are set side by side,
+ the active one at the left, and their differences shown
+ ({Comparing programs|Comparing}). While comparing, the item reads
+ Compare again..., which compares the two afresh.
+
+ See also: {ID_NEXTDIFF}  {ID_COPYTORIGHT}  {ID_ENDCOMPARE}
+
+<ID_NEXTDIFF>
+Window, Next difference
+ Alt+Down. Moves the cursor to the first line of the next
+ difference, a few rows below the window's top; the other window
+ follows. At the last one it beeps. Only while comparing.
+
+ See also: {ID_PREVDIFF}  {Comparing programs|Comparing}
+
+<ID_PREVDIFF>
+Window, Previous difference
+ Alt+Up. Moves the cursor to the first line of the difference
+ before; the other window follows. At the first one it beeps.
+ Only while comparing.
+
+ See also: {ID_NEXTDIFF}  {Comparing programs|Comparing}
+
+<ID_COPYTORIGHT>
+Window, Copy to the right
+ Alt+Shift+Right. Makes the difference the cursor is in (or the
+ one Next or Previous difference went to) the same on both
+ sides: the left window's lines take the place of the right
+ window's there. Lines only on the left are put in on the right;
+ lines only on the right are taken out. One step of Undo in the
+ right window: Ctrl+Z there takes it back. With the windows
+ stacked, right is the lower one. On a Mac, Option+Shift+Right.
+
+ See also: {ID_COPYTOLEFT}  {Comparing programs|Comparing}
+
+<ID_COPYTOLEFT>
+Window, Copy to the left
+ Alt+Shift+Left. As {Copy to the right|ID_COPYTORIGHT}, the other
+ way: the right window's lines take the place of the left
+ window's in the difference, one step of Undo in the left window.
+ With the windows stacked, left is the upper one. On a Mac,
+ Option+Shift+Left.
+
+ See also: {Comparing programs|Comparing}
+
+<ID_ENDCOMPARE>
+Window, End compare
+ Ends the compare: the colours and marks go, the windows and
+ their programs stay as they are. Closing either window, or
+ comparing another pair, ends it too.
+
+ See also: {ID_COMPARE}
+
+<CompareDB>
+The Compare dialog
+ Compare NAME with: the other open windows; pick one, or press
+ File... to open a program to compare with (it opens in a window
+ of its own, as File, Open does).
+
+ Match lines by number: on, lines with the same number are
+ paired, as BASIC knows them: line 120 changed is one changed
+ line against 120, and a number on one side only is a line put
+ in or taken out. Off, the lines are matched by their text,
+ their numbers left out, so a renumbered copy matches line for
+ line, only the lines whose GOTO or GOSUB changed marked.
+
+ Ignore blanks: spaces and tabs don't count. Ignore case:
+ capitals and small letters are the same. The choices stay until
+ Basic ends.
+
+ See also: {Comparing programs|Comparing}
+
+<Comparing>
+Comparing programs
+ Window, Compare... compares two programs, line by line. The two
+ windows are set side by side and scroll together: the line that
+ matches the cursor's stays level with it in the other window.
+
+ A line that differs is coloured, and marked in the window's
+ left frame:
+   *   changed: the other side has other lines here (cyan)
+   +   only on this side: put in here, or taken out of the
+       other (green)
+   ^   the other side has lines here that this side hasn't
+ The marks of the difference the cursor is in are shown
+ reversed, and the status bar says "Difference 2 of 5", or how
+ many there are.
+
+ Alt+Down and Alt+Up go to the next and the previous difference.
+ Alt+Shift+Right copies one to the right window, Alt+Shift+Left
+ to the left, each one step of Undo in the window that takes it,
+ so two versions can be merged into one. On a Mac, Option with
+ the same keys.
+
+ Editing either program keeps the compare: the differences
+ follow the changes. Compare again... matches the two afresh.
+ End compare, or closing either window, ends it.
+
+ See also: {ID_COMPARE}  {CompareDB}  {ID_TILESIDE}
 
 <ID_CLOSEALL>
 Window, Close all
