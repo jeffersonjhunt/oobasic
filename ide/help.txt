@@ -639,7 +639,7 @@ The Display dialog
  Save options, in the Options menu, keeps the scheme for the
  next time the IDE starts.
 
- See also: {ID_DISPLAY}  {Options}
+ See also: {Options, Display|ID_DISPLAY}  {Options}
 
 <Options>
 Options
@@ -670,7 +670,7 @@ Options
  are in EDIT.APP. A new OODOS card brings a new BASIC.APP,
  without the options saved in the old one.
 
- See also: {ID_DISPLAY}  {ID_INSERT}  {ID_TABS}  {ID_SAVEOPTIONS}
+ See also: {Display|ID_DISPLAY}  {Insert|ID_INSERT}  {Tabs|ID_TABS}  {Save options|ID_SAVEOPTIONS}
 
 <RenumDB>
 The Renumber dialog
