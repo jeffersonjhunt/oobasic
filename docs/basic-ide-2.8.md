@@ -563,8 +563,26 @@ choices made in the building, for the owner to judge at the candidate:
   links Compare's items through the topic, as D-Flat's help box holds 50 links a page.
 - **The title** stays "Basic 1.0" (milestone 5 names the version).
 
-**Sizes** (`BASIC.map`, both built on oodos `feat/dflat-compare-key` against the same at main `fb7d0b9` for the base):
-see the table below, the figures **added** and **in use** of each bank.
+**Sizes** (`BASIC.map`: this branch built on oodos `feat/dflat-compare-key` `6ea61ad`, against main `a68c4ad` built on
+oodos main `fb7d0b9`; in use counted from each bank's start):
+
+| Bank | **Added** | **In use** after | Free | What |
+|---|---|---|---|---|
+| `CODE` | 811 | 58,872 | 6,664 | the Window menu's glue: `prep_window`, the status bar's count, the compare commands' cases, the start |
+| `CODE6` | 983 | 16,713 | 48,823 | `ut_linekey` and `ut_comparetext` (`utils.c`) |
+| `CODE5` (D-Flat's) | 2,630 | 45,726 | 19,810 | oodos's pairing by key, the dialog's box, `CompareWhere` |
+| data | 366 | 53,838 | 11,698 | the menu's items and help names |
+| `LIBCODE`, `CODE2`-`CODE4` | 0 | | | |
+
+On the card `COMMAND.816` is 422,499 bytes (5,664 added) and `BASIC.HLP` 134,430 (5,224 added). Basic's own code
+grows by 1,794 bytes, 811 of them in `CODE`; `dflat-compare.md`'s section 4 guessed about 300 bytes of `CODE` for the
+key and the items, with the pairing by key counted as Basic's: it is D-Flat's (2,630 bytes there).
+
+**In the Mac app** (ooe-6502 `c736636` built, a card of oodos `feat/dflat-compare-key` with this branch's
+`BASIC.APP`): two programs compared by number, Option+Down, Option+Shift+Right copying to the right, Ctrl+Z there,
+Option+Shift+Left copying to the left, Ctrl+Z there, Option+Up, End compare, then three windows by Shift+F4 twice and
+Cascade, each as in `ob_ide`. From the key to the picture settled: OK to the two compared 1.9 s; Next difference
+0.6-1.0 s; a copy 1.1-1.6 s; Ctrl+Z 1.0-1.9 s; Shift+F4 0.9-1.4 s; Cascade 1.4 s (a measurement, not pinned).
 
 **Left out:** linked scrolling without a compare, as decided; and the User's Guide's BASIC chapter, which still
 describes Basic 1.0's one window (milestone 5 brings it to Basic 2.0, these menus with it).
