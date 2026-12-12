@@ -3014,8 +3014,8 @@ TEST(display_chooses_each_of_the_three_colour_schemes)
     CHECK(m.status_has("Line 10  Col 11"));
 }
 
-// 42. Options, Tabs: the Tab key's step, by the cursor's column after "1" and Tab on an empty line: 4 at the start, then
-// 2, then 8; the menu's title shows the step. Guards the cascaded menu's commands setting D-Flat's step.
+// 42. Options, Tabs: the Tab key's step, by the cursor's column after "1" and Tab on an empty line: 4 at the start,
+// then 2, then 8; the menu's title shows the step. Guards the cascaded menu's commands setting D-Flat's step.
 TEST(tabs_set_the_tab_keys_step)
 {
     Ide m;
@@ -3039,10 +3039,11 @@ TEST(tabs_set_the_tab_keys_step)
     m.key(U_ESC);
 }
 
-// 43. Options, Save options: Mono, overtype, tabs every 8, Auto numbers on and Renumber's step 5 (by a Renumber), saved;
-// OPTIONS.TXT's bytes in the bundle, by oofs, are the five lines, each ended by CR LF. Basic started again with them:
-// Mono, OVER on the status bar, Enter after a numbered line giving the next number by 5, and Tab moving to column 8.
-// Guards the file written whole, in the design's form, and read back at the start before the window is drawn.
+// 43. Options, Save options: Mono, overtype, tabs every 8, Auto numbers on and Renumber's step 5 (by a Renumber),
+// saved; OPTIONS.TXT's bytes in the bundle, by oofs, are the five lines, each ended by CR LF. Basic started again
+// with them: Mono, OVER on the status bar, Enter after a numbered line giving the next number by 5, and Tab moving to
+// column 8. Guards the file written whole, in the design's form, and read back at the start before the window is
+// drawn.
 TEST(save_options_writes_options_txt_and_basic_starts_again_with_them)
 {
     Ide m;
@@ -3101,8 +3102,8 @@ TEST(options_txt_with_unknown_names_and_a_missing_file)
     m.start();
     CHECK(!m.said("basic: options from"));
     m.program({"10 OPEN \"O\",#1,\"" + OPTIONS_TXT + "\"", "20 PRINT #1,\"FUTURE=7\": PRINT #1,\"COLORS=REVERSE\"",
-               "30 PRINT #1,\"NO EQUALS HERE\": PRINT #1,\"TABS=5\"", "40 PRINT #1,\" tabs = 2 \": PRINT #1,\"INSERT=X\"",
-               "50 PRINT #1,\"=\": CLOSE"});
+               "30 PRINT #1,\"NO EQUALS HERE\": PRINT #1,\"TABS=5\"",
+               "40 PRINT #1,\" tabs = 2 \": PRINT #1,\"INSERT=X\"", "50 PRINT #1,\"=\": CLOSE"});
     m.run_to_key();
     CHECK(m.back().find("end 0 ") != std::string::npos);
     quit(m);
