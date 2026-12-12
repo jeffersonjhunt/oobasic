@@ -420,3 +420,30 @@ section 7's estimate: the Window menu, the close and exit questions and the comm
 in use (1,732 added), 21,845 free. On the card `COMMAND.816` is 359,604 bytes (9,206 added) and `BASIC.HLP` 108,109
 (3,252 added). Each window open takes 223 bytes of Basic's own beside D-Flat's window, text and undo log (section 1,
 Limits).
+
+## 12. Milestone 2, as built (`feat/ide-options`)
+
+Sections 2 (Options) and 3 as designed, with these choices made in the building, for the owner to judge at the
+candidate:
+
+- **Snowy:** oodos's D-Flat still has CGA's "Snowy" box (question 4's oodos change isn't made). Basic takes it out of
+  the Display dialog itself, once at its start, as D-Flat does on a VGA: the controls after it moved up, the buttons a
+  row higher. EDIT keeps it until the oodos change; once D-Flat leaves it out, Basic's few lines find nothing to do.
+- **Tabs** is a cascaded item, as EDIT's: its title shows the step in use, `Tabs (4)`, and its four items are "Every
+  2 columns" to "Every 8 columns", the one in use checked (EDIT's say "tab size 2" and check none).
+- **`OPTIONS.TXT`:** the names and the values are read without case, blanks round them dropped; a value out of range
+  (`TABS=5`, `INSERT=X`) is passed over like an unknown name, keeping the default or an earlier line's value; the
+  scheme's values are D-Flat's words, `COLOR`, `MONO` and `REVERSE`; `STEP` is 1 to 65529, as Renumber takes it. The
+  first 512 bytes are read (a line cut there is passed over); Save options writes all five names, about 55 bytes.
+  If it can't be written, a message box says so.
+- **Messages:** the status bar says "Options saved"; COM1 says "basic: options from PATH (N bytes)" at the start when
+  there is a file, and "basic: options saved PATH (N bytes)".
+- **The Help menu:** Using help (U) and The IDE (D), after Errors.
+- **The help:** pages for each new item and the Display dialog, and a topic, "Options" (what each does, the file's
+  form and where it is, the defaults), linked from the contents, the IDE's page and the menus' page.
+
+**Sizes** (`BASIC.map`, against main at `2223aff`): `CODE` **in use** 59,921 of 65,536 (9,051 free before, 5,615
+free now), **added** 3,436, about twice section 7's estimate again (the file's reading and writing, the Display
+dialog's tidying and the Tabs menu); `LIBCODE` 159 added; the data segment 44,898 in use (1,208 added: the
+menus' words and 512 bytes to read the file into), 20,637 free; `CODE2` to `CODE6` unchanged. On the card
+`COMMAND.816` is 364,874 bytes (4,994 added) and `BASIC.HLP` 111,524 (3,415 added).

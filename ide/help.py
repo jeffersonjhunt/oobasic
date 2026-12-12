@@ -18,11 +18,12 @@ of its own.
 
 It fails, saying where, unless: each word of OOBASIC's table has a page (ALIAS: the page of a word written another
 way); each error of GWDATA.ASM's ERRTAB has its page, "Error N", whose title starts with the message; each item of
-basic.c's menus (its ID, its title written or NULL) and each dialog (its name) has a page; each page has text; no two pages have one name (D-Flat
-takes names without case); each link names a page; a page has at most 50 links; a name is at most 29 characters and
-holds no "?" (D-Flat's wild card); no text line starts with "<"; a line shows at most 70 characters and holds at most
-150 with its links. mkhelp.py counts a line's width less 4 for each "[" and less each "<...>"; a line with "[" or "<"
-that aren't a link's gets blanks at its end to make up for it, so its page is wide enough.
+basic.c's menus (its ID; its title written, NULL or an array's name) and each dialog (its name) has a page; each page
+has text; no two pages have one name (D-Flat takes names without case); each link names a page; a page has at most 50
+links; a name is at most 29 characters and holds no "?" (D-Flat's wild card); no text line starts with "<"; a line
+shows at most 70 characters and holds at most 150 with its links. mkhelp.py counts a line's width less 4 for each "["
+and less each "<...>"; a line with "[" or "<" that aren't a link's gets blanks at its end to make up for it, so its
+page is wide enough.
 
 Copyright (c) 2024–2026 Jefferson J. Hunt. Released under the MIT License.
 """
@@ -34,7 +35,7 @@ ALIAS = {"GO TO": "GOTO", "SPC(": "SPC", "TAB(": "TAB"}
 # Keyword pages for forms that aren't words of the table by themselves.
 KEYWORDS = ["INPUT$", "LINE INPUT", "ON ERROR", "DEF FN", "DEF SEG", "DEF USR"]
 # D-Flat's own commands the IDE's menus take (commands.h), and dialogs of D-Flat's the IDE opens.
-DFLAT_DIALOGS = ["FileOpen", "SaveAs", "SearchTextDB", "ReplaceTextDB", "InputBoxDB", "Windows"]
+DFLAT_DIALOGS = ["FileOpen", "SaveAs", "SearchTextDB", "ReplaceTextDB", "InputBoxDB", "Windows", "Display"]
 PART_LINKS = 45
 PART_ROWS = 20                          # the rows D-Flat's help box shows before it scrolls
 MAX_LINKS = 50
@@ -63,7 +64,8 @@ def table_errors(gwdata):
 
 def menu_names(basic_c):
     """The IDs of basic.c's menu items, and its dialogs' names."""
-    ids = re.findall(r'SELECTION\(\s*(?:"[^"]*"|NULL),\s*(ID_\w+)', basic_c)   # (NULL: a title filled in later)
+    # (NULL: a title filled in later; a name: a title kept in an array, changed as Basic runs)
+    ids = re.findall(r'SELECTION\(\s*(?:"[^"]*"|NULL|[a-z_]\w*),\s*(ID_\w+)', basic_c)
     dbs = re.findall(r'DIALOGBOX\(\s*(\w+)\s*\)', basic_c)
     return ids, dbs
 

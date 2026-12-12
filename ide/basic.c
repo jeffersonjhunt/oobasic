@@ -29,14 +29,17 @@
  * next line's number, if that is nearer; none if there is no number between). The Edit menu is D-Flat's Undo and
  * Redo of many steps (Ctrl+Z, Ctrl+Y; the sort and Renumber each one step) and its clipboard, also on Ctrl+X, Ctrl+C
  * and Ctrl+V; the Search menu D-Flat's Find, Find next and Replace, and Go to line (Ctrl+G), which asks for a BASIC
- * line number. Options, Insert (Ins) switches every window between insert and overtype. The status bar shows, beside
+ * line number. Options, Display... is D-Flat's choice of three colour schemes (Color, Mono, Reverse); Insert (Ins)
+ * switches every window between insert and overtype; Tabs sets the Tab key's step (2, 4, 6 or 8 columns); Save options
+ * writes them, with Auto numbers and Renumber's step, to OPTIONS.TXT in the bundle, which Basic reads as it starts
+ * (docs/basic-ide-2.8.md, section 3). The status bar shows, beside
  * the last message, "*" if the active program has changed, OVER in overtype, and the BASIC line number the cursor is
  * on and its column; what D-Flat says there for the program (Search's "Search wrapped to the top") is the message until
  * the next key.
  *
  * Help (help.txt, made into BASIC.HLP in the bundle by help.py and D-Flat's mkhelp.py) is D-Flat's help box: F1 opens
  * the page of the BASIC word at the cursor, or the contents; Shift+F1 the index; the Help menu the contents, the
- * index, the keys, the errors and the About box.
+ * index, the keys, the errors, how to use help, the page about the IDE, and the About box.
  *
  * It says on COM1 (the console is COM1's alone while a program holds the display), for the tests and for anyone
  * watching: "basic: at text=N" once its screen is up (N its text surface), "basic: opened PATH (N bytes)" and
@@ -48,7 +51,8 @@
  * line L stmt S"
  * after it (how, PROC_RUN's, end the block's, "end none" for no block), "basic: screen given up in A ms, back in B
  * ms, OOBASIC C ms" (tm_ms's), "basic: renumbered N lines" and "basic: undefined line R in L" for each reference to
- * a line not there, and "basic: done" as it ends.
+ * a line not there, "basic: options from PATH (N bytes)" when it reads OPTIONS.TXT and "basic: options saved PATH (N
+ * bytes)" when it writes it, and "basic: done" as it ends.
  *
  * Its file handling starts from oodos's DFEDIT (oodos2/dflat/demo/dfedit.c, MIT), whose own followed MemoPad's.
  *
@@ -135,6 +139,8 @@ static BOOL insert_mode = TRUE;         /* Ins, and Options Insert: every window
 static unsigned rn_new = 10, rn_from = 0, rn_step = 10;
 static BOOL autonum;
 
+static char tabs_title[] = "~Tabs (4)";  /* Options, Tabs: its digit the step in use, as EDIT shows it */
+
 static int AppProc(WINDOW, MESSAGE, PARAM, PARAM);
 static int ProgramProc(WINDOW, MESSAGE, PARAM, PARAM);
 static void prep_edit(void *, struct Menu *);
@@ -175,8 +181,12 @@ DEFMENU(BasicMenu)
         SELECTION( "Re~number...",  ID_RENUM,   0,         0 )
         SELECTION( "~Auto numbers", ID_AUTO,    0,         TOGGLE )
     ENDPOPDOWN
-    POPDOWN( "~Options", prep_options, "Insert or overtype" )
+    POPDOWN( "~Options", prep_options, "The colours, insert or overtype, the tab stops; saved for the next start" )
+        SELECTION( "~Display...",   ID_DISPLAY, 0,         0 )
         SELECTION( "~Insert",       ID_INSERT,  INS,       TOGGLE )
+        SELECTION( tabs_title,      ID_TABS,    0,         CASCADED )
+        SEPARATOR
+        SELECTION( "~Save options", ID_SAVEOPTIONS, 0,     0 )
     ENDPOPDOWN
     /* The windows: prep_window fills the ID_WINDOW slots and finds them, and More windows after them, by their
      * commands, not their places, so items may come before them. */
@@ -200,8 +210,17 @@ DEFMENU(BasicMenu)
         SELECTION( "~Index",              ID_HELPINDEX, SHIFT_F1, 0 )
         SELECTION( "~Keys",               ID_KEYSHELP,  0,        0 )
         SELECTION( "~Errors",             ID_ERRORS,    0,        0 )
+        SELECTION( "~Using help",         ID_HELPHELP,  0,        0 )
+        SELECTION( "The I~DE",            ID_EXTHELP,   0,        0 )
         SEPARATOR
         SELECTION( "~About...",           ID_ABOUT,     0,        0 )
+    ENDPOPDOWN
+    /* Options, Tabs: the Tab key's step (D-Flat's cfg.Tabs), the one in use checked (prep_options). */
+    CASCADED_POPDOWN( ID_TABS, NULL )
+        SELECTION( "Every ~2 columns", ID_TAB2, 0,        0 )
+        SELECTION( "Every ~4 columns", ID_TAB4, 0,        0 )
+        SELECTION( "Every ~6 columns", ID_TAB6, 0,        0 )
+        SELECTION( "Every ~8 columns", ID_TAB8, 0,        0 )
     ENDPOPDOWN
 ENDMENU
 
@@ -236,6 +255,7 @@ DIALOGBOX( SaveDB )
 ENDDB
 
 extern DBOX Windows;                    /* D-Flat's More windows dialog (dialogs.c) */
+extern DBOX Display;                    /* and its Display dialog, Options Display... */
 
 /* ---- small things ---- */
 
@@ -1866,6 +1886,144 @@ static void about(void)
                "port from OODOS (MIT): DFLAT.TXT.");
 }
 
+/* ---- the options (docs/basic-ide-2.8.md, section 3) ---- */
+
+/* OPTIONS.TXT in the bundle, Basic's own: a NAME=value a line, each ended by CR LF; the colour scheme (D-Flat's
+ * cfg.mono, the Display dialog's), Insert, the tab step (cfg.Tabs), Auto numbers and Renumber's step. Read at the
+ * start, before the application window is made, so it is drawn in its colours from the first; written by Options,
+ * Save options alone. A name not known here, a value out of range, or a line with no "=", is passed over, and a
+ * name missing keeps its default, so a later Basic can add names and this one still reads its file; a file that
+ * can't be read is the defaults. Names and values are taken without case, blanks round them dropped. */
+#define OPTIONS_TXT "/OPTIONS.TXT"
+#define OPT_MAX     512                 /* the bytes read; a line cut at the end of them is passed over */
+
+static const char *const schemes[] = {"COLOR", "MONO", "REVERSE"};  /* cfg.mono's 0, 1 and 2 */
+static char optpath[MAXPATH + 16];
+
+static void options_path(void)
+{
+    strcpy(optpath, bundle);
+    strcat(optpath, OPTIONS_TXT);
+}
+
+/* `s` without the blanks round it. */
+static char *trim(char *s)
+{
+    char *e;
+
+    while (*s == ' ' || *s == '\t')
+        s++;
+    e = s + strlen(s);
+    while (e > s && (e[-1] == ' ' || e[-1] == '\t'))
+        *--e = '\0';
+    return s;
+}
+
+/* One NAME=value, both upper case. */
+static void take_option(const char *name, const char *v)
+{
+    unsigned long n = 0;
+    unsigned i;
+    BOOL num = *v != '\0';
+
+    for (i = 0; v[i] && num; i++)
+        if (v[i] < '0' || v[i] > '9' || n > MAXLINENO)
+            num = FALSE;
+        else
+            n = n * 10 + (unsigned)(v[i] - '0');
+    if (strcmp(name, "COLORS") == 0) {
+        for (i = 0; i < 3; i++)
+            if (strcmp(v, schemes[i]) == 0)
+                cfg.mono = (char)i;
+    } else if (!num)
+        return;
+    else if (strcmp(name, "INSERT") == 0 && n <= 1)
+        insert_mode = (BOOL)n;
+    else if (strcmp(name, "TABS") == 0 && (n == 2 || n == 4 || n == 6 || n == 8))
+        cfg.Tabs = (int)n;
+    else if (strcmp(name, "AUTONUMBERS") == 0 && n <= 1)
+        autonum = (BOOL)n;
+    else if (strcmp(name, "STEP") == 0 && n >= 1 && n <= MAXLINENO)
+        rn_step = (unsigned)n;
+}
+
+static void read_options(void)
+{
+    static char b[OPT_MAX + 1];
+    FILE *fp;
+    char *p, *e, *q;
+    unsigned len;
+
+    options_path();
+    if ((fp = fopen(optpath, "rb")) == NULL)
+        return;
+    len = fread(b, 1, OPT_MAX, fp);
+    fclose(fp);
+    sayfile("basic: options from ", optpath, len);
+    if (len == OPT_MAX)                 /* more than is read: the last line read may be cut short */
+        while (len && b[len - 1] != '\n' && b[len - 1] != '\r')
+            len--;
+    b[len] = '\0';
+    for (p = b; *p; p = e) {
+        e = p + strcspn(p, "\r\n");
+        if (*e)
+            *e++ = '\0';
+        for (q = p; *q; q++)
+            *q = (char)toupper((unsigned char)*q);
+        if ((q = strchr(p, '=')) != NULL) {
+            *q = '\0';
+            take_option(trim(p), trim(q + 1));
+        }
+    }
+}
+
+/* Options, Save options: OPTIONS.TXT written whole, the names in the order the design gives them. */
+static void save_options(void)
+{
+    char t[96];
+    long n;
+
+    strcpy(t, "COLORS=");
+    strcat(t, schemes[(unsigned char)cfg.mono <= 2 ? cfg.mono : 0]);
+    strcat(t, insert_mode ? "\nINSERT=1\nTABS=" : "\nINSERT=0\nTABS=");
+    addnum(t, (unsigned long)cfg.Tabs);
+    strcat(t, autonum ? "\nAUTONUMBERS=1\nSTEP=" : "\nAUTONUMBERS=0\nSTEP=");
+    addnum(t, rn_step);
+    strcat(t, "\n");
+    options_path();
+    if ((n = write_text(optpath, t)) < 0) {
+        ErrorMessage("The options weren't saved:\nBASIC.APP's OPTIONS.TXT can't be written");
+        return;
+    }
+    sayfile("basic: options saved ", optpath, (unsigned long)n);
+    say_status("Options saved");
+}
+
+/* Options, Tabs: the menu's title shows the step in use, as EDIT's does. */
+static void set_tabs(int n)
+{
+    cfg.Tabs = n;
+    tabs_title[7] = (char)('0' + n);
+}
+
+/* D-Flat's Display dialog without CGA's Snowy box, which means nothing on the OO-2 (D-Flat leaves it out on a VGA, as
+ * here): the controls after it moved up over it, and the buttons up a row. Once, after the application window is made
+ * (D-Flat takes out the screen lines' part then). Nothing, once D-Flat leaves it out itself. */
+static void display_without_snowy(void)
+{
+    CTLWINDOW *ct = FindCommand(&Display, ID_SNOWY, CHECKBOX);
+    int i;
+
+    if (ct == NULL)
+        return;
+    for (i = 0; ct[i + 2].Class; i++) {
+        ct[i] = ct[i + 2];
+        ct[i].dwnd.y--;
+    }
+    ct[i] = ct[i + 2];                  /* (the end of the list) */
+    Display.dwnd.h--;
+}
+
 /* ---- the procedures ---- */
 
 /* A program's window, its edit box: Ctrl+X, Ctrl+C and Ctrl+V as Cut, Copy and Paste, Ins, and Enter's auto number,
@@ -1957,15 +2115,22 @@ static void prep_edit(void *w, struct Menu *mnu)
         ActivateCommand(&BasicMenu, ID_REDO);
 }
 
-/* The Options menu, likewise: Insert checked when the windows insert. */
+/* The Options menu, likewise: Insert checked when the windows insert, and the tab step in use in Tabs. */
 static void prep_options(void *w, struct Menu *mnu)
 {
+    int k;
+
     (void)w;
     (void)mnu;
     if (insert_mode)
         SetCommandToggle(&BasicMenu, ID_INSERT);
     else
         ClearCommandToggle(&BasicMenu, ID_INSERT);
+    for (k = 0; k < 4; k++)
+        if (cfg.Tabs == 2 + 2 * k)
+            SetCommandToggle(&BasicMenu, ID_TAB2 + k);
+        else
+            ClearCommandToggle(&BasicMenu, ID_TAB2 + k);
 }
 
 static int AppProc(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
@@ -2017,6 +2182,19 @@ static int AppProc(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
             editor->InsertMode = insert_mode;
             SendMessage(NULL, SHOW_CURSOR, insert_mode, 0);
             break;
+        case ID_DISPLAY:                /* D-Flat's dialog, and the windows' colours from the scheme chosen */
+            DefaultWndProc(wnd, msg, p1, p2);
+            *status = '\0';             /* (the status bar made again: ours painted on it) */
+            break;
+        case ID_TAB2:
+        case ID_TAB4:
+        case ID_TAB6:
+        case ID_TAB8:
+            set_tabs(2 + 2 * ((int)p1 - ID_TAB2));
+            break;
+        case ID_SAVEOPTIONS:            /* (not D-Flat's, which would write its BASIC.cfg) */
+            save_options();
+            break;
         case ID_RUN:
             run();
             break;
@@ -2052,6 +2230,14 @@ static int AppProc(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
             break;
         case ID_ERRORS:
             if (!help_page("Errors"))
+                help_contents();
+            break;
+        case ID_HELPHELP:
+            if (!help_page("HelpHelp"))
+                help_contents();
+            break;
+        case ID_EXTHELP:
+            if (!help_page("IDE"))
                 help_contents();
             break;
         case ID_ABOUT:
@@ -2091,8 +2277,13 @@ int main(void)
         return 1;
     find_bundle();
     load_help();
+    read_options();
+    set_tabs(cfg.Tabs);
+    if (autonum)
+        SetCommandToggle(&BasicMenu, ID_AUTO);
     app = CreateWindow(APPLICATION, TITLE, 0, 0, -1, -1, &BasicMenu, NULL, AppProc,
                        MOVEABLE | SIZEABLE | HASBORDER | MINMAXBOX | HASSTATUSBAR);
+    display_without_snowy();
     new_window();
     say_status("");
     dfp_say("basic: at text=");
