@@ -8,9 +8,9 @@
 # The bundle: COMMAND.816 (the program), BASIC.HLP (its help, from help.txt), LICENSE.TXT (oobasic's LICENSE) and DFLAT.TXT (D-Flat's NOTICE, then oodos's
 # LICENSE, which the NOTICE names). The IDE writes RUN.BAS into it for each run.
 #
-# basic.c's code goes in CODE, beside the port's and fileopen.c's; renum.c's, its RENUM, in CODE6, a bank of its own
-# (called only through renum.h: the large model's calls reach it there); D-Flat's own is in CODE2-CODE5 (D-Flat's
-# Makefile). Its warnings fail the build, but pointer-sign's, which D-Flat's menu macros make.
+# basic.c's code goes in CODE, beside the port's and fileopen.c's; renum.c's, its RENUM, and utils.c's, its Utilities,
+# Upcase and Statistics, in CODE6, a bank of their own (called only through renum.h and utils.h: the large model's
+# calls reach it there); D-Flat's own is in CODE2-CODE5 (D-Flat's Makefile). Its warnings fail the build, but pointer-sign's, which D-Flat's menu macros make.
 
 OUT    ?= build
 ifeq ($(strip $(OOCC)),)
@@ -36,11 +36,12 @@ $(DFLAT): check-src FORCE
 	$(MAKE) -s -C $(DFDIR) OOCC=$(OOCC) OUT=$(LIBOUT) OSLIB=$(abspath $(OSLIB)) $(DFLAT) \
 	    $(if $(filter $(LIBOUT)/os.lib,$(abspath $(OSLIB))),$(LIBOUT)/os.lib)
 
-OBJS    = $(OUT)/basic.o $(OUT)/renum.o
+OBJS    = $(OUT)/basic.o $(OUT)/renum.o $(OUT)/utils.o
 
 CODE_renum = --code-name CODE6
+CODE_utils = --code-name CODE6
 
-$(OUT)/%.o: %.c renum.h $(DFLAT)
+$(OUT)/%.o: %.c renum.h utils.h $(DFLAT)
 	@mkdir -p $(OUT)
 	$(CL65) $(CFLAGS) $(CODE_$*) -c -o $@ $< 2> $@.warn || { cat $@.warn; exit 1; }
 	@if [ -s $@.warn ]; then cat $@.warn; rm -f $@; exit 1; fi
@@ -50,10 +51,10 @@ $(APP)/COMMAND.816: $(OBJS) $(DFLAT)
 	$(CL65) -t oodos -m $(OUT)/BASIC.map -o $@ $(OBJS) $(DFLAT) $(abspath $(OSLIB))
 
 # The help: help.txt checked and completed by help.py (against OOBASIC's own word and error tables and basic.c's
-# menus) into BASIC.TXT, which D-Flat's mkhelp.py, the pin's, compresses into BASIC.HLP.
-$(OUT)/BASIC.TXT: help.txt help.py ../IBMRES.ASM ../GWDATA.ASM basic.c
+# menus and utils.c's dialog) into BASIC.TXT, which D-Flat's mkhelp.py, the pin's, compresses into BASIC.HLP.
+$(OUT)/BASIC.TXT: help.txt help.py ../IBMRES.ASM ../GWDATA.ASM basic.c utils.c
 	@mkdir -p $(OUT)
-	python3 -I help.py help.txt ../IBMRES.ASM ../GWDATA.ASM basic.c $@
+	python3 -I help.py help.txt ../IBMRES.ASM ../GWDATA.ASM basic.c utils.c $@
 
 $(APP)/BASIC.HLP: $(OUT)/BASIC.TXT | check-src
 	@mkdir -p $(APP)

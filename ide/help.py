@@ -1,7 +1,7 @@
 """The IDE's help text, BASIC.TXT, from help.txt (docs/basic-ide.md, section 6), checked; oodos's mkhelp.py then makes
 BASIC.HLP from it, the file D-Flat's help box reads.
 
-    python3 -I ide/help.py help.txt IBMRES.ASM GWDATA.ASM basic.c OUT.TXT
+    python3 -I ide/help.py help.txt IBMRES.ASM GWDATA.ASM basic.c [utils.c...] OUT.TXT
     python3 -I ide/help.py --lint PART.TXT NAMES.TXT     # a part alone; NAMES.TXT the other pages' names, a line each
 
 help.txt is D-Flat's help text (mkhelp.py's first comment has the format: "<name>" starts a page, then its title line
@@ -18,12 +18,12 @@ of its own.
 
 It fails, saying where, unless: each word of OOBASIC's table has a page (ALIAS: the page of a word written another
 way); each error of GWDATA.ASM's ERRTAB has its page, "Error N", whose title starts with the message; each item of
-basic.c's menus (its ID; its title written, NULL or an array's name) and each dialog (its name) has a page; each page
-has text; no two pages have one name (D-Flat takes names without case); each link names a page; a page has at most 50
-links; a name is at most 29 characters and holds no "?" (D-Flat's wild card); no text line starts with "<"; a line
-shows at most 70 characters and holds at most 150 with its links. mkhelp.py counts a line's width less 4 for each "["
-and less each "<...>"; a line with "[" or "<" that aren't a link's gets blanks at its end to make up for it, so its
-page is wide enough.
+the C files' menus (its ID; its title written, NULL or an array's name) and each of their dialogs (its name) has a
+page; each page has text; no two pages have one name (D-Flat takes names without case); each link names a page; a
+page has at most 50 links; a name is at most 29 characters and holds no "?" (D-Flat's wild card); no text line starts
+with "<"; a line shows at most 70 characters and holds at most 150 with its links. mkhelp.py counts a line's width
+less 4 for each "[" and less each "<...>"; a line with "[" or "<" that aren't a link's gets blanks at its end to make
+up for it, so its page is wide enough.
 
 Copyright (c) 2024–2026 Jefferson J. Hunt. Released under the MIT License.
 """
@@ -221,17 +221,21 @@ def lint(src, known):
 def main(argv):
     if len(argv) == 3 and argv[0] == "--lint":
         return lint(argv[1], argv[2])
-    if len(argv) != 5:
-        sys.exit("usage: help.py help.txt IBMRES.ASM GWDATA.ASM basic.c OUT.TXT")
-    src, ibmres, gwdata, basic_c, out = argv
+    if len(argv) < 5:
+        sys.exit("usage: help.py help.txt IBMRES.ASM GWDATA.ASM basic.c [utils.c...] OUT.TXT")
+    src, ibmres, gwdata, c_files, out = argv[0], argv[1], argv[2], argv[3:-1], argv[-1]
     with open(src, encoding="ascii") as f:
         pages = parse(f.read())
     with open(ibmres, encoding="latin-1") as f:
         words = table_words(f.read())
     with open(gwdata, encoding="latin-1") as f:
         errors = table_errors(f.read())
-    with open(basic_c, encoding="latin-1") as f:
-        ids, dbs = menu_names(f.read())
+    ids, dbs = [], []
+    for c_file in c_files:
+        with open(c_file, encoding="latin-1") as f:
+            i, d = menu_names(f.read())
+        ids += i
+        dbs += d
     if len(words) < 150 or len(errors) < 50:
         fail("the tables read too short: %d words, %d errors" % (len(words), len(errors)))
 

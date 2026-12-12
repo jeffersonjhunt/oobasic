@@ -19,7 +19,8 @@
  * windows, the run in the program's folder, and the command line's files. Then Options (milestone 2): Display's three
  * colour schemes, Tabs, Save options and OPTIONS.TXT read at the start, with names it doesn't know and with none.
  * Then File, OODOS shell (milestone 3): EXIT back to the windows as they were, the shell's exit code and Pause, files
- * changed in the shell asked about, and the shell run again and again.
+ * changed in the shell asked about, and the shell run again and again. Then the Utilities menu's ASCII table, its
+ * grid, its ways of choosing and Enter's CHR$(n), and the Edit menu's Upcase and Statistics (milestone 4).
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
  * The card is idecard.img (tests.cmake): the shell, OOBASIC.816 and BASIC.APP in SYSTEM:/System/Commands, the demo
@@ -3401,6 +3402,274 @@ TEST(the_shell_run_again_and_again_gives_its_memory_back)
         CHECK(mem[i] == mem[0]);
     CHECK(m.erows_are({"10 PRINT \"STILL HERE\""}));
     quit(m);
+}
+
+// The Utilities menu and the Edit menu's Upcase and Statistics (docs/basic-ide-2.8.md, section 2, milestone 4).
+
+namespace
+{
+    /// The edit box's row y as the card holds it, case and all (rows() gives it in upper case), its blanks at the end
+    /// dropped.
+    std::string raw_erow(Ide &m, unsigned y)
+    {
+        std::string l;
+        for (unsigned x = EDIT_X; x < EDIT_X + 70; ++x)
+            l += static_cast<char>(m.ch(x, y));
+        l.erase(l.find_last_not_of(' ') + 1);
+        return l;
+    }
+    /// The edit box's first rows are `want`, case and all, within a moment; the screen said if not.
+    bool raw_erows_are(Ide &m, const std::vector<std::string> &want)
+    {
+        std::vector<std::string> got;
+        const bool same = m.wait([&] {
+            got.clear();
+            for (unsigned i = 0; i < want.size(); ++i)
+                got.push_back(raw_erow(m, EDIT_Y + i));
+            return got == want;
+        }, 3000);
+        if (!same)
+            for (unsigned i = 0; i < want.size(); ++i)
+                std::printf("  row %u is \"%s\", not \"%s\"\n", EDIT_Y + i, got[i].c_str(), want[i].c_str());
+        return same;
+    }
+    /// Text marked by `keys` pressed with Shift held down throughout (Shift let go between them starts a new mark).
+    void mark(Ide &m, const std::vector<uint8_t> &keys)
+    {
+        REQUIRE(m.rig.usb_key(U_LSHIFT, true));
+        m.rig.run_for(ms(30));
+        for (uint8_t k : keys)
+            m.key(k);
+        REQUIRE(m.rig.usb_key(U_LSHIFT, false));
+        m.rig.run_for(ms(30));
+    }
+    /// The ASCII table's grid on the screen: the row of its first codes (0 to 15) and the client's first column, from
+    /// the line under the grid, which names the code chosen (`line`, as "65  &H41  CHR$(65)") 17 rows below them.
+    struct Grid
+    {
+        unsigned top = 0, left = 0;
+        unsigned x(unsigned n) const { return left + 6 + 3 * (n & 15); }
+        unsigned y(unsigned n) const { return top + n / 16; }
+    };
+    Grid ascii_grid(Ide &m, const std::string &line)
+    {
+        const unsigned info = m.find(line, 2);
+        Grid g;
+        g.top = info - 17;
+        g.left = m.col(info, line) - 1;
+        return g;
+    }
+    /// Utilities, ASCII table..., and its grid, the code chosen `line` (as ascii_grid takes it). The machine's
+    /// milliseconds from the item chosen to the line under the grid, printed.
+    Grid ascii_open(Ide &m, const std::string &line)
+    {
+        m.with(U_LALT, U_U);
+        m.find("ASCII table...", 2);
+        const unsigned long t = m.now();
+        m.key(U_A);
+        const Grid g = ascii_grid(m, line);
+        std::printf("  ASCII table chosen to its grid drawn: %lu ms of the machine's\n", m.now() - t);
+        return g;
+    }
+} // namespace
+
+// 50. Utilities, ASCII table: the Utilities menu between Run and Options; the dialog's grid holds each of the 256 codes
+// in its cell (0 to 31 and 127 to 255 as well, read from the card's text surface), each row its first code at its
+// left, and the line under it names the code chosen, 65 at first ("65  &H41  CHR$(65)"), its cell in the chosen
+// colours. Right, Down, Up, Left, End, Home, a key typed and a click on a cell each choose; F1 opens its help page and
+// Esc there comes back; Esc closes it with nothing put in. Opened again on the code chosen last; "A" typed, Enter puts
+// CHR$(65) in at the cursor, the cursor after it; a double click on B's cell puts CHR$(66) in. F5 prints AB; one Ctrl+Z
+// takes CHR$(66) back. Guards the grid drawn in the console's font with no character of D-Flat's taken for its own,
+// each way of choosing, and Enter's CHR$(n) as one step of Undo.
+TEST(the_ascii_table_shows_each_character_and_enter_puts_chr_in)
+{
+    Ide m;
+    m.start();
+    const std::string bar = m.row(1);
+    CHECK(bar.find("RUN") < bar.find("UTILITIES"));
+    CHECK(bar.find("UTILITIES") < bar.find("OPTIONS"));
+    m.type("10 PRINT ");
+
+    Grid g = ascii_open(m, "65  &H41  CHR$(65)");
+    CHECK(m.row(g.top - 2).find("ASCII TABLE") != std::string::npos);
+    CHECK(m.row_has(g.top + 18, "Enter or a double click puts CHR$(n) in; Esc closes"));
+    unsigned wrong = 0;
+    for (unsigned n = 0; n < 256; ++n)
+        if (m.ch(g.x(n), g.y(n)) != n)
+        {
+            if (wrong++ < 8)
+                std::printf("  code %u's cell holds %u\n", n, m.ch(g.x(n), g.y(n)));
+        }
+    CHECK(wrong == 0);
+    for (unsigned r = 0; r < 16; ++r)
+    {
+        char label[8];
+        std::snprintf(label, sizeof label, "%3u", r * 16);
+        CHECK(m.row(g.top + r).substr(g.left + 1, 3) == label);
+    }
+    CHECK(m.attr(g.x(65), g.y(65)) != m.attr(g.x(66), g.y(66)));
+    m.frame("ascii-table");
+
+    m.key(U_RIGHT);
+    ascii_grid(m, "66  &H42  CHR$(66)");
+    CHECK(m.attr(g.x(66), g.y(66)) != m.attr(g.x(65), g.y(65)));
+    m.key(U_DOWN);
+    ascii_grid(m, "82  &H52  CHR$(82)");
+    m.key(U_UP);
+    m.key(0x50); // Left
+    ascii_grid(m, "65  &H41  CHR$(65)");
+    m.key(U_END);
+    ascii_grid(m, "79  &H4F  CHR$(79)");
+    m.key(U_HOME);
+    ascii_grid(m, "64  &H40  CHR$(64)");
+    m.type("z");
+    ascii_grid(m, "122  &H7A  CHR$(122)");
+    m.click_at(g.x(1), g.y(1));
+    ascii_grid(m, "1  &H01  CHR$(1)");
+    m.key(U_F1);
+    m.find("The 256 characters, 16 rows of 16", 0, 10000);
+    m.key(U_ESC);
+    ascii_grid(m, "1  &H01  CHR$(1)");
+    m.key(U_ESC);
+    CHECK(m.wait([&] {
+        for (const std::string &r : m.rows())
+            if (r.find("CHR$(1)") != std::string::npos)
+                return false;
+        return true;
+    }, 3000));
+    CHECK(m.erows_are({"10 PRINT"}));
+
+    g = ascii_open(m, "1  &H01  CHR$(1)");
+    m.type("A");
+    ascii_grid(m, "65  &H41  CHR$(65)");
+    m.type("\r");
+    CHECK(raw_erows_are(m, {"10 PRINT CHR$(65)"}));
+    CHECK(m.cursor_at(EDIT_X + 17, EDIT_Y));
+    m.type(";");
+    g = ascii_open(m, "65  &H41  CHR$(65)");
+    m.click_at(g.x(66), g.y(66));
+    m.click();
+    CHECK(raw_erows_are(m, {"10 PRINT CHR$(65);CHR$(66)"}));
+    CHECK(m.cursor_at(EDIT_X + 26, EDIT_Y));
+
+    const int press = m.run_to_key();
+    bool ab = false;
+    for (int y = 0; y < press; ++y)
+        ab = ab || m.row(static_cast<unsigned>(y)).compare(0, 3, "AB ") == 0;
+    CHECK(ab);
+    if (!ab)
+        m.dump();
+    m.back();
+    m.with(U_LCTRL, U_Z);
+    CHECK(raw_erows_are(m, {"10 PRINT CHR$(65);"}));
+}
+
+// 51. Edit, Upcase: three lines typed in lower case, with a string, a remark after ', DATA's items holding a ":" in
+// a string, a REM, and REMARK, a name. Upcase with no text marked changes the cursor's line alone, its code and not
+// its string or remark, and says how many letters; the second and third lines marked, Upcase changes DATA and READ
+// and B$, not DATA's items, and REM but not what follows it, and REMARK and PRINT both. One Ctrl+Z gives the two
+// lines back as typed, the next the first; Ctrl+Y twice upcases them again, and Upcase then has nothing to do. Guards
+// the line read as OOBASIC reads it, the block's lines alone, and each Upcase being one step.
+TEST(upcase_changes_the_code_not_strings_remarks_or_data_in_one_step)
+{
+    const std::string l10 = "10 a$ = \"keep me\": print a$ ' and this",
+                      l20 = "20 data one, \"two:x\", three: read b$: rem stays",
+                      l30 = "30 remark = 1: print remark",
+                      u10 = "10 A$ = \"keep me\": PRINT A$ ' and this",
+                      u20 = "20 DATA one, \"two:x\", three: READ B$: REM stays",
+                      u30 = "30 REMARK = 1: PRINT REMARK";
+    Ide m;
+    m.start();
+    m.program({l10, l20, l30});
+    CHECK(raw_erows_are(m, {l10, l20, l30}));
+    m.with(U_LCTRL, U_HOME);
+    m.with(U_LALT, U_E);
+    const unsigned up = m.find("Upcase", 2);
+    CHECK(m.row_has(up + 1, "Statistics..."));
+    m.frame("edit-menu");
+    m.key(U_A);
+    CHECK(raw_erows_are(m, {u10, l20, l30}));
+    CHECK(m.status_has("7 letters put in upper case"));
+
+    m.key(U_DOWN);
+    m.key(U_HOME);
+    mark(m, {U_DOWN, U_END});
+    m.with(U_LALT, U_E);
+    m.find("Upcase", 2);
+    m.key(U_A);
+    CHECK(raw_erows_are(m, {u10, u20, u30}));
+    CHECK(m.status_has("29 letters put in upper case"));
+
+    m.with(U_LCTRL, U_Z);
+    CHECK(raw_erows_are(m, {u10, l20, l30}));
+    m.with(U_LCTRL, U_Z);
+    CHECK(raw_erows_are(m, {l10, l20, l30}));
+    m.with(U_LCTRL, U_Y);
+    m.with(U_LCTRL, U_Y);
+    CHECK(raw_erows_are(m, {u10, u20, u30}));
+    m.with(U_LCTRL, U_HOME);
+    m.with(U_LALT, U_E);
+    m.find("Upcase", 2);
+    m.key(U_A);
+    CHECK(m.status_has("Nothing to put in upper case"));
+    CHECK(raw_erows_are(m, {u10, u20, u30}));
+}
+
+// 52. Edit, Statistics: a program of four lines, one blank. With nothing marked, the whole program: 4 lines, 35 bytes
+// as saved (each line and its CR LF), line numbers 10 to 30, in the box and on COM1. Line 20 marked whole (to the
+// next line's start, which isn't counted): 1 line, 13 bytes, 20 to 20. Marked from the middle of line 10 to the
+// second column of line 20: the three lines it is on, 27 bytes, 10 to 20. Guards the counting, as Save writes the
+// file, and the marked lines.
+TEST(statistics_count_the_program_and_the_marked_lines)
+{
+    Ide m;
+    m.start();
+    m.program({"10 PRINT 1", "", "20 PRINT 22", "30 END"});
+    m.command_clear();
+    m.with(U_LALT, U_E);
+    m.find("Statistics...", 2);
+    m.key(U_S);
+    REQUIRE(m.until("basic: statistics ", 5000));
+    REQUIRE(m.until("\r\n"));
+    CHECK(said_line(m, "basic: statistics ") == "4 lines, 35 bytes, 10 to 30");
+    m.find("The whole program", 2);
+    m.find("Lines:           4", 2);
+    m.find("Bytes as saved:  35", 2);
+    m.find("Line numbers:    10 to 30", 2);
+    m.frame("statistics");
+    m.type("\r");
+    CHECK(m.wait([&] { return m.status().find("LINE 30") != std::string::npos; }, 3000));
+
+    m.with(U_LCTRL, U_HOME);
+    m.key(U_DOWN);
+    m.key(U_DOWN);
+    m.with(U_LSHIFT, U_DOWN);
+    m.command_clear();
+    m.with(U_LALT, U_E);
+    m.find("Statistics...", 2);
+    m.key(U_S);
+    REQUIRE(m.until("basic: statistics ", 5000));
+    REQUIRE(m.until("\r\n"));
+    CHECK(said_line(m, "basic: statistics ") == "1 lines, 13 bytes, 20 to 20");
+    m.find("The lines marked", 2);
+    m.find("Line numbers:    20 to 20", 2);
+    m.type("\r");
+    m.rig.run_for(ms(300));
+
+    m.with(U_LCTRL, U_HOME);
+    m.key(U_RIGHT);
+    m.key(U_RIGHT);
+    m.key(U_RIGHT);
+    mark(m, {U_DOWN, U_DOWN, U_RIGHT});
+    m.command_clear();
+    m.with(U_LALT, U_E);
+    m.find("Statistics...", 2);
+    m.key(U_S);
+    REQUIRE(m.until("basic: statistics ", 5000));
+    REQUIRE(m.until("\r\n"));
+    CHECK(said_line(m, "basic: statistics ") == "3 lines, 27 bytes, 10 to 20");
+    m.find("Bytes as saved:  27", 2);
+    m.type("\r");
 }
 
 int main()
