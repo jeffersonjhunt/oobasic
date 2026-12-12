@@ -32,7 +32,10 @@
  * line number. Options, Display... is D-Flat's choice of three colour schemes (Color, Mono, Reverse); Insert (Ins)
  * switches every window between insert and overtype; Tabs sets the Tab key's step (2, 4, 6 or 8 columns); Save options
  * writes them, with Auto numbers and Renumber's step, to OPTIONS.TXT in the bundle, which Basic reads as it starts
- * (docs/basic-ide-2.8.md, section 3). The status bar shows, beside
+ * (docs/basic-ide-2.8.md, section 3). File, OODOS shell runs OODOS's shell as Run runs OOBASIC, Basic waiting with
+ * every window as it is (nothing saved): EXIT there comes back. Then a window whose file was changed on the card
+ * meanwhile (its entry's ID, modified time or length not as Basic last read or wrote it) asks whether to load it
+ * again (section 2, "The OODOS shell"). The status bar shows, beside
  * the last message, "*" if the active program has changed, OVER in overtype, and the BASIC line number the cursor is
  * on and its column; what D-Flat says there for the program (Search's "Search wrapped to the top") is the message until
  * the next key.
@@ -50,9 +53,11 @@
  * again), "basic: in FOLDER" (the run's folder) and "basic: run" before a run and "basic: ran code C how H end E err N
  * line L stmt S"
  * after it (how, PROC_RUN's, end the block's, "end none" for no block), "basic: screen given up in A ms, back in B
- * ms, OOBASIC C ms" (tm_ms's), "basic: renumbered N lines" and "basic: undefined line R in L" for each reference to
- * a line not there, "basic: options from PATH (N bytes)" when it reads OPTIONS.TXT and "basic: options saved PATH (N
- * bytes)" when it writes it, and "basic: done" as it ends.
+ * ms, OOBASIC C ms" (tm_ms's; "the shell C ms" for the shell), "basic: shell" before the shell and "basic: shell code
+ * C how H" (or "basic: shell error E") after it, "basic: changed NAME? yes" or "no" for each file changed meanwhile,
+ * "basic: gone NAME" for one no longer there, and "basic: loaded again PATH (N bytes)", "basic: renumbered N lines"
+ * and "basic: undefined line R in L" for each reference to a line not there, "basic: options from PATH (N bytes)"
+ * when it reads OPTIONS.TXT and "basic: options saved PATH (N bytes)" when it writes it, and "basic: done" as it ends.
  *
  * Its file handling starts from oodos's DFEDIT (oodos2/dflat/demo/dfedit.c, MIT), whose own followed MemoPad's.
  *
@@ -69,6 +74,7 @@ char DFlatApplication[] = "BASIC";
 #define IDE_VERSION "1.0"
 #define TITLE       "Basic " IDE_VERSION   /* the window's title, as Edit's is "Edit 1.0" */
 #define OOBASIC     "SYSTEM:/System/Commands/OOBASIC.816"
+#define SHELL       "SYSTEM:/System/SHELL.816"
 #define BUNDLE      "BASIC.APP"
 #define SYS_BUNDLE  "SYSTEM:/System/Commands/BASIC.APP"
 #define MAXLINENO   65529UL
@@ -129,6 +135,8 @@ struct prog {
     char last_msg[80];                  /* and its message ("" for none) */
     BOOL declined;                      /* No to the tidy question for the text as it was then (ask_tidy) */
     unsigned declined_len, declined_a, declined_b;
+    BOOL stamped;                       /* its file on the card as Basic last read or wrote it (stamp): */
+    unsigned long st_id, st_time, st_len;   /* its entry's ID, modified time and length */
 };
 
 #define PG(w)       ((struct prog *)(w)->extension)
@@ -155,6 +163,7 @@ DEFMENU(BasicMenu)
         SELECTION( "Save ~as...", ID_SAVEAS,  0,         0 )
         SELECTION( "~Close",      ID_CLOSE,   CTRL_F4,   0 )
         SEPARATOR
+        SELECTION( "OO~DOS shell", ID_DOS,    0,         0 )
         SELECTION( "E~xit",       ID_EXIT,    ALT_X,     0 )
     ENDPOPDOWN
     POPDOWN( "~Edit", prep_edit, "Undo Ctrl+Z, redo Ctrl+Y; cut Ctrl+X, copy Ctrl+C, paste Ctrl+V" )
@@ -252,6 +261,15 @@ DIALOGBOX( SaveDB )
     CONTROL(BUTTON,  Yes,                   13, 4, 1,  8, ID_OK)
     CONTROL(BUTTON,  No,                    23, 4, 1,  8, ID_TIDYNO)
     CONTROL(BUTTON,  Cancel,                33, 4, 1,  8, ID_CANCEL)
+ENDDB
+
+/* Whether to load again a file changed on the card while the shell ran: its words (check_files's) two lines of 52
+ * characters at most. */
+DIALOGBOX( ChangedDB )
+    DB_TITLE(        NULL,                  -1,-1,  8, 56)
+    CONTROL(TEXT,    NULL,                   1, 1, 2, 52, 0)
+    CONTROL(BUTTON,  Yes,                   18, 4, 1,  8, ID_OK)
+    CONTROL(BUTTON,  No,                    28, 4, 1,  8, ID_TIDYNO)
 ENDDB
 
 extern DBOX Windows;                    /* D-Flat's More windows dialog (dialogs.c) */
@@ -753,9 +771,32 @@ static BOOL land_basic(unsigned num, unsigned stmt)
 
 /* ---- files ---- */
 
+/* An entry's metadata (FS_INFO), into fi: FALSE if there is no such entry. */
+static struct fs_info fi;
+
+static BOOL info(const char *path)
+{
+    memset(&fi, 0, sizeof fi);
+    fi.len = sizeof fi;
+    fi.path = path;
+    return fs_info(&fi) == 0;
+}
+
+/* Window `w`'s file noted as it is on the card now, just read or written (struct prog's stamped). */
+static void stamp(WINDOW w)
+{
+    struct prog *pg = PG(w);
+
+    pg->stamped = info(pg->file) && fi.kind != FSK_FOLDER;
+    pg->st_id = fi.id;
+    pg->st_time = fi.modified;
+    pg->st_len = fi.length;
+}
+
 /* The file at `path` (whole) read into window `w`, which takes its name; its last stop and the tidy question's No
- * forgotten. FALSE (said) if it can't be: the window is left as it was. */
-static BOOL load(WINDOW w, const char *path)
+ * forgotten. Read `again` (the active window's own file, changed on the card), the text is replaced as one step Undo
+ * takes back, the cursor kept on its line. FALSE (said) if it can't be: the window is left as it was. */
+static BOOL load(WINDOW w, const char *path, BOOL again)
 {
     struct prog *pg = PG(w);
     FILE *fp = fopen(path, "rb");
@@ -799,8 +840,14 @@ static BOOL load(WINDOW w, const char *path)
     while (j && buf[j - 1] == '\n')     /* the edit box keeps no break after the last line */
         j--;
     buf[j] = '\0';
-    SendMessage(w, SETTEXT, (PARAM)buf, 0);
-    SendMessage(w, PAINT, 0, 0);
+    if (again) {
+        i = (unsigned)w->CurrLine;
+        UndoSetText(w, buf);
+        land((int)i, 0);
+    } else {
+        SendMessage(w, SETTEXT, (PARAM)buf, 0);
+        SendMessage(w, PAINT, 0, 0);
+    }
     free(buf);
     w->TextChanged = FALSE;
     if (pg->file != path)
@@ -809,7 +856,8 @@ static BOOL load(WINDOW w, const char *path)
     pg->last_line = 0xFFFFu;
     *pg->last_msg = '\0';
     entitle(w);
-    sayfile("basic: opened ", path, len);
+    stamp(w);
+    sayfile(again ? "basic: loaded again " : "basic: opened ", path, len);
     return TRUE;
 }
 
@@ -1001,6 +1049,7 @@ static BOOL save(BOOL as)
         return FALSE;
     }
     editor->TextChanged = FALSE;
+    stamp(editor);
     sayfile("basic: saved ", file, (unsigned long)n);
     strcpy(msg, "Saved ");
     strncat(msg, name_of(file), 40);
@@ -1202,7 +1251,7 @@ static void open_path(const char *path)
             w = new_window();
             fresh = TRUE;
         }
-        if (!load(w, path)) {
+        if (!load(w, path, FALSE)) {
             if (fresh)
                 SendMessage(w, CLOSE_WINDOW, 0, 0);     /* (unchanged: nothing asked) */
             return;
@@ -1350,13 +1399,8 @@ static void more_windows_box(void)
 /* The bundle: BASIC.APP in the current folder if there is one there, else the system's. */
 static void find_bundle(void)
 {
-    struct fs_info i;
-
-    memset(&i, 0, sizeof i);
-    i.len = sizeof i;
     whole_path(bundle, BUNDLE);
-    i.path = bundle;
-    if (fs_info(&i) != 0 || i.kind != FSK_FOLDER)
+    if (!info(bundle) || fi.kind != FSK_FOLDER)
         strcpy(bundle, SYS_BUNDLE);
 }
 
@@ -1394,14 +1438,45 @@ static void folder_of(char *out, const char *path)
     out[n] = '\0';
 }
 
+/* The screen and the keyboard given back, `path` run with `args` (`says` on the console first), and both taken
+ * again, the windows drawn again (the new screen's cells are blank; the port shows the cursor and the pointer again
+ * by itself, where they were). The times said on COM1, `what` the program's name there. PROC_RUN's error in *e, its
+ * exit code and how it ended in *code and *how. FALSE if the screen can't be had again (then nothing is drawn: the
+ * program's end gives all back). */
+static BOOL away(const char *path, const char *args, const char *says, const char *what, unsigned *e, unsigned *code,
+                 unsigned *how)
+{
+    unsigned long t0, t1, t2, t3;
+
+    t0 = tm_ms();
+    dfp_close();
+    t1 = tm_ms();
+    con_puts(says);
+    *e = proc_run(path, args, code, how);
+    t2 = tm_ms();
+    if (!dfp_open())
+        return FALSE;
+    SendMessage(app, SHOW_WINDOW, 0, 0);
+    SendMessage(editor, SETFOCUS, TRUE, 0);
+    t3 = tm_ms();
+    dfp_say("basic: screen given up in ");
+    saynum(t1 - t0);
+    dfp_say(" ms, back in ");
+    saynum(t3 - t2);
+    dfp_say(" ms, ");
+    dfp_say(what);
+    saynum(t2 - t1);
+    dfp_say(" ms\r\n");
+    return TRUE;
+}
+
 /* The active program run, in its file's folder (an untitled one in the current folder), and the window's last stop
  * kept. */
 static void run(void)
 {
     struct prog *pg = PG(editor);
     static char was[MAXPATH + 1], dir[MAXPATH + 1];
-    BOOL moved = FALSE;
-    unsigned long t0, t1, t2, t3;
+    BOOL moved = FALSE, back;
     unsigned e, code = 0, how = 0, i;
     unsigned long at = (unsigned long)blk;
     int k;
@@ -1443,32 +1518,14 @@ static void run(void)
     dfp_say(getcwd(dir, MAXPATH) != NULL ? dir : "?");
     dfp_say("\r\nbasic: run\r\n");     /* (the last word before the screen is given up) */
 
-    /* The screen and the keyboard given back, OOBASIC run, and both taken again. */
-    t0 = tm_ms();
-    dfp_close();
-    t1 = tm_ms();
-    con_puts("Running ");
-    con_puts(title_of(editor));
-    con_puts("...\r\n");
-    e = proc_run(OOBASIC, args, &code, &how);
-    t2 = tm_ms();
+    strcpy(dir, "Running ");
+    strncat(dir, title_of(editor), 40);
+    strcat(dir, "...\r\n");
+    back = away(OOBASIC, args, dir, "OOBASIC ", &e, &code, &how);
     if (moved)
         chdir(was);
-    if (!dfp_open())
-        return;                         /* (no screen to come back to: the program's end gives all back) */
-    /* The new screen's cells are blank: the windows drawn again. The port shows the cursor and the pointer again by
-     * itself, where they were. */
-    SendMessage(app, SHOW_WINDOW, 0, 0);
-    SendMessage(editor, SETFOCUS, TRUE, 0);
-    t3 = tm_ms();
-
-    dfp_say("basic: screen given up in ");
-    saynum(t1 - t0);
-    dfp_say(" ms, back in ");
-    saynum(t3 - t2);
-    dfp_say(" ms, OOBASIC ");
-    saynum(t2 - t1);
-    dfp_say(" ms\r\n");
+    if (!back)
+        return;
     if (e) {
         dfp_say("basic: ran error ");
         saynum(e);
@@ -1515,6 +1572,89 @@ static void run(void)
         addnum(pg->last_msg, pg->last_line);
     }
     last_error();
+}
+
+/* ---- the OODOS shell (docs/basic-ide-2.8.md, section 2) ---- */
+
+/* After the shell, each program window whose file was changed on the card meanwhile (its entry's ID, modified time or
+ * length not as Basic last read or wrote it), in the order the windows were opened, its window brought to the front
+ * and asked whether to load it again: Yes does, as one step Undo takes back; No (or Esc) keeps its text, marked
+ * changed, as it now differs from the file. A file no longer there is said, and its text kept, marked changed. Either
+ * way it isn't asked about again until the file changes again. Then the window that was active is again. */
+static void check_files(void)
+{
+    WINDOW w, was = editor;
+    struct prog *pg;
+    unsigned seq = 0;
+    BOOL gone, yes;
+
+    while ((w = by_seq(&seq)) != NULL) {
+        pg = PG(w);
+        if (!pg->stamped)
+            continue;
+        gone = !info(pg->file);
+        if (!gone && fi.id == pg->st_id && fi.modified == pg->st_time && fi.length == pg->st_len)
+            continue;
+        to_front(w);
+        strncpy(tidy_msg, name_of(pg->file), 40);
+        tidy_msg[40] = '\0';
+        dfp_say(gone ? "basic: gone " : "basic: changed ");
+        dfp_say(tidy_msg);
+        if (gone) {
+            dfp_say("\r\n");
+            strcat(tidy_msg, " is no longer on the card.\nBasic keeps its text: Save writes it again.");
+            MessageBox("OODOS shell", tidy_msg);
+            pg->stamped = FALSE;
+            w->TextChanged = TRUE;
+            continue;
+        }
+        strcat(tidy_msg, " was changed outside Basic.\nLoad it again? No keeps the text here.");
+        ChangedDB.ctl[0].itext = tidy_msg;
+        yes = DialogBox(app, &ChangedDB, TRUE, TidyProc);
+        dfp_say(yes ? "? yes\r\n" : "? no\r\n");
+        if (!yes || !load(w, pg->file, TRUE)) {
+            stamp(w);
+            w->TextChanged = TRUE;
+        }
+    }
+    if (was != NULL && editor != was)
+        to_front(was);
+}
+
+/* File, OODOS shell: SHELL.816 run as Run runs OOBASIC, with no command line, so it runs no script. Basic waits, every
+ * window as it is: nothing is saved. EXIT ends the shell, and Basic is back; its exit code (EXIT N) is said. */
+static void shell(void)
+{
+    unsigned e, code = 0, how = 0;
+    char msg[48];
+
+    dfp_say("basic: shell\r\n");
+    if (!away(SHELL, "", "Type EXIT to return to Basic.\r\n", "the shell ", &e, &code, &how))
+        return;
+    if (e) {
+        dfp_say("basic: shell error ");
+        saynum(e);
+        dfp_say("\r\n");
+        say_status("The OODOS shell couldn't be run");
+        return;
+    }
+    dfp_say("basic: shell code ");
+    saynum(code);
+    dfp_say(" how ");
+    saynum(how);
+    dfp_say("\r\n");
+    check_files();
+    if (how == PW_BREAK)
+        strcpy(msg, "The shell was ended by Break");
+    else if (how != PW_EXIT)
+        strcpy(msg, "The shell stopped on a fault");
+    else if (code == 0)
+        strcpy(msg, "Back from the OODOS shell");
+    else {
+        strcpy(msg, "The shell ended with exit code ");
+        addnum(msg, code);
+    }
+    say_status(msg);
 }
 
 /* ---- the line tools ---- */
@@ -2170,6 +2310,9 @@ static int AppProc(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
             break;
         case ID_CLOSEALL:
             close_all();
+            break;
+        case ID_DOS:
+            shell();
             break;
         case ID_WINDOW:
             window_item();

@@ -447,3 +447,42 @@ free now), **added** 3,436, about twice section 7's estimate again (the file's r
 dialog's tidying and the Tabs menu); `LIBCODE` 159 added; the data segment 44,898 in use (1,208 added: the
 menus' words and 512 bytes to read the file into), 20,637 free; `CODE2` to `CODE6` unchanged. On the card
 `COMMAND.816` is 364,874 bytes (4,994 added) and `BASIC.HLP` 111,524 (3,415 added).
+
+## 13. Milestone 3, as built (`feat/ide-shell`)
+
+Section 2's OODOS shell as designed, with these choices made in the building, for the owner to judge at the
+candidate:
+
+- **The item:** File, OODOS shell, after Close and a separator, before Exit; its letter D, as EDIT's "DOS Shell". No
+  key of its own, as EDIT's has none.
+- **The run:** `SYSTEM:/System/SHELL.816` by `PROC_RUN` with an empty command line (so no script), in Basic's current
+  folder (the one the Open and Save as dialogs went to last), after "Type EXIT to return to Basic." on the console.
+  The screen is given and taken back by the same code as a run's (`away`, shared with F5). Nothing is saved.
+- **Back:** the status bar says "Back from the OODOS shell", or "The shell ended with exit code N" (`EXIT N`), "The
+  shell was ended by Break" (Pause at the prompt ends the shell alone), or "The OODOS shell couldn't be run".
+- **The check:** each window's file is noted (`FS_INFO`: its entry's ID, modified time and length) when Basic opens or
+  saves it; back from the shell, a file whose three aren't as noted is asked about, its window brought to the front,
+  in the order the windows were opened: "NAME was changed outside Basic. Load it again? No keeps the text here."
+  **Yes** loads it again as one step of Undo (Ctrl+Z gives back what the window had, unsaved changes too), the window
+  then unchanged; **No** (or Esc) keeps the text and marks the window changed (`*`), since it now differs from the
+  file, so Exit asks and Save writes it over the file. A file **deleted** in the shell is said in a message box, its
+  text kept and marked changed. Either way the file is noted again, so it isn't asked about twice; then the window
+  that was active before the shell is again. The ID and length are checked beside the time because `COPY` keeps the
+  copied file's dates, and FAT's dates step by two seconds; a machine whose clock is lost writes dates of 0, and then
+  only an ID or a length that changed is seen.
+- **Help:** a page for the item (`ID_DOS`) and the question (`ChangedDB`), the item in the contents, the IDE's page
+  and the menus' page, the four status messages, and `KILL` naming the shell's `DELETE`.
+
+**Times** (ob_ide, on the emulated OO-2, the machine's milliseconds): the item chosen to the shell's prompt 220-300 ms;
+`EXIT` typed to Basic's screen back 324-436 ms. Within that, Basic gives the screen up in 2-15 ms and takes it back,
+repainted, in 180-304 ms (two windows: the more); the shell itself, from its start to `EXIT`, 216-1,053 ms with the
+typing. Basic started again from the shell instead would take about 1,700 ms, and lose its windows.
+
+**Memory:** `STATUS` in the shell says the same each of five times from one Basic (14,434 KB free, bank 0's pool 50,944
+bytes free on the test card): the shell's memory is all given back.
+
+**Sizes** (`BASIC.map`, against main at `cba9da4`): `CODE` **in use** 61,881 of 65,536 (5,615 free before, 3,655 free
+now), **added** 1,960 (about twice section 7's estimate again: the check, its question and the reload as an Undo
+step); the data segment 46,649 in use (1,751 added, most of it the question's dialog), 18,886 free; `LIBCODE` and
+`CODE2` to `CODE6` unchanged. On the card `COMMAND.816` is 368,939 bytes (4,065 added) and `BASIC.HLP` 112,884 (1,373
+added). Each window's note of its file adds 14 bytes.

@@ -18,6 +18,8 @@
  * own, Undo, the changed mark and Insert, Close and Exit asking for the changed ones, the Window menu and More
  * windows, the run in the program's folder, and the command line's files. Then Options (milestone 2): Display's three
  * colour schemes, Tabs, Save options and OPTIONS.TXT read at the start, with names it doesn't know and with none.
+ * Then File, OODOS shell (milestone 3): EXIT back to the windows as they were, the shell's exit code and Pause, files
+ * changed in the shell asked about, and the shell run again and again.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
  * The card is idecard.img (tests.cmake): the shell, OOBASIC.816 and BASIC.APP in SYSTEM:/System/Commands, the demo
@@ -3127,6 +3129,278 @@ TEST(options_txt_with_unknown_names_and_a_missing_file)
     CHECK(!m.said("basic: options from"));
     CHECK(scheme_is(m, COLOR, "Color, with no file"));
     CHECK(tab_after_1(m, EDIT_Y) == 4);
+}
+
+// The OODOS shell (docs/basic-ide-2.8.md, section 2, milestone 3).
+
+namespace
+{
+    /// File, OODOS shell, and the shell's prompt (after Basic's "Type EXIT" line). The machine's milliseconds from the
+    /// item chosen to the prompt, printed.
+    void shell_in(Ide &m)
+    {
+        m.command_clear();
+        m.with(U_LALT, U_F);
+        m.find("OODOS shell", 2, 5000);
+        const unsigned long t = m.now();
+        m.key(U_D);
+        REQUIRE(m.until("basic: shell\r\n", 5000));
+        REQUIRE(m.until("Type EXIT to return to Basic.\r\n", 10000));
+        REQUIRE(m.until("> ", 30000));
+        std::printf("  OODOS shell chosen to the shell's prompt: %lu ms of the machine's\n", m.now() - t);
+    }
+    /// `line` typed at the shell's prompt (EXIT, EXIT 7...), and Basic back: its title, its COM1 line for the shell's
+    /// end, and its times (printed). That line, after "basic: shell ".
+    std::string shell_out(Ide &m, const std::string &line = "EXIT")
+    {
+        const unsigned long t = m.now();
+        m.type(line + "\r");
+        REQUIRE(m.until("basic: screen given up in ", 30000));
+        REQUIRE(m.until("\r\n"));
+        REQUIRE(m.until("basic: shell ", 5000));
+        REQUIRE(m.until("\r\n"));
+        REQUIRE(m.row_has(0, "Basic 1.0", 10000));
+        std::printf("  %s typed to Basic's screen back: %lu ms of the machine's\n", line.c_str(), m.now() - t);
+        std::printf("  basic: screen given up in %s\n", said_line(m, "basic: screen given up in ").c_str());
+        return said_line(m, "basic: shell ");
+    }
+    /// A command typed at the shell's prompt, and the next prompt.
+    void at_shell(Ide &m, const std::string &line)
+    {
+        m.type(line + "\r");
+        REQUIRE(m.until(line, 5000));
+        REQUIRE(m.until("> ", 30000));
+    }
+    /// The status bar's changed mark ("* " before "Line") shown, or not, within a moment.
+    bool marked(Ide &m, bool want)
+    {
+        const bool got = m.wait([&] { return (m.status().find("* LINE") != std::string::npos) == want; }, 3000);
+        if (!got)
+            m.dump();
+        return got;
+    }
+} // namespace
+
+// 45. File, OODOS shell and back: two windows, one program saved then changed, one never saved; the shell's prompt,
+// a command run there and its output; EXIT, and Basic back with the windows, their text, the active window's cursor,
+// each changed mark and Undo as they were. Nothing was saved on the way (the never-saved program is asked about at
+// Exit), and an unchanged file isn't asked about. Guards Basic keeping its state across the shell, rather than ending
+// or reloading, and the shell being a working prompt. The round trip's times are printed, not checked.
+TEST(the_oodos_shell_and_exit_come_back_to_the_windows_as_they_were)
+{
+    Ide m;
+    command(m, "MOUNT GW: GWV.IMG");
+    REQUIRE(prompt(m, 10000));
+    m.start();
+    m.program({"10 PRINT \"KEPT\"", "20 END"});
+    m.save_as("GW:/KEEP");
+    m.with(U_LCTRL, U_END);
+    m.type("\r30 REM CHANGED");
+    CHECK(m.erows_are({"10 PRINT \"KEPT\"", "20 END", "30 REM CHANGED"}));
+    m.with(U_LCTRL, U_N);
+    REQUIRE(m.row_blank(EDIT_Y));
+    m.program({"10 PRINT \"NEVER SAVED\"", "20 PRINT 2"});
+    m.key(U_UP);
+    m.key(U_HOME);
+    m.key(U_RIGHT);
+    m.key(U_RIGHT);
+    REQUIRE(m.cursor_at(EDIT_X + 2, EDIT_Y));
+    m.frame("before-shell");
+
+    shell_in(m);
+    m.find("Type EXIT to return to Basic", 0, 5000);
+    m.type("ECHO ROUND TRIP\r");
+    CHECK(m.wait([&] {
+        for (const std::string &r : m.rows())
+            if (r.compare(0, 11, "ROUND TRIP ") == 0)
+                return true;
+        return false;
+    }, 10000));
+    REQUIRE(m.until("> ", 30000));
+    m.frame("in-shell");
+    const std::string end = shell_out(m);
+    CHECK(end == "code 0 how 0");
+    CHECK(m.status_has("Back from the OODOS shell"));
+    CHECK(!m.said("basic: changed"));
+    CHECK(front_title(m) == "UNTITLED");
+    CHECK(m.erows_are({"10 PRINT \"NEVER SAVED\"", "20 PRINT 2"}));
+    CHECK(m.cursor_at(EDIT_X + 2, EDIT_Y));
+    CHECK(marked(m, true));
+    m.frame("after-shell");
+
+    m.with(U_LALT, U_F6);
+    CHECK(m.wait([&] { return front_title(m) == "KEEP.BAS"; }, 3000));
+    CHECK(m.erows_are({"10 PRINT \"KEPT\"", "20 END", "30 REM CHANGED"}));
+    CHECK(marked(m, true));
+    for (int i = 0; i < 8 && m.erows(3)[2] != ""; ++i)
+    {
+        m.with(U_LCTRL, U_Z);
+        m.settle();
+    }
+    CHECK(m.erows_are({"10 PRINT \"KEPT\"", "20 END", ""}));
+    CHECK(!m.said("basic: saved"));
+    quit(m);
+}
+
+// 46. The shell's end said: EXIT 7's code on the status bar and COM1, then Pause (Break) at the shell's prompt ending
+// the shell alone, Basic back with its program both times. Guards Basic reading PROC_RUN's code and how, and Break
+// ending only the shell.
+TEST(the_shells_exit_code_and_pause_are_said_and_basic_stays)
+{
+    Ide m;
+    m.start();
+    m.program({"10 PRINT 1"});
+    shell_in(m);
+    CHECK(shell_out(m, "EXIT 7") == "code 7 how 0");
+    CHECK(m.status_has("The shell ended with exit code 7"));
+    CHECK(m.erows_are({"10 PRINT 1"}));
+
+    shell_in(m);
+    m.rig.run_for(ms(300));
+    REQUIRE(m.rig.usb_key(U_PAUSE, true));
+    m.rig.usb_key(U_PAUSE, false);
+    REQUIRE(m.until("basic: shell ", 15000));
+    REQUIRE(m.until("\r\n"));
+    const std::string end = said_line(m, "basic: shell ");
+    CHECK(end.find(" how 1") != std::string::npos);
+    if (end.find(" how 1") == std::string::npos)
+        std::printf("  basic: shell %s\n", end.c_str());
+    REQUIRE(m.row_has(0, "Basic 1.0", 10000));
+    CHECK(m.status_has("The shell was ended by Break"));
+    CHECK(m.erows_are({"10 PRINT 1"}));
+    quit(m);
+}
+
+// 47. Files changed on the card while the shell ran. CHG.BAS, open in Basic, has NEW.BAS copied over it (COPY): back,
+// CHG.BAS's window comes to the front and asks; Yes loads it again (one step: Ctrl+Z gives back Basic's text), not
+// marked changed, and the window that was active is again. Then CHG.BAS written by ECHO and NEW.BAS deleted: No keeps
+// CHG.BAS's text, marked changed; NEW.BAS's loss is said, its text kept and marked. The shell again: nothing asked
+// twice. Save then writes Basic's text over the file (read back by oofs). Guards a program edited outside Basic being
+// overwritten unasked by Basic's next Save, and Yes and No each doing what they say.
+TEST(a_file_changed_in_the_shell_is_asked_about_yes_loads_it_no_keeps_the_text)
+{
+    Ide m;
+    command(m, "MOUNT GW: GWV.IMG");
+    REQUIRE(prompt(m, 10000));
+    m.start();
+    m.program({"10 PRINT \"ONE\""});
+    m.save_as("GW:/CHG");
+    m.with(U_LCTRL, U_N);
+    REQUIRE(m.row_blank(EDIT_Y));
+    m.program({"10 PRINT \"LONGER TWO\""});
+    m.save_as("GW:/NEW");
+
+    shell_in(m);
+    at_shell(m, "COPY GW:/NEW.BAS GW:/CHG.BAS");
+    m.type("EXIT\r");
+    m.find("CHG.BAS was changed outside Basic", 0, 30000);
+    CHECK(front_title(m) == "CHG.BAS");
+    m.frame("changed-outside");
+    m.key(U_Y);
+    REQUIRE(m.until("basic: changed CHG.BAS? yes\r\n", 5000));
+    REQUIRE(m.until("basic: loaded again GW:/CHG.BAS (", 5000));
+    CHECK(m.said("basic: shell code 0 how 0\r\n")); // (said before the question)
+    CHECK(m.wait([&] { return front_title(m) == "NEW.BAS"; }, 3000));
+    CHECK(!m.said("basic: changed NEW.BAS"));
+    CHECK(m.status_has("Back from the OODOS shell"));
+    m.with(U_LALT, U_F6);
+    CHECK(m.wait([&] { return front_title(m) == "CHG.BAS"; }, 3000));
+    CHECK(m.erows_are({"10 PRINT \"LONGER TWO\""}));
+    CHECK(marked(m, false));
+    m.with(U_LCTRL, U_Z);
+    CHECK(m.erows_are({"10 PRINT \"ONE\""}));
+    m.with(U_LCTRL, U_Y);
+    CHECK(m.erows_are({"10 PRINT \"LONGER TWO\""}));
+
+    shell_in(m);
+    at_shell(m, "ECHO 10 PRINT 3 > GW:/CHG.BAS");
+    at_shell(m, "DELETE GW:/NEW.BAS");
+    m.type("EXIT\r");
+    m.find("CHG.BAS was changed outside Basic", 0, 30000);
+    m.key(U_N);
+    REQUIRE(m.until("basic: changed CHG.BAS? no\r\n", 5000));
+    m.find("NEW.BAS is no longer on the card", 0, 5000);
+    CHECK(front_title(m) == "NEW.BAS");
+    m.frame("gone-outside");
+    REQUIRE(m.until("basic: gone NEW.BAS\r\n", 5000));
+    m.key(U_ENTER);
+    CHECK(m.wait([&] { return front_title(m) == "CHG.BAS"; }, 3000));
+    CHECK(m.erows_are({"10 PRINT \"LONGER TWO\""}));
+    CHECK(marked(m, true));
+    m.with(U_LALT, U_F6);
+    CHECK(m.wait([&] { return front_title(m) == "NEW.BAS"; }, 3000));
+    CHECK(m.erows_are({"10 PRINT \"LONGER TWO\""}));
+    CHECK(marked(m, true));
+    m.with(U_LALT, U_F6);
+    CHECK(m.wait([&] { return front_title(m) == "CHG.BAS"; }, 3000));
+
+    shell_in(m);
+    CHECK(shell_out(m) == "code 0 how 0");
+    CHECK(!m.said("basic: changed"));
+    CHECK(!m.said("basic: gone"));
+    m.command_clear();
+    m.with(U_LCTRL, U_S);
+    REQUIRE(m.until("basic: saved GW:/CHG.BAS (", 10000));
+    quit(m);
+    const std::vector<uint8_t> got = m.volume_file("GWV.IMG", "CHG.BAS");
+    const std::string want = "10 PRINT \"LONGER TWO\"\r\n";
+    CHECK(std::string(got.begin(), got.end()) == want);
+}
+
+// 48. A change of the same length, the file's entry kept (ECHO over a program Basic saved two seconds before): asked
+// about, by its modified time alone. Guards the check reading the time, not only the length.
+TEST(a_change_of_the_same_length_is_seen_by_its_time)
+{
+    Ide m;
+    command(m, "MOUNT GW: GWV.IMG");
+    REQUIRE(prompt(m, 10000));
+    m.start();
+    shell_in(m);
+    at_shell(m, "ECHO 10 PRINT 3 > GW:/SAME.BAS");
+    shell_out(m);
+    m.open_path("GW:/SAME.BAS");
+    REQUIRE(m.until("\r\n"));
+    const std::string opened = said_line(m, "basic: opened GW:/SAME.BAS ");
+    m.rig.run_for(ms(2500)); // (FAT's time: two seconds a step)
+    shell_in(m);
+    at_shell(m, "ECHO 10 PRINT 4 > GW:/SAME.BAS");
+    m.type("EXIT\r");
+    m.find("SAME.BAS was changed outside Basic", 0, 30000);
+    m.key(U_Y);
+    REQUIRE(m.until("basic: loaded again GW:/SAME.BAS ", 5000));
+    REQUIRE(m.until("\r\n"));
+    const std::string again = said_line(m, "basic: loaded again GW:/SAME.BAS ");
+    CHECK(again == opened);
+    if (again != opened)
+        std::printf("  opened %s, loaded again %s\n", opened.c_str(), again.c_str());
+    CHECK(m.erows_are({"10 PRINT 4"}));
+    quit(m);
+}
+
+// 49. The shell run five times from one Basic, STATUS in each: the memory free and bank 0's pool the same each time,
+// and Basic's program as it was at the end. Guards the shell's memory (and anything Basic takes
+// for it) being given back each time, so the shell can be used again and again.
+TEST(the_shell_run_again_and_again_gives_its_memory_back)
+{
+    Ide m;
+    m.start();
+    m.program({"10 PRINT \"STILL HERE\""});
+    std::vector<std::string> mem;
+    for (int i = 0; i < 5; ++i)
+    {
+        shell_in(m);
+        m.type("STATUS\r");
+        REQUIRE(m.until("Memory: ", 10000));
+        REQUIRE(m.until("\r\n"));
+        mem.push_back(said_line(m, "Memory: "));
+        REQUIRE(m.until("> ", 30000));
+        CHECK(shell_out(m) == "code 0 how 0");
+        std::printf("  round %d: Memory: %s\n", i + 1, mem.back().c_str());
+    }
+    for (size_t i = 1; i < mem.size(); ++i)
+        CHECK(mem[i] == mem[0]);
+    CHECK(m.erows_are({"10 PRINT \"STILL HERE\""}));
+    quit(m);
 }
 
 int main()
