@@ -16,7 +16,8 @@
  * asking before they tidy the program, No leaving it as it is, an edit asking again, Esc running nothing, and the demo
  * FIB.BAS run unchanged. Then several programs at once (docs/basic-ide-2.8.md, milestone 1): F5 and F8 each window's
  * own, Undo, the changed mark and Insert, Close and Exit asking for the changed ones, the Window menu and More
- * windows, the run in the program's folder, and the command line's files.
+ * windows, the run in the program's folder, and the command line's files. Then Options (milestone 2): Display's three
+ * colour schemes, Tabs, Save options and OPTIONS.TXT read at the start, with names it doesn't know and with none.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
  * The card is idecard.img (tests.cmake): the shell, OOBASIC.816 and BASIC.APP in SYSTEM:/System/Commands, the demo
@@ -1520,9 +1521,9 @@ TEST(a_link_is_followed_and_back_returns)
     CHECK(m.row_has(0, "Basic 1.0"));
 }
 
-// 17. The Help menu: its items, F1 beside the first; Keys, Errors and About. Keys lists the keys, Errors the errors
-// from 1, About names the IDE's version, its copyright, the trademarks and the credits (OOBASIC's, D-Flat's). Guards
-// each item's page or box.
+// 17. The Help menu: its items, F1 beside the first; Keys, Errors, Using help, The IDE and About. Keys lists the keys,
+// Errors the errors from 1, Using help says how to use help, The IDE is the page about the IDE, About names the IDE's
+// version, its copyright, the trademarks and the credits (OOBASIC's, D-Flat's). Guards each item's page or box.
 TEST(the_help_menu)
 {
     Ide m;
@@ -1534,7 +1535,9 @@ TEST(the_help_menu)
     CHECK(m.row_has(first + 2, "Index"));
     CHECK(m.row_has(first + 3, "Keys"));
     CHECK(m.row_has(first + 4, "Errors"));
-    CHECK(m.row_has(first + 6, "About..."));
+    CHECK(m.row_has(first + 5, "Using help"));
+    CHECK(m.row_has(first + 6, "The IDE"));
+    CHECK(m.row_has(first + 8, "About..."));
     m.frame("help-menu");
     m.key(U_K);
     m.find("Ctrl+N new, Ctrl+O open");
@@ -1544,6 +1547,16 @@ TEST(the_help_menu)
     m.key(U_E);
     m.find("OOBASIC's errors, 1 to 30");
     m.find("Syntax error");
+    m.key(U_ESC);
+    m.with(U_LALT, U_H);
+    m.find("Word at the cursor", 2);
+    m.key(U_U);
+    m.find("Help opens in a window of its own over the program.");
+    m.key(U_ESC);
+    m.with(U_LALT, U_H);
+    m.find("Word at the cursor", 2);
+    m.key(0x07); // D: The IDE
+    m.find("is where a program in");
     m.key(U_ESC);
     m.with(U_LALT, U_H);
     m.find("Word at the cursor", 2);
@@ -2868,6 +2881,251 @@ TEST(basic_opens_each_file_named_and_open_brings_an_open_one_to_the_front)
     m.command_clear();
     m.with(U_LALT, U_X);
     CHECK(m.until("basic: done\r\n", 10000));
+}
+
+namespace
+{
+    constexpr uint8_t U_D = 0x07, U_L = 0x0F, U_M = 0x10, U_T = 0x17, U_1 = 0x1E, U_2 = 0x1F, U_8 = 0x25;
+    const std::string OPTIONS_TXT = "SYSTEM:/System/Commands/BASIC.APP/OPTIONS.TXT";
+
+    /// A colour scheme as the IDE shows it: the attributes of the program window's left frame and of a blank cell of
+    /// its text (D-Flat's EDITBOX colours, config.c: Color's frame is light grey on blue, Mono's light grey on black
+    /// and Reverse's black on light grey; the text black on light grey in Color and Reverse, light grey on black in
+    /// Mono).
+    struct Scheme
+    {
+        uint8_t frame, text;
+        bool operator==(const Scheme &o) const { return frame == o.frame && text == o.text; }
+    };
+    constexpr Scheme COLOR{0x17, 0x70}, MONO{0x07, 0x07}, REVERSE{0x70, 0x70};
+
+    Scheme scheme(Ide &m) { return {m.attr(EDIT_X - 1, EDIT_Y + 4), m.attr(EDIT_X + 30, EDIT_Y + 4)}; }
+    /// The IDE drawn in `want` within a moment; the attributes said if not.
+    bool scheme_is(Ide &m, Scheme want, const char *name)
+    {
+        const bool got = m.wait([&] { return scheme(m) == want; }, 5000);
+        if (!got)
+        {
+            const Scheme s = scheme(m);
+            std::printf("  not %s: the frame %02X, the text %02X\n", name, s.frame, s.text);
+            m.dump();
+        }
+        return got;
+    }
+    /// Options, Display...: the dialog up, then `letter` (Alt and Co~lor's L, ~Mono's M or ~Reverse's R) and Enter.
+    void display(Ide &m, uint8_t letter, const char *frame_name = nullptr)
+    {
+        m.with(U_LALT, U_O);
+        m.find("Display...", 2, 5000);
+        m.key(U_D);
+        m.find("Colors", 2, 5000);
+        m.settle();
+        m.with(U_LALT, letter);
+        if (frame_name)
+            m.frame(frame_name);
+        m.key(U_ENTER);
+        m.settle();
+    }
+    /// Options, Tabs, and the step `digit` (2, 4, 6 or 8's key).
+    void tabs(Ide &m, uint8_t digit)
+    {
+        m.with(U_LALT, U_O);
+        m.find("Save options", 2, 5000);
+        m.key(U_T);
+        m.find("Every 8 columns", 2, 5000);
+        m.key(digit);
+        m.settle();
+    }
+    /// "1" typed on the program's row y (an empty one), then Tab: the cursor's column within the text, from 0.
+    unsigned tab_after_1(Ide &m, unsigned y)
+    {
+        m.type("1");
+        REQUIRE(m.cursor_at(EDIT_X + 1, y));
+        m.key(U_TAB);
+        m.wait([&] { return m.cursor().first != EDIT_X + 1; }, 2000);
+        m.settle();
+        return m.cursor().first - EDIT_X;
+    }
+    /// Alt+X, No to each question whether to save, and the shell's prompt back.
+    void quit(Ide &m)
+    {
+        m.command_clear();
+        m.with(U_LALT, U_X);
+        for (;;)
+        {
+            bool asked = false;
+            REQUIRE(m.wait([&] {
+                m.out += m.rig.take_output();
+                for (const std::string &r : m.rows())
+                    asked = asked || r.find("THE PROGRAM HAS CHANGED") != std::string::npos;
+                return asked || m.said("basic: done\r\n");
+            }, 10000));
+            if (!asked)
+                break;
+            m.key(U_N);
+            REQUIRE(m.until("? no\r\n", 5000));
+            m.command_clear();
+        }
+        REQUIRE(prompt(m, 10000));
+    }
+} // namespace
+
+// 41. Options, Display...: D-Flat's dialog, its three colour schemes, and no Snowy box (CGA's, which means nothing on
+// the OO-2). The IDE starts in Color (no OPTIONS.TXT); Mono, Reverse, then Color again, each read in the program
+// window's frame and text. Guards the dialog reaching D-Flat and the windows taking the scheme, and our status bar
+// painted again after D-Flat makes it anew.
+TEST(display_chooses_each_of_the_three_colour_schemes)
+{
+    Ide m;
+    m.start();
+    CHECK(!m.said("basic: options from"));
+    CHECK(scheme_is(m, COLOR, "Color at the start"));
+    m.frame("scheme-color");
+
+    m.with(U_LALT, U_O);
+    const unsigned d = m.find("Display...", 2, 5000);
+    CHECK(m.row_has(d + 1, "Insert"));
+    CHECK(m.row_has(d + 2, "Tabs (4)"));
+    CHECK(m.row_has(d + 4, "Save options"));
+    m.frame("options-menu");
+    m.key(U_D);
+    const unsigned c = m.find("Colors", 2, 5000);
+    m.settle();
+    CHECK(m.row_has(c + 1, "Color"));
+    CHECK(m.row_has(c + 2, "Mono"));
+    CHECK(m.row_has(c + 3, "Reverse"));
+    for (const std::string &r : m.rows())
+        CHECK(r.find("SNOWY") == std::string::npos);
+    m.frame("display-dialog");
+    m.key(U_ESC);
+    m.settle();
+    CHECK(scheme_is(m, COLOR, "Color after Esc"));
+
+    display(m, U_M);
+    CHECK(scheme_is(m, MONO, "Mono"));
+    CHECK(m.status_has("Line -  Col 1"));
+    m.frame("scheme-mono");
+    display(m, U_R);
+    CHECK(scheme_is(m, REVERSE, "Reverse"));
+    m.frame("scheme-reverse");
+    display(m, U_L);
+    CHECK(scheme_is(m, COLOR, "Color again"));
+    m.program({"10 PRINT 1"});
+    CHECK(m.status_has("Line 10  Col 11"));
+}
+
+// 42. Options, Tabs: the Tab key's step, by the cursor's column after "1" and Tab on an empty line: 4 at the start, then
+// 2, then 8; the menu's title shows the step. Guards the cascaded menu's commands setting D-Flat's step.
+TEST(tabs_set_the_tab_keys_step)
+{
+    Ide m;
+    m.start();
+    CHECK(tab_after_1(m, EDIT_Y) == 4);
+    m.key(U_ENTER);
+    tabs(m, U_2);
+    CHECK(tab_after_1(m, EDIT_Y + 1) == 2);
+    m.key(U_ENTER);
+    m.with(U_LALT, U_O);
+    m.find("Tabs (2)", 2, 5000);
+    m.key(U_T);
+    m.find("Every 8 columns", 2, 5000);
+    m.settle();
+    m.frame("tabs-menu");
+    m.key(U_8);
+    m.settle();
+    CHECK(tab_after_1(m, EDIT_Y + 2) == 8);
+    m.with(U_LALT, U_O);
+    m.find("Tabs (8)", 2, 5000);
+    m.key(U_ESC);
+}
+
+// 43. Options, Save options: Mono, overtype, tabs every 8, Auto numbers on and Renumber's step 5 (by a Renumber), saved;
+// OPTIONS.TXT's bytes in the bundle, by oofs, are the five lines, each ended by CR LF. Basic started again with them:
+// Mono, OVER on the status bar, Enter after a numbered line giving the next number by 5, and Tab moving to column 8.
+// Guards the file written whole, in the design's form, and read back at the start before the window is drawn.
+TEST(save_options_writes_options_txt_and_basic_starts_again_with_them)
+{
+    Ide m;
+    m.start();
+    m.program({"10 PRINT 1", "20 PRINT 2"});
+    m.renumber("10", "", "5");
+    CHECK(m.erows_are({"10 PRINT 1", "15 PRINT 2"}));
+    display(m, U_M);
+    REQUIRE(scheme_is(m, MONO, "Mono"));
+    tabs(m, U_8);
+    m.with(U_LALT, U_R);
+    m.find("Auto numbers", 2, 5000);
+    m.key(U_A);
+    CHECK(m.status_has("Auto numbers on"));
+    m.key(U_INS);
+    CHECK(m.status_has("OVER"));
+
+    m.command_clear();
+    m.with(U_LALT, U_O);
+    m.find("Save options", 2, 5000);
+    m.key(U_S);
+    REQUIRE(m.until("basic: options saved " + OPTIONS_TXT + " (", 10000));
+    CHECK(m.status_has("Options saved"));
+    m.frame("options-saved");
+    quit(m);
+    const std::vector<uint8_t> got = m.volume_file("SYSTEM.OOF", "System/Commands/BASIC.APP/OPTIONS.TXT");
+    const std::string want = "COLORS=MONO\r\nINSERT=0\r\nTABS=8\r\nAUTONUMBERS=1\r\nSTEP=5\r\n";
+    CHECK(std::string(got.begin(), got.end()) == want);
+    if (std::string(got.begin(), got.end()) != want)
+        std::printf("  OPTIONS.TXT: \"%s\"\n", std::string(got.begin(), got.end()).c_str());
+
+    m.command_clear();
+    m.start();
+    CHECK(m.said("basic: options from " + OPTIONS_TXT + " ("));
+    CHECK(scheme_is(m, MONO, "Mono, started again"));
+    CHECK(m.status_has("OVER"));
+    m.frame("started-again");
+    m.key(U_INS); // (insert: overtype's Tab moves only over text there)
+    m.type("10 PRINT 1\r");
+    CHECK(m.erows_are({"10 PRINT 1", "15"}));
+    m.key(U_TAB);
+    CHECK(m.cursor_at(EDIT_X + 8, EDIT_Y + 1));
+    m.with(U_LALT, U_O);
+    m.find("Tabs (8)", 2, 5000);
+    m.key(U_ESC);
+}
+
+// 44. OPTIONS.TXT with names Basic doesn't know, a line with no "=", a value out of range and one in lower case with
+// blanks round it, written by a program run from Basic: started again, Basic takes what it knows (Reverse, tabs every
+// 2), passes over the rest, and keeps the defaults for the names that are missing or wrong (insert). Then the file
+// removed (KILL): started again, nothing read, and every default (Color, tabs every 4). Guards a later Basic's file
+// read by this one, and a missing file being the defaults.
+TEST(options_txt_with_unknown_names_and_a_missing_file)
+{
+    Ide m;
+    m.start();
+    CHECK(!m.said("basic: options from"));
+    m.program({"10 OPEN \"O\",#1,\"" + OPTIONS_TXT + "\"", "20 PRINT #1,\"FUTURE=7\": PRINT #1,\"COLORS=REVERSE\"",
+               "30 PRINT #1,\"NO EQUALS HERE\": PRINT #1,\"TABS=5\"", "40 PRINT #1,\" tabs = 2 \": PRINT #1,\"INSERT=X\"",
+               "50 PRINT #1,\"=\": CLOSE"});
+    m.run_to_key();
+    CHECK(m.back().find("end 0 ") != std::string::npos);
+    quit(m);
+
+    m.command_clear();
+    m.start();
+    CHECK(m.said("basic: options from " + OPTIONS_TXT + " ("));
+    CHECK(scheme_is(m, REVERSE, "Reverse, from the file"));
+    CHECK(m.status().find("OVER") == std::string::npos);
+    CHECK(tab_after_1(m, EDIT_Y) == 2);
+    m.frame("options-unknown");
+    m.with(U_LCTRL, U_N);
+    REQUIRE(m.row_blank(EDIT_Y));
+    m.program({"10 KILL \"" + OPTIONS_TXT + "\""});
+    m.run_to_key();
+    CHECK(m.back().find("end 0 ") != std::string::npos);
+    quit(m);
+
+    m.command_clear();
+    m.start();
+    CHECK(!m.said("basic: options from"));
+    CHECK(scheme_is(m, COLOR, "Color, with no file"));
+    CHECK(tab_after_1(m, EDIT_Y) == 4);
 }
 
 int main()
