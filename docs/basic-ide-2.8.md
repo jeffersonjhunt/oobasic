@@ -587,3 +587,40 @@ Cascade, each as in `ob_ide`. From the key to the picture settled: OK to the two
 **Left out:** linked scrolling without a compare, as decided; and the User's Guide's BASIC chapter, which still
 describes Basic 1.0's one window (milestone 5 brings it to Basic 2.0, these menus with it).
 
+
+## 16. Milestone 5, as built (`feat/basic-2.0`)
+
+Section 5's last row, oobasic's part: the name, and the help brought to it. oodos's part (`OOBASIC_PIN` moved, the
+User's Guide's chapter 7 rewritten for Basic 2.0) is its own branch after this one is merged.
+
+- **The name:** `IDE_VERSION` (`basic.c`), the one place the IDE states its version, is "2.0": the title bar says
+  "Basic 2.0" and About "Basic 2.0 for OODOS". Comments that tell of Basic 1.0's one window stay as history; `ob_ide`'s
+  checks of the title and About say "Basic 2.0".
+- **The help:** the pages for each item of milestones 1 to D were written with them, so the help already described
+  2.0's windows, Window menu, Options, OODOS shell, Utilities, Upcase, Statistics and Undo. The IDE's page gains a
+  paragraph naming Basic 2.0 and what it has that 1.0 hadn't; About's page names the version.
+
+**Sizes** (`BASIC.map` at the Makefile's oodos pin `2669d16`, in use counted from each bank's start; nothing added
+since milestone D but 177 bytes of help, as "2.0" is as long as "1.0"):
+
+| Bank | **In use** | Free | What |
+|---|---|---|---|
+| `CODE` | 58,872 | 6,664 | Basic's own (`basic.c`), the port, the file dialogs, start-up |
+| `LIBCODE` | 32,690 | 32,846 | the C library |
+| `CODE2` | 59,899 | 5,637 | D-Flat: windows, messages, the application window |
+| `CODE3` | 61,752 | 3,784 | D-Flat: the edit box, search, the clipboard |
+| `CODE4` | 56,155 | 9,381 | D-Flat: menus, dialogs, the help box |
+| `CODE5` | 45,726 | 19,810 | D-Flat: `undo.c`, Compare |
+| `CODE6` | 16,713 | 48,823 | `renum.c`, `utils.c` |
+| data (`RODATA`, `DATA`, `BSS`) | 53,838 | 11,698 | |
+
+`BASIC.APP`'s files: `COMMAND.816` 422,499 bytes, `BASIC.HLP` 134,607, `DFLAT.TXT` 4,954, `LICENSE.TXT` 2,552; 564,612
+in all. Built on oodos main (`5f23403`), `COMMAND.816` is the same size.
+
+**Card space:** `make -C oodos2 card` at oodos main `5f23403` with this branch as `OOBASIC_SRC`, then `fsck.oofs` (oofs
+at oodos's `OOFS_PIN`) on its `SYSTEM.OOF`: clean, **490 of 2,048 blocks free**, as with milestone D's Basic (oodos's
+own pin, `3ea98ae`): the help's 177 bytes fit in blocks already taken. Basic 1.0's milestone 5 left 979 free;
+`BASIC.APP` is 131,966 bytes larger than 1.0's 432,646 (about 129 blocks, D-Flat's own growth in `COMMAND.816` with it),
+against section 7's estimate of about 27 blocks for Basic 2.0, as each milestone's code came in at about twice its
+estimate and D-Flat gained Undo and Compare. The rest of the 489 blocks went to what else the card gained in 2.7 and
+2.8.
