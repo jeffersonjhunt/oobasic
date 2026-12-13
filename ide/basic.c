@@ -76,7 +76,7 @@
 
 char DFlatApplication[] = "BASIC";
 
-#define IDE_VERSION "1.0"
+#define IDE_VERSION "2.0"
 #define TITLE       "Basic " IDE_VERSION   /* the window's title, as Edit's is "Edit 1.0" */
 #define OOBASIC     "SYSTEM:/System/Commands/OOBASIC.816"
 #define SHELL       "SYSTEM:/System/SHELL.816"

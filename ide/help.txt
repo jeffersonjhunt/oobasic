@@ -1,4 +1,4 @@
-; help.txt: the OOBASIC IDE's help, BASIC.HLP (docs/basic-ide.md, section 6, and "Milestone 4, as built").
+; help.txt: Basic 2.0's help, BASIC.HLP (docs/basic-ide.md, section 6; docs/basic-ide-2.8.md, sections 4 and 11-16).
 ; help.py checks it, links {WORD} and {text|NAME}, adds the index and the Prev and Next chains, and writes BASIC.TXT,
 ; which oodos's mkhelp.py makes into BASIC.HLP. The format is D-Flat's (mkhelp.py's first comment): "<name>" starts a
 ; page, its title follows, then its text, each text line starting with a blank.
@@ -71,6 +71,11 @@ The OOBASIC IDE
  BASIC.APP, typed BASIC at OODOS's prompt, is where a program in
  OOBASIC is written, run, and put right. BASIC NAME opens the
  program NAME as it starts.
+
+ This is Basic 2.0, for OODOS 2.8. Basic 1.0 had one program in
+ one window; 2.0 has several, the Window menu to set them out and
+ compare them, the Options and Utilities menus, the OODOS shell,
+ and Edit's Upcase and Statistics. About (Help menu) names it.
 
  Each window holds one program as text, each line starting with
  its line number, as OOBASIC lists it; several may be open at
@@ -772,8 +777,9 @@ Help, The IDE
 
 <ID_ABOUT>
 Help, About...
- The IDE's version, and the credits for the IDE, for OOBASIC and
- for D-Flat, the window library it is built on.
+ The IDE's name and version, Basic 2.0, and the credits for the
+ IDE, for OOBASIC and for D-Flat, the window library it is built
+ on.
 
 <FileOpen>
 The Open dialog
