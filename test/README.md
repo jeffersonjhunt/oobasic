@@ -46,7 +46,7 @@ It needs what oodos's own tests do: CMake, a C++ compiler, Docker, the repositor
 tests", has the commands.
 
 In the suites' comments, "the plan", its stages (GW2 to GW7), T2 and T3, and "the owner's answers" are those of oodos's
-`hw/future/gwbasic2.md`; 1.x is the OO-1's version.
+[`hw/future/gwbasic2.md`](https://github.com/jeffersonjhunt/oodos/blob/8029a99b0b9814687c6a024a46f9597677a0aab5/hw/future/gwbasic2.md); 1.x is the OO-1's version.
 
 ## The programs
 

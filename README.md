@@ -15,7 +15,7 @@ name, so `OOBASIC /GAMES/MY-GAME.BAS -S:256` runs that file. **The `/` forms of 
 a `/F:3` is part of the file's name.
 
 One more switch, `-I:address`, is for a program that runs OOBASIC and reads back how the run ended: the BASIC IDE
-([docs/basic-ide.md](docs/basic-ide.md), section 2). `address` is 1 to 6 hex digits, the address of 64 bytes of the
+([docs/basic-ide.md](https://github.com/jeffersonjhunt/oobasic/blob/a7a02532a908b2e610ba6e0638a73d294c2d1a44/docs/basic-ide.md), section 2). `address` is 1 to 6 hex digits, the address of 64 bytes of the
 caller's memory, zeroed; it has only the `-` form. Where OOBASIC would say `Ok` (the program's end, `END`, `STOP`,
 ^C, an error), it fills those bytes, says "Press any key to return to the IDE" below the program's output, waits for
 a key and ends as `SYSTEM` does. `SYSTEM` in the program, or a program that can't be loaded, fills them and ends at
@@ -36,7 +36,7 @@ once. The bytes:
 by F5 and, on an error, `STOP` or ^C, puts the cursor on the line and statement where it stopped; it checks the
 lines (F7), renumbers them as `RENUM` does, numbers new lines as `AUTO` does, and has the clipboard, Find and Replace,
 and Go to line; F1 opens help on the word at the cursor, from a help file of a page for each keyword and error
-([docs/basic-ide.md](docs/basic-ide.md); its source is `ide/`). It is built from oodos's D-Flat by `make ide`, and is
+([docs/basic-ide.md](https://github.com/jeffersonjhunt/oobasic/blob/a7a02532a908b2e610ba6e0638a73d294c2d1a44/docs/basic-ide.md); its source is `ide/`). It is built from oodos's D-Flat by `make ide`, and is
 not yet on OODOS's card.
 
 The version for the OO-1 (a 65C02 computer, OODOS 1.x) is finished, at the tag **`oobasic-1.0`**.
@@ -84,7 +84,8 @@ is and whether it is Microsoft's, partly or not at all.
 | `OOBASIC.INC`, `OOBASIC.CFG` | the definitions every file includes (partly Microsoft's); the memory layout |
 
 `ide/` is the IDE, `BASIC.APP`, a separate program in C (`basic.c`, and `renum.c` its `RENUM`) with its own Makefile,
-and its help (`help.txt`, which `help.py` checks against OOBASIC's own tables). `demos/` has BASIC programs to try, `test/` the tests, `tools/` what the build runs, and `docs/` notes on the program.
+and its help (`help.txt`, which `help.py` checks against OOBASIC's own tables). `demos/` has BASIC programs to try, `test/` the tests and `tools/` what the build runs. The IDE's designs, once in `docs/`, are in the oocs wiki's archive and in git history
+(AGENTS.md says where).
 
 ## Trademarks
 

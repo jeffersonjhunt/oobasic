@@ -40,3 +40,8 @@ Read [README.md](README.md) and [NOTICE.md](NOTICE.md) first.
 - **A branch names its issue** (`feat/123-short-name`), and its pull request says `Closes #123`. `main` is
   protected: the owner merges pull requests, as merge commits, and is the only one who pushes to it.
 - New issues use the templates in `.gitea/ISSUE_TEMPLATE/`.
+- **The designs that left the tree** (2026-12-13), which the code's comments still cite by section, are on the
+  GitHub mirror at the last commit that had them: [docs/basic-ide.md](https://github.com/jeffersonjhunt/oobasic/blob/a7a02532a908b2e610ba6e0638a73d294c2d1a44/docs/basic-ide.md),
+  [docs/basic-ide-2.8.md](https://github.com/jeffersonjhunt/oobasic/blob/7147dde800498453bd9087fbb72cc81f0ac6b750/docs/basic-ide-2.8.md) and
+  [docs/native-files.md](https://github.com/jeffersonjhunt/oobasic/blob/d2783b543a751e73c2109b1519f1b59bed12007f/docs/native-files.md); oodos's `hw/future/` plans the tests cite
+  (`gwbasic2.md`, `undo.md`, `dflat.md`), at [oodos's last commit that had them](https://github.com/jeffersonjhunt/oodos/tree/95825e29242bea3655b0fb0892f8e4cfeeef03b0/hw/future).
