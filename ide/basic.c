@@ -80,6 +80,7 @@ char DFlatApplication[] = "BASIC";
 #define TITLE       "Basic " IDE_VERSION   /* the window's title, as Edit's is "Edit 1.0" */
 #define OOBASIC     "SYSTEM:/System/Commands/OOBASIC.816"
 #define SHELL       "SYSTEM:/System/SHELL.816"
+#define HELPCMD     "SYSTEM:/System/Commands/HELP.816"
 #define BUNDLE      "BASIC.APP"
 #define SYS_BUNDLE  "SYSTEM:/System/Commands/BASIC.APP"
 #define MAXLINENO   65529UL
@@ -117,6 +118,7 @@ char DFlatApplication[] = "BASIC";
 #define ID_UPCASE   (ID_INPUTTEXT + 15)     /* Edit, Upcase */
 #define ID_STATS    (ID_INPUTTEXT + 16)     /* Edit, Statistics... */
 #define ID_ASCII    (ID_INPUTTEXT + 17)     /* Utilities, ASCII table... */
+#define ID_ALLHELP  (ID_INPUTTEXT + 18)     /* Help, All help... (oobasic#1) */
 
 #ifndef SHIFT_F1
 #define SHIFT_F1    (212 + OFFSET)          /* the port's code for Shift+F1 (oo2input.c), which keys.h doesn't name */
@@ -248,6 +250,7 @@ DEFMENU(BasicMenu)
         SELECTION( "~Errors",             ID_ERRORS,    0,        0 )
         SELECTION( "~Using help",         ID_HELPHELP,  0,        0 )
         SELECTION( "The I~DE",            ID_EXTHELP,   0,        0 )
+        SELECTION( "A~ll help...",        ID_ALLHELP,   0,        0 )
         SEPARATOR
         SELECTION( "~About...",           ID_ABOUT,     0,        0 )
     ENDPOPDOWN
@@ -1659,6 +1662,23 @@ static void check_files(void)
         to_front(was);
 }
 
+/* Help, All help... (oobasic#1): HELP.816 run as the shell is, with no word, so that it opens at its index of every
+ * book on the system, on the whole screen; Esc ends it, and Basic is back, every window as it was. */
+static void all_help(void)
+{
+    unsigned e, code = 0, how = 0;
+
+    dfp_say("basic: help\r\n");
+    if (!away(HELPCMD, "", "", "HELP ", &e, &code, &how))
+        return;
+    if (e) {
+        dfp_say("basic: help error ");
+        saynum(e);
+        dfp_say("\r\n");
+        say_status("HELP couldn't be run");
+    }
+}
+
 /* File, OODOS shell: SHELL.816 run as Run runs OOBASIC, with no command line, so it runs no script. Basic waits, every
  * window as it is: nothing is saved. EXIT ends the shell, and Basic is back; its exit code (EXIT N) is said. */
 static void shell(void)
@@ -2454,6 +2474,9 @@ static int AppProc(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
         case ID_EXTHELP:
             if (!help_page("IDE"))
                 help_contents();
+            break;
+        case ID_ALLHELP:
+            all_help();
             break;
         case ID_ABOUT:
             about();

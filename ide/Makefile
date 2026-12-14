@@ -51,14 +51,16 @@ $(APP)/COMMAND.816: $(OBJS) $(DFLAT)
 	$(CL65) -t oodos -m $(OUT)/BASIC.map -o $@ $(OBJS) $(DFLAT) $(abspath $(OSLIB))
 
 # The help: help.txt checked and completed by help.py (against OOBASIC's own word and error tables and basic.c's
-# menus and utils.c's dialog) into BASIC.TXT, which D-Flat's mkhelp.py, the pin's, compresses into BASIC.HLP.
+# menus and utils.c's dialog) into BASIC.TXT, which D-Flat's mkhelp.py, the pin's, makes into BASIC.HLP: its {} links
+# made D-Flat's, its [=] words kept for HELP, the book named BASIC and starting at its contents. Made again when
+# mkhelp.py changes too (a new pin's).
 $(OUT)/BASIC.TXT: help.txt help.py ../IBMRES.ASM ../GWDATA.ASM basic.c utils.c
 	@mkdir -p $(OUT)
 	python3 -I help.py help.txt ../IBMRES.ASM ../GWDATA.ASM basic.c utils.c $@
 
-$(APP)/BASIC.HLP: $(OUT)/BASIC.TXT | check-src
+$(APP)/BASIC.HLP: $(OUT)/BASIC.TXT $(DFDIR)/mkhelp.py | check-src
 	@mkdir -p $(APP)
-	python3 -I $(DFDIR)/mkhelp.py $< $@
+	python3 -I $(DFDIR)/mkhelp.py --book BASIC --start BASIC $< $@
 
 $(APP)/LICENSE.TXT: ../LICENSE
 	@mkdir -p $(APP)

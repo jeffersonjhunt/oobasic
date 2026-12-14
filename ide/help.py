@@ -5,10 +5,16 @@ BASIC.HLP from it, the file D-Flat's help box reads.
     python3 -I ide/help.py --lint PART.TXT NAMES.TXT     # a part alone; NAMES.TXT the other pages' names, a line each
 
 help.txt is D-Flat's help text (mkhelp.py's first comment has the format: "<name>" starts a page, then its title line
-and its text), with two additions this script makes:
+and its text), with these, which BASIC.TXT keeps for mkhelp.py:
 
-  - "{WORD}" is a link to the page WORD, shown as WORD; "{text|NAME}" a link to NAME shown as text. Each becomes
-    D-Flat's "[..text]<NAME>".
+  - "{WORD}" is a link to the page WORD, shown as WORD; "{text|NAME}" a link to NAME shown as text. mkhelp.py makes
+    each D-Flat's "[..text]<NAME>" (from OODOS 2.8; oobasic#1: one tool makes every book's links); this script checks
+    them.
+  - "[=]WORD, WORD" among a page's first lines: the words that find it in OODOS's HELP (HELP UNDO), for pages that
+    aren't found by their names (a keyword's page is: its name is its word). mkhelp.py keeps them out of the text.
+
+and one it makes:
+
   - The index: HelpIndex, the page Shift+F1 opens, names its parts, and the parts after it list every page but
     themselves, each part at most 45 links (D-Flat's help box keeps 50 a page) in 20 rows (what it shows unscrolled), chained by Prev and Next.
 
@@ -21,9 +27,9 @@ way); each error of GWDATA.ASM's ERRTAB has its page, "Error N", whose title sta
 the C files' menus (its ID; its title written, NULL or an array's name) and each of their dialogs (its name) has a
 page; each page has text; no two pages have one name (D-Flat takes names without case); each link names a page; a
 page has at most 50 links; a name is at most 29 characters and holds no "?" (D-Flat's wild card); no text line starts
-with "<"; a line shows at most 70 characters and holds at most 150 with its links. mkhelp.py counts a line's width
-less 4 for each "[" and less each "<...>"; a line with "[" or "<" that aren't a link's gets blanks at its end to make
-up for it, so its page is wide enough.
+with "<"; a line shows at most 70 characters and holds at most 150 with its links made. mkhelp.py counts a line with
+{} links as wide as it shows; any other line's width less 4 for each "[" and less each "<...>", so such a line with
+"[" or "<" that aren't a link's gets blanks at its end to make up for it, so its page is wide enough.
 
 Copyright (c) 2024–2026 Jefferson J. Hunt. Released under the MIT License.
 """
@@ -290,9 +296,9 @@ def main(argv):
     have = {p["name"] for p in pages}
     lines = []
     for p in pages:
-        body = []
-        for l in p["body"]:
-            l, targets = expand(l)
+        body, links = [], 0
+        for raw in p["body"]:
+            l, targets = expand(raw)    # (the line as mkhelp.py makes it, checked here)
             for t in targets:
                 if t not in have:
                     fail("page %s: a link to %r, which isn't a page" % (p["name"], t))
@@ -302,8 +308,8 @@ def main(argv):
                 fail("page %s: a line too long (%d shown): %r" % (p["name"], len(shown(l)), shown(l)))
             if "{" in l or "}" in l:
                 fail("page %s: a '{' or '}' that isn't a link: %r" % (p["name"], l))
-            body.append(padded(l))
-        links = sum(l.count("[..") for l in body)
+            links += l.count("[..")
+            body.append(raw if targets else padded(raw))
         if links > MAX_LINKS:
             fail("page %s: %d links, D-Flat's help box keeps %d" % (p["name"], links, MAX_LINKS))
         if len(p["title"]) > MAX_WIDTH:
