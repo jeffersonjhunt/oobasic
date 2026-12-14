@@ -563,9 +563,10 @@ Options, Display...
  Chooses the IDE's colours, one of three schemes, in the Display
  dialog ({The Display dialog|Display}): Color, the usual; Mono,
  light grey on black; or Reverse, black on light grey. Every
- window, menu and dialog takes it at once. Save options keeps it
- for the next time. The colours of a running program are its
- own, OOBASIC's: COLOR sets them.
+ window, menu and dialog takes it at once. It chooses the
+ screen's font too. Save options keeps both for the next time.
+ The colours of a running program are its own, OOBASIC's: COLOR
+ sets them.
 
 <ID_TABS>
 Options, Tabs
@@ -600,10 +601,11 @@ Options, Tabs, Every 8 columns
 <ID_SAVEOPTIONS>
 Options, Save options
  Saves the options as they are now, for the next time the IDE
- starts: the colours (Display), Insert, the tab stops, Auto
- numbers and Renumber's step. They go in OPTIONS.TXT, in the
- IDE's own folder, BASIC.APP; the status bar says "Options
- saved". Changing an option doesn't save it: only this does.
+ starts: the colours and the font (Display), Insert, the tab
+ stops, Auto numbers and Renumber's step. They go in
+ OPTIONS.TXT, in the IDE's own folder, BASIC.APP; the status bar
+ says "Options saved". Changing an option doesn't save it: only
+ this does.
 
  See {Options}.
 
@@ -943,8 +945,15 @@ The Display dialog
  (Alt+L, Alt+M, Alt+R), and press Enter: the IDE is drawn again
  in it. Esc goes back as it was.
 
- Save options, in the Options menu, keeps the scheme for the
- next time the IDE starts.
+ Font (Alt+F): the screen's font. The first is the console's,
+ marked (console): the IDE then shows whatever font the console
+ has, as FONT at the OODOS prompt sets it. Then come the fonts
+ installed that fill the screen's 8x16 cells. Enter shows the
+ one chosen at once. A font saved that is removed later, or
+ whose file is spoilt, gives way to the console's.
+
+ Save options, in the Options menu, keeps the scheme and the
+ font for the next time the IDE starts.
 
  See also: {Options, Display|ID_DISPLAY}  {Options}
 
