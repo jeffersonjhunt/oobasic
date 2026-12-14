@@ -1543,7 +1543,7 @@ TEST(a_link_is_followed_and_back_returns)
     CHECK(m.row_has(0, "Basic 2.0"));
 }
 
-// 17. The Help menu: its items, F1 beside the first; Keys, Errors, Using help, The IDE and About. Keys lists the keys,
+// 17. The Help menu: its items, F1 beside the first; Keys, Errors, Using help, The IDE, All help and About. Keys lists the keys,
 // Errors the errors from 1, Using help says how to use help, The IDE is the page about the IDE, About names the IDE's
 // version, its copyright, the trademarks and the credits (OOBASIC's, D-Flat's). Guards each item's page or box.
 TEST(the_help_menu)
@@ -1559,7 +1559,8 @@ TEST(the_help_menu)
     CHECK(m.row_has(first + 4, "Errors"));
     CHECK(m.row_has(first + 5, "Using help"));
     CHECK(m.row_has(first + 6, "The IDE"));
-    CHECK(m.row_has(first + 8, "About..."));
+    CHECK(m.row_has(first + 7, "All help..."));
+    CHECK(m.row_has(first + 9, "About..."));
     m.frame("help-menu");
     m.key(U_K);
     m.find("Ctrl+N new, Ctrl+O open");
@@ -1594,6 +1595,29 @@ TEST(the_help_menu)
     m.type("\r");
     CHECK(m.row_has(0, "Basic 2.0"));
     CHECK(m.cursor_at(EDIT_X, EDIT_Y));
+}
+
+// 17a. (oobasic#1) Help, All help...: HELP runs at its index of every book on the card, Basic's among them; Esc, and
+// the IDE is back, its program as it was and taking keys. Guards HELP not run, or the IDE not back.
+TEST(all_help_runs_help_at_its_index_and_comes_back)
+{
+    constexpr uint8_t U_L = 0x0F;
+    Ide m;
+    m.start();
+    m.program({"10 PRINT \"HI\""});
+    m.with(U_LALT, U_H);
+    m.find("Word at the cursor", 2);
+    const unsigned long t = m.now();
+    m.key(U_L);
+    m.find("OODOS  the system", 0, 15000);
+    m.find("BASIC  the IDE");
+    std::printf("  All help... to HELP's index: %lu ms of the machine's\n", m.now() - t);
+    m.key(U_ESC);
+    CHECK(m.row_has(0, "Basic 2.0", 15000));
+    CHECK(m.row_has(EDIT_Y, "10 PRINT \"HI\""));
+    m.with(U_LCTRL, U_END);
+    m.type("\r20 END");
+    CHECK(m.row_has(EDIT_Y + 1, "20 END"));
 }
 
 // 18. After F5's return the pointer and the cursor show at once, where they were, with nothing moved: D-Flat's port

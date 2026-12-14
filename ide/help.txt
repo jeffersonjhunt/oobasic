@@ -56,7 +56,8 @@ Using help
 
  F1 in a menu or a dialog opens the page for its item. The Help
  menu opens the contents, the index, the keys, the errors, this
- page, and the page about the IDE.
+ page, and the page about the IDE; All help runs OODOS's HELP,
+ every book on the system.
 
  See also: {Contents|BASIC}  {Index|HelpIndex}  {Keys|KeysHelp}
 
@@ -322,7 +323,7 @@ The menus
           {Close all|ID_CLOSEALL}  {the windows|ID_WINDOW}  {More windows|ID_MOREWINDOWS}
  Help     {Word at the cursor|ID_HELPWORD}  {Contents|ID_CONTENTS}  {Index|ID_HELPINDEX}
           {Keys|ID_KEYSHELP}  {Errors|ID_ERRORS}  {Using help|ID_HELPHELP}  {The IDE|ID_EXTHELP}
-          {About|ID_ABOUT}
+          {All help|ID_ALLHELP}  {About|ID_ABOUT}
 
  See also: {Keys|KeysHelp}  {The IDE|IDE}
 
@@ -366,6 +367,7 @@ File, Close (Ctrl+F4)
  new, untitled one.
 
 <ID_DOS>
+[=]OODOS SHELL
 File, OODOS shell
  Gives OODOS's prompt, as the IDE gives OOBASIC the screen for a
  run: the IDE waits, every window as it is. Type commands as at
@@ -395,6 +397,7 @@ File, Exit (Alt+X)
  of them keeps the IDE running.
 
 <ID_UNDO>
+[=]UNDO
 Edit, Undo (Ctrl+Z)
  Takes back the last change to the program, and each time again
  the change before that. Typing goes back a word at a time; a run
@@ -411,6 +414,7 @@ Edit, Undo (Ctrl+Z)
  Alt+Backspace is Undo too.
 
 <ID_REDO>
+[=]REDO
 Edit, Redo (Ctrl+Y)
  Makes again the change Undo took back, one step at a time. A new
  change ends what there is to redo. Redo is dim when there is
@@ -419,6 +423,7 @@ Edit, Redo (Ctrl+Y)
  Shift+Alt+Backspace is Redo too.
 
 <ID_CUT>
+[=]CUT
 Edit, Cut (Shift+Del, Ctrl+X)
  Takes the marked text out of the program and keeps it for
  Paste. Mark text with Shift and the arrows, or the mouse.
@@ -429,6 +434,7 @@ Edit, Copy (Ctrl+Ins, Ctrl+C)
  Copy; in a running program it stops the program.
 
 <ID_PASTE>
+[=]PASTE
 Edit, Paste (Shift+Ins, Ctrl+V)
  Puts the text last cut or copied in at the cursor.
 
@@ -438,6 +444,7 @@ Edit, Delete (Del)
  it back.
 
 <ID_UPCASE>
+[=]UPCASE
 Edit, Upcase
  Puts the marked text in upper case, or the cursor's line if no
  text is marked, as OOBASIC lists a program: its keywords and
@@ -455,6 +462,7 @@ Edit, Upcase
  See also: {REM}  {DATA}  {Strings}
 
 <ID_STATS>
+[=]STATISTICS
 Edit, Statistics...
  Counts, for the whole program, or for the lines the marked text
  is on:
@@ -472,6 +480,7 @@ Edit, Statistics...
  them out.
 
 <ID_SEARCH>
+[=]SEARCH, FIND
 Search, Find... (Ctrl+F)
  Finds text in the program, from the cursor on, and with Wrap
  around on, from the top after the end. Match case finds only the
@@ -483,11 +492,13 @@ Search, Find next (F3)
  Find does.
 
 <ID_REPLACE>
+[=]REPLACE
 Search, Replace...
  Finds text and puts other text in its place: every match at
  once, or one at a time with a question for each.
 
 <ID_GOTOLINE>
+[=]GO TO LINE
 Search, Go to line... (Ctrl+G)
  Asks for a BASIC line number and puts the cursor at the start
  of that line. It is the number at the line's start, not the
@@ -502,17 +513,20 @@ Run, Run (F5)
  See {Running a program|Running}.
 
 <ID_LASTERR>
+[=]LAST ERROR
 Run, Last error (F8)
  Says again how the last run stopped and puts the cursor back on
  its line and statement.
 
 <ID_CHECK>
+[=]CHECK LINES
 Run, Check lines (F7)
  Checks every line, as Save and Run do, and changes nothing: the
  first fault is said, the cursor on its line, or "No faults in N
  lines".
 
 <ID_RENUM>
+[=]RENUMBER
 Run, Renumber...
  Renumbers the program as OOBASIC's RENUM does. New start is the
  first new number (10), From line the first line renumbered (0,
@@ -531,6 +545,7 @@ Run, Auto numbers
  Options, Save options keeps it, and the step, for the next time.
 
 <ID_ASCII>
+[=]ASCII TABLE
 Utilities, ASCII table...
  Shows the 256 characters, with their codes, and puts the one
  chosen in at the cursor as CHR$(n) ({The ASCII table|AsciiDB}).
@@ -593,6 +608,7 @@ Options, Save options
  See {Options}.
 
 <ID_TILESIDE>
+[=]TILE, TILE SIDE BY SIDE
 Window, Tile side by side
  Shift+F4. Sets the windows out side by side, filling Basic's
  window: two in two columns, three in three, more in a grid. The
@@ -603,6 +619,7 @@ Window, Tile side by side
  See also: {ID_TILESTACK}  {ID_CASCADE}  {Several programs|Programs}
 
 <ID_TILESTACK>
+[=]TILE, TILE STACKED
 Window, Tile stacked
  Sets the windows out one above another, each the full width:
  two in two rows, three in three, more in a grid. The active
@@ -611,6 +628,7 @@ Window, Tile stacked
  See also: {ID_TILESIDE}  {ID_CASCADE}
 
 <ID_CASCADE>
+[=]CASCADE
 Window, Cascade
  Lays the windows over one another, each a row lower and two
  columns to the right of the one behind it, the active one in
@@ -619,6 +637,7 @@ Window, Cascade
  See also: {ID_TILESIDE}  {ID_TILESTACK}
 
 <ID_COMPARE>
+[=]COMPARE
 Window, Compare...
  Compares the active program with another, line by line. Choose
  the other window, or File... to open a program to compare with
@@ -774,6 +793,14 @@ Help, Using help
 Help, The IDE
  What the IDE is, and how a program is written, run and put
  right in it ({The IDE|IDE}).
+
+<ID_ALLHELP>
+[=]ALL HELP
+Help, All help...
+ Runs HELP, OODOS's help, at its index of every book on the
+ system: OODOS's own, this one and the other programs'. Esc
+ leaves HELP and comes back to the IDE, every program as it was.
+ At OODOS's prompt, HELP and a word go straight to its page.
 
 <ID_ABOUT>
 Help, About...
