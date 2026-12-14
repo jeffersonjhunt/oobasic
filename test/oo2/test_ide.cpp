@@ -181,6 +181,22 @@ namespace
             REQUIRE(got);
             return same_since - t;
         }
+        /// Until the whole screen, characters and colours, is the same in two reads 40 ms apart, within `limit_ms`
+        /// (REQUIREd): a check made while D-Flat is still drawing would see the screen before.
+        void still(unsigned limit_ms = 5000)
+        {
+            std::vector<uint8_t> last;
+            REQUIRE(wait([&] {
+                const DpVideo &c = card();
+                const unsigned map = DpVideo::LAYER0 + DpVideo::MAP, text = c.peek(map) | c.peek(map + 1) << 8;
+                std::vector<uint8_t> now = c.handle_read(static_cast<uint16_t>(text), 0, 80 * ROWS * 2);
+                const bool same = now == last;
+                last = std::move(now);
+                if (!same)
+                    rig.run_for(ms(40));
+                return same;
+            }, limit_ms));
+        }
         /// The edit box's row y, its blanks at the end dropped.
         std::string erow(unsigned y)
         {
@@ -2744,16 +2760,23 @@ TEST(the_window_menu_lists_the_windows_and_more_windows_lists_them_all)
     m.with(U_LALT, U_W);
     m.find("More windows...", 2, 5000);
     m.key(U_O); // (its letter: M is Compare's)
-    const bool box = m.wait([&] { // (the dialog's title; the status bar's row may say "windows" too)
+    // The dialog's title (not the menu's "More windows...", which may still be up; the status bar's row may say
+    // "windows" too), and its list filled: the list is filled after the dialog is drawn, and a key that comes before
+    // goes to the empty list. Then the screen still.
+    const bool box = m.wait([&] {
         for (unsigned y = 2; y < ROWS - 1; ++y)
-            if (m.row(y).find("WINDOWS") != std::string::npos)
-                return true;
+        {
+            const std::string r = m.row(y);
+            const size_t at = r.find("WINDOWS");
+            if (at != std::string::npos && r.find("MORE WINDOWS") == std::string::npos)
+                return y + 3 < ROWS && m.row(y + 3).find("UNTITLED", at > 10 ? at - 10 : 0) != std::string::npos;
+        }
         return false;
     });
     if (!box)
         m.dump();
     REQUIRE(box);
-    m.rig.run_for(ms(300));
+    m.still();
     m.frame("more-windows");
     for (int i = 0; i < 7; ++i) // from the third to the tenth
         m.key(U_DOWN);
