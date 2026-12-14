@@ -32,9 +32,9 @@
  * and DATA's items as they are; one step) and Statistics (the lines, the bytes as saved, the first and last line
  * numbers); Utilities, ASCII table... is a dialog of the 256 characters, whose Enter puts CHR$(n) in at the cursor
  * (these three utils.c's, in a code bank of their own; docs/basic-ide-2.8.md, section 2); the Search menu is
- * D-Flat's Find, Find next and Replace, and Go to line (Ctrl+G), which asks for a BASIC line number. Options, Display... is D-Flat's choice of three colour schemes (Color, Mono, Reverse); Insert (Ins)
+ * D-Flat's Find, Find next and Replace, and Go to line (Ctrl+G), which asks for a BASIC line number. Options, Display... is D-Flat's choice of three colour schemes (Color, Mono, Reverse) and (OODOS 2.9) of the screen's font, its Font list; Insert (Ins)
  * switches every window between insert and overtype; Tabs sets the Tab key's step (2, 4, 6 or 8 columns); Save options
- * writes them, with Auto numbers and Renumber's step, to OPTIONS.TXT in the bundle, which Basic reads as it starts
+ * writes them, the font, Auto numbers and Renumber's step, to OPTIONS.TXT in the bundle, which Basic reads as it starts
  * (docs/basic-ide-2.8.md, section 3). File, OODOS shell runs OODOS's shell as Run runs OOBASIC, Basic waiting with
  * every window as it is (nothing saved): EXIT there comes back. Then a window whose file was changed on the card
  * meanwhile (its entry's ID, modified time or length not as Basic last read or wrote it) asks whether to load it
@@ -2121,11 +2121,14 @@ static void upcase(void)
 /* ---- the options (docs/basic-ide-2.8.md, section 3) ---- */
 
 /* OPTIONS.TXT in the bundle, Basic's own: a NAME=value a line, each ended by CR LF; the colour scheme (D-Flat's
- * cfg.mono, the Display dialog's), Insert, the tab step (cfg.Tabs), Auto numbers and Renumber's step. Read at the
- * start, before the application window is made, so it is drawn in its colours from the first; written by Options,
+ * cfg.mono, the Display dialog's), (OODOS 2.9) the screen's font (FONT, the Display dialog's Font list: "Spleen 8x16",
+ * empty for the console's), Insert, the tab step (cfg.Tabs), Auto numbers and Renumber's step. Read at the start,
+ * before the application window is made, so it is drawn in its colours and font from the first; written by Options,
  * Save options alone. A name not known here, a value out of range, or a line with no "=", is passed over, and a
  * name missing keeps its default, so a later Basic can add names and this one still reads its file; a file that
- * can't be read is the defaults. Names and values are taken without case, blanks round them dropped. */
+ * can't be read is the defaults. Names and values are taken without case (a font's family as written, which OODOS
+ * matches in either case), blanks round them dropped. A font that can't be had (removed, or its file spoilt since it
+ * was saved) is the console's, with no word: D-Flat's port (dfp_font) leaves the screen as it was. */
 #define OPTIONS_TXT "/OPTIONS.TXT"
 #define OPT_MAX     512                 /* the bytes read; a line cut at the end of them is passed over */
 
@@ -2183,7 +2186,7 @@ static void read_options(void)
 {
     static char b[OPT_MAX + 1];
     FILE *fp;
-    char *p, *e, *q;
+    char *p, *e, *q, *v;
     unsigned len;
 
     options_path();
@@ -2200,23 +2203,34 @@ static void read_options(void)
         e = p + strcspn(p, "\r\n");
         if (*e)
             *e++ = '\0';
+        if ((v = strchr(p, '=')) == NULL)
+            continue;
+        *v++ = '\0';
         for (q = p; *q; q++)
             *q = (char)toupper((unsigned char)*q);
-        if ((q = strchr(p, '=')) != NULL) {
-            *q = '\0';
-            take_option(trim(p), trim(q + 1));
+        p = trim(p);
+        v = trim(v);
+        if (strcmp(p, "FONT") == 0) {   /* (its value as written) */
+            if (*v)
+                dfp_font(v);
+            continue;
         }
+        for (q = v; *q; q++)
+            *q = (char)toupper((unsigned char)*q);
+        take_option(p, v);
     }
 }
 
 /* Options, Save options: OPTIONS.TXT written whole, the names in the order the design gives them. */
 static void save_options(void)
 {
-    char t[96];
+    char t[96 + 64];
     long n;
 
     strcpy(t, "COLORS=");
     strcat(t, schemes[(unsigned char)cfg.mono <= 2 ? cfg.mono : 0]);
+    strcat(t, "\nFONT=");
+    strcat(t, dfp_fontname());
     strcat(t, insert_mode ? "\nINSERT=1\nTABS=" : "\nINSERT=0\nTABS=");
     addnum(t, (unsigned long)cfg.Tabs);
     strcat(t, autonum ? "\nAUTONUMBERS=1\nSTEP=" : "\nAUTONUMBERS=0\nSTEP=");

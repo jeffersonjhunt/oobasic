@@ -22,7 +22,9 @@
  * changed in the shell asked about, and the shell run again and again. Then the Utilities menu's ASCII table, its
  * grid, its ways of choosing and Enter's CHR$(n), and the Edit menu's Upcase and Statistics (milestone 4). Then the
  * Window menu's Tile and Cascade and Compare (milestone D, D-Flat's): two programs compared by number, stepped
- * through and copied each way, a renumbered copy by text, and one, two and three windows tiled and cascaded.
+ * through and copied each way, a renumbered copy by text, and one, two and three windows tiled and cascaded. Then
+ * (OODOS 2.9, its font manager) Display's Font list: a font chosen, saved as FONT= and shown from the next start, and
+ * a saved font that can't be had giving way to the console's.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
  * The card is idecard.img (tests.cmake): the shell, OOBASIC.816 and BASIC.APP in SYSTEM:/System/Commands, the demo
@@ -3093,7 +3095,7 @@ TEST(tabs_set_the_tab_keys_step)
 }
 
 // 43. Options, Save options: Mono, overtype, tabs every 8, Auto numbers on and Renumber's step 5 (by a Renumber),
-// saved; OPTIONS.TXT's bytes in the bundle, by oofs, are the five lines, each ended by CR LF. Basic started again
+// saved; OPTIONS.TXT's bytes in the bundle, by oofs, are the six lines (FONT= empty: the console's), each ended by CR LF. Basic started again
 // with them: Mono, OVER on the status bar, Enter after a numbered line giving the next number by 5, and Tab moving to
 // column 8. Guards the file written whole, in the design's form, and read back at the start before the window is
 // drawn.
@@ -3123,7 +3125,7 @@ TEST(save_options_writes_options_txt_and_basic_starts_again_with_them)
     m.frame("options-saved");
     quit(m);
     const std::vector<uint8_t> got = m.volume_file("SYSTEM.OOF", "System/Commands/BASIC.APP/OPTIONS.TXT");
-    const std::string want = "COLORS=MONO\r\nINSERT=0\r\nTABS=8\r\nAUTONUMBERS=1\r\nSTEP=5\r\n";
+    const std::string want = "COLORS=MONO\r\nFONT=\r\nINSERT=0\r\nTABS=8\r\nAUTONUMBERS=1\r\nSTEP=5\r\n";
     CHECK(std::string(got.begin(), got.end()) == want);
     if (std::string(got.begin(), got.end()) != want)
         std::printf("  OPTIONS.TXT: \"%s\"\n", std::string(got.begin(), got.end()).c_str());
@@ -3985,6 +3987,63 @@ TEST(tile_and_cascade_one_two_and_three_windows)
                wtext(m, 5, 5, 60) == "10 REM THREE";
     }));
     m.frame("cascade-three");
+}
+
+// 56. (OODOS 2.9, its font manager) Options, Display's Font list: Spleen chosen (Alt+F, Down, Enter) shows at once on
+// the IDE's text layer (its TILE a font of the card's, not the built-in $0200); Save options writes FONT=Spleen 8x16 in
+// OPTIONS.TXT, and Basic started again is in Spleen from its first screen. Then a FONT= naming a family not installed,
+// written by a program: started again, the console's font, with no error box. Guards the choice lost at a restart, and
+// Basic failing to start, or starting with a message, when its saved font has gone.
+TEST(the_font_chosen_in_display_is_saved_and_basic_starts_again_in_it)
+{
+    constexpr unsigned BUILTIN = 0x200;
+    Ide m;
+    auto tile = [&] {
+        const DpVideo &c = m.card();
+        return static_cast<unsigned>(c.peek(DpVideo::LAYER0 + DpVideo::TILE) |
+                                     c.peek(DpVideo::LAYER0 + DpVideo::TILE + 1) << 8);
+    };
+    m.start();
+    CHECK(tile() == BUILTIN);
+    m.with(U_LALT, U_O);
+    m.find("Display...", 2, 5000);
+    m.key(U_D);
+    const unsigned fy = m.find("FONT:", 2, 5000);
+    CHECK(m.find("OO TERM (CONSOLE)", fy) < m.find("SPLEEN", fy));
+    m.settle();
+    m.with(U_LALT, U_F);
+    m.key(U_DOWN);
+    m.frame("display-font");
+    m.key(U_ENTER);
+    REQUIRE(m.wait([&] { return tile() != BUILTIN; }, 5000));
+    const unsigned spleen = tile();
+    CHECK(spleen > BUILTIN && spleen <= 0x27F);
+    m.settle();
+    m.frame("font-spleen");
+    m.command_clear();
+    m.with(U_LALT, U_O);
+    m.find("Save options", 2, 5000);
+    m.key(U_S);
+    REQUIRE(m.until("basic: options saved " + OPTIONS_TXT + " (", 10000));
+    quit(m);
+    const std::vector<uint8_t> got = m.volume_file("SYSTEM.OOF", "System/Commands/BASIC.APP/OPTIONS.TXT");
+    CHECK(std::string(got.begin(), got.end()).find("\r\nFONT=Spleen 8x16\r\n") != std::string::npos);
+
+    m.command_clear();
+    m.start();
+    CHECK(tile() == spleen);
+    m.program({"10 OPEN \"O\",#1,\"" + OPTIONS_TXT + "\"", "20 PRINT #1,\"FONT=Nothing 8x16\": CLOSE"});
+    m.run_to_key();
+    CHECK(m.back().find("end 0 ") != std::string::npos);
+    quit(m);
+
+    m.command_clear();
+    m.start();
+    CHECK(m.said("basic: options from " + OPTIONS_TXT + " ("));
+    CHECK(tile() == BUILTIN);
+    m.settle();
+    for (const std::string &r : m.rows())
+        CHECK(r.find("ERROR") == std::string::npos);
 }
 
 int main()
