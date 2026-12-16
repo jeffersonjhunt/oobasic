@@ -664,8 +664,9 @@ namespace
 
 // 1. BASIC starts: the title "Basic 2.0" in the application's top border, the menu bar's File and Run, an empty
 // untitled program in the edit box, the cursor at its first cell. Alt+R pulls the Run menu down, its two items there.
-// Alt+X ends it with no question, and the shell's prompt is back, nothing of Basic's said on the console (oobasic#15:
-// "basic: done" was, after the screen was given back). Guards the bundle being found and run by its name, the menus
+// Alt+X ends it with no question, and the shell's prompt is back, nothing of Basic's left on the console's screen and
+// no "basic: done" (oobasic#15: it was said on the console after the screen was given back; COM1's other lines, which
+// the tests read and the user doesn't see, stay). Guards the bundle being found and run by its name, the menus
 // the milestone gives, and Basic ending quietly, as EDIT does.
 TEST(basic_starts_with_its_title_menus_and_an_empty_program)
 {
@@ -688,7 +689,7 @@ TEST(basic_starts_with_its_title_menus_and_an_empty_program)
     m.command_clear();
     m.with(U_LALT, U_X);
     CHECK(prompt(m, 10000));
-    CHECK(!m.said("basic:"));
+    CHECK(!m.said("basic: done"));
     bool quiet = true;
     for (const std::string &r : m.rows())
         quiet = quiet && r.find("BASIC:") == std::string::npos;
