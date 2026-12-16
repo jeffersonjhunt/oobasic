@@ -61,7 +61,8 @@
  * "basic: gone NAME" for one no longer there, and "basic: loaded again PATH (N bytes)", "basic: renumbered N lines"
  * and "basic: undefined line R in L" for each reference to a line not there, "basic: statistics N lines, B bytes, F
  * to L" (utils.c's) for Statistics, "basic: options from PATH (N bytes)"
- * when it reads OPTIONS.TXT and "basic: options saved PATH (N bytes)" when it writes it, and "basic: done" as it ends.
+ * when it reads OPTIONS.TXT and "basic: options saved PATH (N bytes)" when it writes it. It says nothing as it ends:
+ * the console is the user's again by then (oobasic#15).
  *
  * Its file handling starts from oodos's DFEDIT (oodos2/dflat/demo/dfedit.c, MIT), whose own followed MemoPad's.
  *
@@ -2579,6 +2580,5 @@ int main(void)
             status_due = FALSE;
             paint_status();
         }
-    dfp_say("basic: done\r\n");
-    return 0;
+    return 0;                           /* (oobasic#15: quietly, as EDIT ends) */
 }
