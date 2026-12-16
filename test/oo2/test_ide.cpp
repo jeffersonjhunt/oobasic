@@ -664,8 +664,10 @@ namespace
 
 // 1. BASIC starts: the title "Basic 2.0" in the application's top border, the menu bar's File and Run, an empty
 // untitled program in the edit box, the cursor at its first cell. Alt+R pulls the Run menu down, its two items there.
-// Alt+X ends it with no question, and the shell's prompt is back. Guards the bundle being found and run by its name,
-// and the menus the milestone gives.
+// Alt+X ends it with no question, and the shell's prompt is back, nothing of Basic's left on the console's screen and
+// no "basic: done" (oobasic#15: it was said on the console after the screen was given back; COM1's other lines, which
+// the tests read and the user doesn't see, stay). Guards the bundle being found and run by its name, the menus
+// the milestone gives, and Basic ending quietly, as EDIT does.
 TEST(basic_starts_with_its_title_menus_and_an_empty_program)
 {
     Ide m;
@@ -686,8 +688,14 @@ TEST(basic_starts_with_its_title_menus_and_an_empty_program)
 
     m.command_clear();
     m.with(U_LALT, U_X);
-    CHECK(m.until("basic: done\r\n", 10000));
     CHECK(prompt(m, 10000));
+    CHECK(!m.said("basic: done"));
+    bool quiet = true;
+    for (const std::string &r : m.rows())
+        quiet = quiet && r.find("BASIC:") == std::string::npos;
+    if (!quiet)
+        m.dump();
+    CHECK(quiet);
 }
 
 // 2. A program typed and F5: the IDE gives up the screen, OOBASIC's own screen shows the program's output and, below
@@ -929,7 +937,6 @@ TEST(save_tidied_on_yes_sorts_the_lines_and_the_file_reads_back)
 
     m.command_clear();
     m.with(U_LALT, U_X);
-    REQUIRE(m.until("basic: done\r\n", 10000));
     REQUIRE(prompt(m, 10000));
     const std::vector<uint8_t> got = m.volume_file("GWV.IMG", "SORTED.BAS");
     const std::string want = "10 PRINT \"A\"\r\n20 PRINT \"B\"\r\n30 PRINT \"C\"\r\n";
@@ -1118,7 +1125,6 @@ TEST(renumber_gives_what_oobasics_renum_gives)
 
     m.command_clear();
     m.with(U_LALT, U_X);
-    REQUIRE(m.until("basic: done\r\n", 10000));
     REQUIRE(prompt(m, 10000));
 
     // OOBASIC's own RENUM, on the same files, each after a CLS (so nothing scrolls, and nothing is left of the last).
@@ -1737,7 +1743,6 @@ TEST(the_sort_and_renumber_are_each_one_undoable_step)
     m.with(U_LALT, U_X);
     m.find("The program has changed", 0, 5000);
     m.key(U_N); // No
-    REQUIRE(m.until("basic: done\r\n", 10000));
     REQUIRE(prompt(m, 10000));
     const std::vector<uint8_t> got = m.volume_file("GWV.IMG", "R3UNDO.BAS");
     std::string want;
@@ -1974,11 +1979,10 @@ TEST(a_run_that_sorts_nothing_leaves_the_program_unchanged)
 
     m.command_clear();
     m.with(U_LALT, U_X);
-    const bool ended = m.until("basic: done\r\n", 10000);
+    const bool ended = prompt(m, 10000);
     if (!ended)
         m.dump();
     CHECK(ended);
-    REQUIRE(prompt(m, 10000));
 }
 
 // 25. A run that tidies, on Yes, is a change, one step: a file with its lines out of order (written by a program run in
@@ -2020,7 +2024,6 @@ TEST(a_run_tidied_on_yes_is_a_change_undone_in_one_step)
     m.with(U_LALT, U_X);
     m.find("The program has changed", 0, 5000);
     m.key(U_N);
-    REQUIRE(m.until("basic: done\r\n", 10000));
     REQUIRE(prompt(m, 10000));
 }
 
@@ -2129,7 +2132,6 @@ TEST(the_edit_box_has_edits_frame_and_keeps_working_moved_sized_and_maximized)
 
     m.command_clear();
     m.with(U_LALT, U_X);
-    CHECK(m.until("basic: done\r\n", 10000));
     CHECK(prompt(m, 10000));
 }
 
@@ -2182,7 +2184,6 @@ TEST(saving_a_long_program_is_one_write_and_f5_is_quick)
 
     m.command_clear();
     m.with(U_LALT, U_X);
-    REQUIRE(m.until("basic: done\r\n", 10000));
     REQUIRE(prompt(m, 10000));
     const std::vector<uint8_t> got = m.volume_file("GWV.IMG", "LONG.BAS");
     std::string want;
@@ -2396,11 +2397,10 @@ TEST(f5_and_save_ask_before_tidying_and_no_leaves_the_program_as_it_is)
 
     m.command_clear();
     m.with(U_LALT, U_X);
-    const bool ended = m.until("basic: done\r\n", 10000);
+    const bool ended = prompt(m, 10000);
     if (!ended)
         m.dump();
     CHECK(ended);
-    REQUIRE(prompt(m, 10000));
     const std::vector<uint8_t> got = m.volume_file("GWV.IMG", "UNTIDY.BAS");
     std::string want;
     for (const std::string &l : typed)
@@ -2519,11 +2519,10 @@ TEST(fib_bas_runs_and_stays_as_it_was)
 
     m.command_clear();
     m.with(U_LALT, U_X);
-    const bool ended = m.until("basic: done\r\n", 10000);
+    const bool ended = prompt(m, 10000);
     if (!ended)
         m.dump();
     CHECK(ended);
-    REQUIRE(prompt(m, 10000));
 }
 
 // Several programs at once (docs/basic-ide-2.8.md, section 1, milestone 1).
@@ -2623,7 +2622,6 @@ TEST(two_programs_each_run_in_its_window_and_f8_lands_on_its_own_stop)
     REQUIRE(m.until("basic: save Untitled? no\r\n", 5000));
     m.find("The program has changed", 0, 5000);
     m.key(U_N);
-    CHECK(m.until("basic: done\r\n", 10000));
     CHECK(prompt(m, 10000));
 }
 
@@ -2731,7 +2729,7 @@ TEST(close_asks_only_for_a_changed_program_and_exit_asks_for_each)
     REQUIRE(m.until("basic: save THIRD.BAS? cancel\r\n", 5000));
     m.rig.run_for(ms(1000));
     m.out += m.rig.take_output();
-    CHECK(!m.said("basic: done"));
+    CHECK(!m.said(PROMPT));
     CHECK(m.row_has(0, "Basic 2.0"));
     CHECK(m.erows_are({"10 PRINT 30"}));
 
@@ -2742,7 +2740,6 @@ TEST(close_asks_only_for_a_changed_program_and_exit_asks_for_each)
     m.find("Save THIRD.BAS?", 0, 5000);
     m.key(U_Y);
     REQUIRE(m.until("basic: saved GW:/THIRD.BAS (", 10000));
-    REQUIRE(m.until("basic: done\r\n", 10000));
     REQUIRE(prompt(m, 10000));
     const std::vector<uint8_t> got = m.volume_file("GWV.IMG", "THIRD.BAS");
     CHECK(std::string(got.begin(), got.end()) == "10 PRINT 30\r\n");
@@ -2853,7 +2850,6 @@ TEST(a_program_runs_in_its_own_files_folder)
     m.with(U_LALT, U_X);
     m.find("The program has changed", 0, 5000);
     m.key(U_N);
-    REQUIRE(m.until("basic: done\r\n", 10000));
     REQUIRE(prompt(m, 10000));
 
     m.command_clear();
@@ -2901,7 +2897,6 @@ TEST(basic_opens_each_file_named_and_open_brings_an_open_one_to_the_front)
     m.save_as("GW:/CMDB");
     m.command_clear();
     m.with(U_LALT, U_X);
-    REQUIRE(m.until("basic: done\r\n", 10000));
     REQUIRE(prompt(m, 10000));
 
     m.command_clear();
@@ -2935,7 +2930,7 @@ TEST(basic_opens_each_file_named_and_open_brings_an_open_one_to_the_front)
 
     m.command_clear();
     m.with(U_LALT, U_X);
-    CHECK(m.until("basic: done\r\n", 10000));
+    CHECK(prompt(m, 10000));
 }
 
 namespace
@@ -3013,7 +3008,7 @@ namespace
                 m.out += m.rig.take_output();
                 for (const std::string &r : m.rows())
                     asked = asked || r.find("THE PROGRAM HAS CHANGED") != std::string::npos;
-                return asked || m.said("basic: done\r\n");
+                return asked || m.said(PROMPT);
             }, 10000));
             if (!asked)
                 break;
