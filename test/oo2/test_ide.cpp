@@ -2131,15 +2131,10 @@ TEST(the_edit_box_has_edits_frame_and_keeps_working_moved_sized_and_maximized)
     m.frame("frame-system-menu");
     m.key(U_ESC);
 
-    // An arrow key `n` times, each drawn before the next: D-Flat empties its key queue after an arrow (message.c's
-    // clearBIOSbuffer), so one typed while the last is still drawn is dropped, and since OODOS 2.12 (the screen sent to
-    // the terminal) a step of the frame takes longer than the test's keys come.
+    // An arrow key `n` times, typed at the test's rate: every one counts (oodos#126).
     auto steps = [&](uint8_t usage, int n) {
         for (int i = 0; i < n; ++i)
-        {
             m.key(usage);
-            m.still();
-        }
     };
     // Sized 20 columns narrower and 10 rows shorter, then moved 5 right and 3 down: (6, 5) to (63, 21).
     sysmenu(2);
