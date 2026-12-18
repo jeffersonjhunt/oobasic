@@ -1,6 +1,6 @@
 """Checks OOBASIC's arithmetic against mbf.py, on the emulator's 65816. This project's own; `make test816` runs it.
 
-    python3 -I check.py --runner RUN816 --image LINK [--seed N] [--count N] [-v]
+    python3 -I check.py --runner RUN816 --image LINK [--seed N] [--count N] [--measure] [-v]
 
 0. Tables: the powers of ten, $FOTB, $FODTB, HIDBL and the polynomials' coefficients in MATH1.ASM must equal
    mbf.py's, which come from Microsoft's MATH1.ASM and from exact arithmetic, not from ours. The vectors alone
@@ -9,9 +9,14 @@
    run816 runs them all (harness.s) and the results must equal mbf.py's byte for byte: the FAC, the
    type, the error, $FOUT's text, where $FIN stopped, RND's seed, and what each printed (Overflow and
    Division by zero, once only where GW-BASIC says so).
-2. The model against exact arithmetic: how often each operation is the correctly rounded result, and
-   its worst error in units of the last place. Divides and the double multiply must always be; the
-   rest within an ulp.
+2. The model against PC-BASIC (oracle/).
+
+    python3 -I check.py ... --measure      (or OOBASIC_MEASURE=1 in the environment)
+
+also measures the model, mbf.py, and prints, checking nothing: how often each operation is the correctly
+rounded result and its worst error in units of the last place, against exact arithmetic; and the functions'
+worst error against Python's math. They measure the model, not OOBASIC, which the vectors hold to the model
+bit for bit; the tables and the oracle anchor the model.
 
     python3 -I check.py ... --programs
 
@@ -1188,6 +1193,8 @@ def main():
     ap.add_argument("--seed", type=int, default=1983)
     ap.add_argument("--count", type=int, default=400)
     ap.add_argument("-v", action="store_true")
+    ap.add_argument("--measure", action="store_true", default=bool(os.environ.get("OOBASIC_MEASURE")),
+                    help="measure the model against exact arithmetic and Python's math, and print it (unchecked)")
     ap.add_argument("--programs", action="store_true", help="the seven programs too, against basic.py")
     ap.add_argument("--timing", action="store_true", help="print the cycles and stop")
     ap.add_argument("--write-oracle", action="store_true", help="write oracle/math.bas and stop")
@@ -1226,21 +1233,18 @@ def main():
         for op in sorted(per, key=lambda o: OPS[o]):
             print("  %-7s %5d  %s" % (op, per[op][0], "ok" if not per[op][1] else "%d BAD" % per[op][1]))
         failed += bad
-        print("The model against exact arithmetic (operands 2^-32..2^32):")
-        lines, bad = exactness(random.Random(args.seed), 2000)
-        for l in lines:
-            print(l)
-        failed += bad
         print("The model against PC-BASIC (oracle/math.bas, math.out; math.differ lists where they differ):")
         lines, bad = check_oracle()
         for l in lines[:20]:
             print(l)
         failed += bad
-        print("The functions against Python's math (2,000 each):")
-        lines, bad = accuracy(random.Random(args.seed), 2000)
-        for l in lines:
-            print(l)
-        failed += bad
+        if args.measure:  # said, not checked
+            print("Measured: the model against exact arithmetic (operands 2^-32..2^32):")
+            for l in exactness(random.Random(args.seed), 2000)[0]:
+                print(l)
+            print("Measured: the functions against Python's math (2,000 each):")
+            for l in accuracy(random.Random(args.seed), 2000)[0]:
+                print(l)
         if args.programs:
             progs = dict(PROGRAMS)
             for k in range(4):

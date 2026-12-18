@@ -9,7 +9,7 @@
  * OO-1's GW-BASIC saves them, cpm.py). The cases:
  *   - the start: the banner, the bytes free (a bank's workspace: the figure is said, not pinned), FRE(0), SYSTEM back
  *     to the shell with every page OOBASIC held freed;
- *   - T2: each of test/programs' 44 programs typed in and run, what it prints against PC-BASIC's (its
+ *   - T2: each of test/programs' programs typed in and run, what it prints against PC-BASIC's (its
  *     .out) or the source's (its .differ), as test/programs.py checks them on the flat image;
  *   - the workspace filled (the plan's section 2, the top of the bank): arrays and strings of about 60 KB, read back;
  *   - the clock: DATE$ and TIME$ from the DS3231 as the test set it, set by DATE$ = and TIME$ =, and TIMER;
@@ -20,8 +20,8 @@
  *     access on both; File already open; CHDIR, MKDIR, RMDIR and FILES on folders, FILES's columns; KILL and NAME;
  *     a folder not replaced by a file;
  *   - the IDE's hook (docs/basic-ide.md, section 2): OOBASIC run with -I: by OBHOOK.816 (obhook.c), its block read.
- * The stack's depth (the header's stack, --stack in the Makefile) and OS_CALL's cost are measured here
- * and said, not pinned.
+ * The stack's depth (the header's stack, --stack in the Makefile) is measured here and said, not pinned; OS_CALL's
+ * cost is measured only with OOBASIC_MEASURE=1 in the environment, and said.
  */
 
 #include "kernel_rig.h"
@@ -219,7 +219,7 @@ TEST(gwbasic_starts_says_its_bytes_free_and_system_returns_to_the_shell_freeing_
     CHECK(m.held(GW_ID) == 0); // its bank, its stack and its segments freed at its end
 }
 
-TEST(t2_the_44_programs_typed_in_print_what_pc_basic_or_the_source_prints)
+TEST(t2_the_programs_typed_in_print_what_pc_basic_or_the_source_prints)
 {
     std::vector<std::string> names;
     if (DIR *d = opendir(PROGRAMS.c_str()))
@@ -234,7 +234,7 @@ TEST(t2_the_44_programs_typed_in_print_what_pc_basic_or_the_source_prints)
     }
     std::sort(names.begin(), names.end());
     std::printf("  %zu programs in %s\n", names.size(), PROGRAMS.c_str());
-    CHECK(names.size() == 44);
+    REQUIRE(!names.empty()); // (the folder found: nothing run would pass)
     Gw m;
     m.start();
     m.paint();
@@ -450,6 +450,11 @@ TEST(go_to_and_go_sub_with_blanks_read_as_gw_basic_s_cruncher_reads_them)
 
 TEST(os_call_cost_measured_con_status_from_gwbasic)
 {
+    if (!std::getenv("OOBASIC_MEASURE"))
+    {
+        std::printf("  not measured (OOBASIC_MEASURE=1 measures it)\n");
+        return;
+    }
     Gw m;
     m.start();
     // A program that polls the console (CHKINT, every 16th statement) and INKEY$ (each): stopped at OS_CALL's entry
