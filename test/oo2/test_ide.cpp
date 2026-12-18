@@ -32,8 +32,8 @@
  * FIB.BAS in SYSTEM:/Demos, and GWV.IMG, an empty OOFS volume, in the FAT root. The screen is read as the card shows it
  * (the text layer the card's registers name now), so the same calls read the IDE's screen and OOBASIC's. (OODOS 2.12,
  * oodos#94) The IDE's screen is terminal 0's second screen, read at the terminal's size from layer 0's registers
- * (OOBASIC's, by the test API's screen_text); its text cursor is the terminal's, the kernel's sc_col and sc_row; and
- * the IDE's COM1 lines come inside ESC _ and ESC \, which the screen drops.
+ * (OOBASIC's, by the test API's screen_text); its text cursor is sprite 1, the terminal's, its place in pixels giving
+ * its cell by the font's cell size; and the IDE's COM1 lines come inside ESC _ and ESC \, which the screen drops.
  *
  * OB_IDE_FRAMES=<a folder> writes a few frames there as PPM files (the editor, OOBASIC's output, an error landed on,
  * the line tools' dialogs and results), for a person to look at; nothing checks them.
@@ -66,7 +66,6 @@ namespace
                       FIB = OOBASIC_FIB;
     constexpr unsigned ROWS = 30, W = 640, H = 480;
     constexpr uint16_t K_H_ALT = 0x49, K_H_ALT2 = 0x4A; // (OODOS 2.12) the terminal's second screen, by its two layouts
-    constexpr uint32_t OS_DP = 0xF900;                  // the kernel's direct page
     // USB HID usages
     constexpr uint8_t U_A = 0x04, U_B = 0x05, U_C = 0x06, U_E = 0x08, U_F = 0x09, U_G = 0x0A, U_H = 0x0B,
                       U_I = 0x0C, U_K = 0x0E, U_N = 0x11, U_O = 0x12, U_R = 0x15, U_S = 0x16, U_U = 0x18, U_V = 0x19,
@@ -500,24 +499,29 @@ namespace
                 std::printf("  %zu characters typed in %lu ms of the machine's\n", n, now() - t);
         }
 
-        /// (OODOS 2.12, oodos#94) The text cursor, the terminal's: its cell (x, y), the kernel's sc_col and sc_row on its
-        /// direct page.
+        /// A cell's width and height in pixels: the IDE's, the terminal's font's (layer 0's CELLW and CELLH); 8 by 16
+        /// otherwise.
+        std::pair<unsigned, unsigned> cell_size()
+        {
+            const DpVideo &c = card();
+            const unsigned w = ide_shown() ? c.peek(DpVideo::LAYER0 + DpVideo::CELLW) : 0,
+                           h = ide_shown() ? c.peek(DpVideo::LAYER0 + DpVideo::CELLH) : 0;
+            return {w ? w : 8, h ? h : 16};
+        }
+        /// Sprite 1, the text cursor: its cell (x, y), from the card's sprite table (SPRTAB; OODOS 2.12: the
+        /// terminal's, which draws the cursor for D-Flat's port), its place in pixels by the cell's size.
         std::pair<unsigned, unsigned> cursor()
         {
-            const auto r = rig.label_long("sc_row"), c = rig.label_long("sc_col");
-            REQUIRE(r.has_value());
-            REQUIRE(c.has_value());
-            return {rig.peek_physical(OS_DP + *c), rig.peek_physical(OS_DP + *r)};
+            const DpVideo &c = card();
+            const unsigned tab = c.peek(DpVideo::SPRTAB) | c.peek(DpVideo::SPRTAB + 1) << 8;
+            const std::vector<uint8_t> e = c.handle_read(static_cast<uint16_t>(tab), 8, 8);
+            REQUIRE(e.size() == 8);
+            const unsigned x = e[2] | (e[3] & 3) << 8, y = e[4] | (e[5] & 3) << 8;
+            const auto cs = cell_size();
+            return {x / cs.first, y / cs.second};
         }
-        /// Whether the cursor's cell is shown, its colours swapped (TERM.BIN's t_shown, bit 7).
-        bool cursor_shown()
-        {
-            const auto s = rig.label_long("t_shown");
-            REQUIRE(s.has_value());
-            return (rig.peek_physical(*s) & 0x80) != 0;
-        }
-        /// Sprite n's place in pixels and its depth (0 off, 3 shown), from the card's sprite table: 0 the pointer (2.12:
-        /// the terminal's).
+        /// Sprite n's place in pixels and its depth (0 off, 3 shown), from the card's sprite table: 0 the pointer, 1 the
+        /// text cursor.
         struct Sprite
         {
             unsigned x = 0, y = 0, depth = 0;
@@ -1697,20 +1701,18 @@ TEST(the_cursor_and_pointer_show_after_a_run)
     const int px = 40 * 8 + 4, py = 15 * 16 + 8;
     m.mouse_to(px, py);
     REQUIRE(m.wait([&] { const auto p = m.sprite(0); return p.x == px && p.y == py && p.depth == 3; }, 2000));
-    REQUIRE(m.wait([&] { return m.cursor_shown(); }, 2000));
-    const auto c0 = m.cursor();
+    const Ide::Sprite c0 = m.sprite(1);
     m.run_to_key();
     m.back();
     const unsigned long t = m.now();
     const bool both = m.wait([&] {
-        const Ide::Sprite p = m.sprite(0);
-        return p.x == px && p.y == py && p.depth == 3 && m.cursor() == c0 && m.cursor_shown();
+        const Ide::Sprite p = m.sprite(0), c = m.sprite(1);
+        return p.x == px && p.y == py && p.depth == 3 && c.x == c0.x && c.y == c0.y && c.depth == 3;
     }, 200);
-    const Ide::Sprite p = m.sprite(0);
-    const auto c = m.cursor();
+    const Ide::Sprite p = m.sprite(0), c = m.sprite(1);
     if (!both)
-        std::printf("  after %lu ms the pointer is at (%u, %u) depth %u, the cursor at (%u, %u)%s\n", m.now() - t, p.x,
-                    p.y, p.depth, c.first, c.second, m.cursor_shown() ? "" : " hidden");
+        std::printf("  after %lu ms the pointer is at (%u, %u) depth %u, the cursor at (%u, %u) depth %u\n",
+                    m.now() - t, p.x, p.y, p.depth, c.x, c.y, c.depth);
     CHECK(both);
 }
 
