@@ -36,7 +36,9 @@ once. The bytes:
 by F5 and, on an error, `STOP` or ^C, puts the cursor on the line and statement where it stopped; it checks the
 lines (F7), renumbers them as `RENUM` does, numbers new lines as `AUTO` does, and has the clipboard, Find and Replace,
 and Go to line; F1 opens help on the word at the cursor, from a help file of a page for each keyword and error
-([docs/basic-ide.md](https://github.com/jeffersonjhunt/oobasic/blob/a7a02532a908b2e610ba6e0638a73d294c2d1a44/docs/basic-ide.md); its source is `ide/`). It is built from oodos's D-Flat by `make ide`, and is
+([docs/basic-ide.md](https://github.com/jeffersonjhunt/oobasic/blob/a7a02532a908b2e610ba6e0638a73d294c2d1a44/docs/basic-ide.md); its source is `ide/`). From OODOS 2.12 its screen is terminal 0's, at the
+terminal's size (80 by 30 at least; 106 by 43 with a 6x11 font), and a font chosen in Options, Display lays it out
+again at the size that font gives; OOBASIC's own screen, while a program runs, stays 40 or 80 columns. It is built from oodos's D-Flat by `make ide`, and is
 not yet on OODOS's card.
 
 The version for the OO-1 (a 65C02 computer, OODOS 1.x) is finished, at the tag **`oobasic-1.0`**.

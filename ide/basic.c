@@ -47,8 +47,13 @@
  * the page of the BASIC word at the cursor, or the contents; Shift+F1 the index; the Help menu the contents, the
  * index, the keys, the errors, how to use help, the page about the IDE, and the About box.
  *
- * It says on COM1 (the console is COM1's alone while a program holds the display), for the tests and for anyone
- * watching: "basic: at text=N" once its screen is up (N its text surface), "basic: opened PATH (N bytes)" and
+ * (OODOS 2.12) The screen is terminal 0's, drawn by D-Flat's port: its size is the terminal's, 80 by 30 at least (80 by
+ * 60, or 106 by 43, with a smaller font's cell), and a font chosen in Options, Display is the terminal's while Basic
+ * runs, Basic laid out again at the new size: a program window that filled Basic's window fills it again.
+ *
+ * It says on COM1 (inside ESC _ and ESC \, which the screen drops: OODOS 2.12's D-Flat port), for the tests and for
+ * anyone watching: "basic: at text=N" once its screen is up (N 0 since OODOS 2.12: the screen is the terminal's, not a
+ * surface of Basic's), "basic: opened PATH (N bytes)" and
  * "basic: saved PATH (N bytes)", "basic: front PATH" when Open finds PATH open already, "basic: closed NAME" as a
  * window closes, "basic: tidy? yes", "no" or "cancel" for each answer to the question whether to
  * tidy, "basic: save NAME? yes", "no" or "cancel" for each answer to the question whether to save a changed program
@@ -2387,6 +2392,24 @@ static int AppProc(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
             return TRUE;
         closing = TRUE;
         return DefaultWndProc(wnd, msg, p1, p2);
+    }
+    if (msg == SIZE) {                  /* Basic's window sized: by the terminal's new size (OODOS 2.12, a font chosen:
+                                           D-Flat's newlayout), or by its own frame. Each program window that filled it,
+                                           as new_window makes one, fills it again; the others stay as they are (D-Flat
+                                           moves one that falls off the screen back on it) */
+        int right = GetRight(wnd), bottom = GetBottom(wnd), rtn;
+        WINDOW w;
+
+        rtn = DefaultWndProc(wnd, msg, p1, p2);
+        if (GetRight(wnd) != right || GetBottom(wnd) != bottom) {
+            for (w = FirstWindow(wnd); w != NULL; w = NextWindow(w))
+                if (is_program(w) && w->condition == ISRESTORED && GetLeft(w) == GetLeft(wnd) + 1 &&
+                        GetTop(w) == GetTop(wnd) + 2 && GetRight(w) == right - 1 && GetBottom(w) == bottom - 1)
+                    SendMessage(w, SIZE, (PARAM)(GetRight(wnd) - 1), (PARAM)(GetBottom(wnd) - 1));
+            *status = '\0';             /* (the status bar made again: ours painted on it) */
+            show_status();
+        }
+        return rtn;
     }
     if (msg == ADDSTATUS && p1 != (PARAM)status) {
         if (p1 && *(const char *)p1 && inFocus == editor) {
