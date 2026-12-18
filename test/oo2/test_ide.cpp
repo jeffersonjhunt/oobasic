@@ -509,13 +509,15 @@ namespace
             return {w ? w : 8, h ? h : 16};
         }
         /// Sprite 1, the text cursor: its cell (x, y), from the card's sprite table (SPRTAB; OODOS 2.12: the
-        /// terminal's, which draws the cursor for D-Flat's port), its place in pixels by the cell's size.
+        /// terminal's, which draws the cursor for D-Flat's port), its place in pixels by the cell's size; (~0, ~0)
+        /// before it is first drawn.
         std::pair<unsigned, unsigned> cursor()
         {
             const DpVideo &c = card();
             const unsigned tab = c.peek(DpVideo::SPRTAB) | c.peek(DpVideo::SPRTAB + 1) << 8;
             const std::vector<uint8_t> e = c.handle_read(static_cast<uint16_t>(tab), 8, 8);
-            REQUIRE(e.size() == 8);
+            if (e.size() != 8) // (2.12: the terminal's table has no cursor's entry until it is first drawn)
+                return {~0u, ~0u};
             const unsigned x = e[2] | (e[3] & 3) << 8, y = e[4] | (e[5] & 3) << 8;
             const auto cs = cell_size();
             return {x / cs.first, y / cs.second};
@@ -531,7 +533,8 @@ namespace
             const DpVideo &c = card();
             const unsigned tab = c.peek(DpVideo::SPRTAB) | c.peek(DpVideo::SPRTAB + 1) << 8;
             const std::vector<uint8_t> e = c.handle_read(static_cast<uint16_t>(tab), static_cast<uint16_t>(n * 8), 8);
-            REQUIRE(e.size() == 8);
+            if (e.size() != 8) // (2.12: not drawn yet, so not in the terminal's table)
+                return {};
             return {e[2] | (e[3] & 3u) << 8, e[4] | (e[5] & 3u) << 8, (e[6] >> 2) & 3u};
         }
         int px = 320, py = 240; // where mouse_to() left the pointer: the screen's middle at first
@@ -1692,7 +1695,9 @@ TEST(all_help_runs_help_at_its_index_and_comes_back)
 
 // 18. After F5's return the pointer and the cursor show at once, where they were, with nothing moved: D-Flat's port
 // draws them on its new display by itself (oodos 1581ed3), so the IDE no longer hides and shows them. Guards the IDE
-// coming back with both on the screen.
+// coming back with both on the screen. (OODOS 2.12) Both are the terminal's sprites; the cursor blinks again, so it is
+// looked for within one blink, not the 200 ms the port's cursor took before: by the time Basic's title is back it may
+// be in its off half.
 TEST(the_cursor_and_pointer_show_after_a_run)
 {
     Ide m;
@@ -1708,7 +1713,7 @@ TEST(the_cursor_and_pointer_show_after_a_run)
     const bool both = m.wait([&] {
         const Ide::Sprite p = m.sprite(0), c = m.sprite(1);
         return p.x == px && p.y == py && p.depth == 3 && c.x == c0.x && c.y == c0.y && c.depth == 3;
-    }, 200);
+    }, 600); // (2.12: the cursor blinks, 270 ms on and 270 off, and may be in its off half here: within one blink)
     const Ide::Sprite p = m.sprite(0), c = m.sprite(1);
     if (!both)
         std::printf("  after %lu ms the pointer is at (%u, %u) depth %u, the cursor at (%u, %u) depth %u\n",
