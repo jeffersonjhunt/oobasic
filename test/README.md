@@ -3,6 +3,7 @@
     make test816 EMU=<ooe-6502>/components              # all but the tests under OODOS, about a minute
     make test816 EMU=... CHECK="--seed 7 --count 1500"  # more arithmetic, from another seed
     make test816 EMU=... CHECK=--timing                 # cycle counts instead of the arithmetic
+    make test816 EMU=... CHECK=--measure                # the model's accuracy too, printed, not checked
 
 It needs a C++20 compiler and a checkout of the emulator, ooe-6502. `make` links the whole program once more with
 `harness.s` first in it, and `run816` runs that link on the emulator's 65816, answering OODOS's console calls itself.
@@ -27,6 +28,7 @@ It needs a C++20 compiler and a checkout of the emulator, ooe-6502. `make` links
     make test-oo2 OODOS=<oodos> OOE_6502_BUILD=<an ooe-6502 build>
     make test-oo2 OODOS=... OOE_6502_BUILD=... ONLY=ob_dev                          # one suite
     OODOS_CASE=beep make test-oo2 OODOS=... OOE_6502_BUILD=... ONLY=ob_dev          # its cases with "beep" in their names
+    OOBASIC_MEASURE=1 make test-oo2 OODOS=... OOE_6502_BUILD=... ONLY=ob_console    # OS_CALL's cost measured too, and said
 
 | Suite | What |
 |---|---|

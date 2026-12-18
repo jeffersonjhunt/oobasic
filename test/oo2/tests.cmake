@@ -75,7 +75,15 @@ add_custom_command(
     VERBATIM)
 add_custom_target(ob_idecard DEPENDS "${OB_BUILD}/idecard.img")
 add_dependencies(ob_idecard oo2_card oo2_oofsbin oo2_progs oo2_images oo2_oslib oo2_oobasic)
+# Basic's version, IDE_VERSION in ide/basic.c, which the title bar and the About box show: the test reads it from there.
+file(STRINGS "${OB_IDE}/basic.c" OB_IDE_VERSION REGEX "^#define IDE_VERSION ")
+string(REGEX REPLACE "^#define IDE_VERSION +\"([^\"]+)\".*" "\\1" OB_IDE_VERSION "${OB_IDE_VERSION}")
+if(NOT OB_IDE_VERSION MATCHES "^[0-9]")
+    message(FATAL_ERROR "no IDE_VERSION in ${OB_IDE}/basic.c")
+endif()
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${OB_IDE}/basic.c")
 oo2_progtest(ob_ide SOURCE "${OB_TEST}/test_ide.cpp" OOBASIC_IDECARD="${OB_BUILD}/idecard.img"
+             OOBASIC_IDE_VERSION="${OB_IDE_VERSION}"
              OOBASIC_IBMRES="${OB_TEST}/../../IBMRES.ASM" OOBASIC_FIB="${OB_TEST}/../../demos/fib.bas"
              OODOS_OOFS="$<TARGET_FILE:oofs.tool>" OODOS_SCRATCH="${OB_BUILD}/idescratch")
 add_dependencies(test_ob_ide ob_idecard oofs.tool)
