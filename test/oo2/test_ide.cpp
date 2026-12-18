@@ -65,7 +65,7 @@ namespace
     const std::string IDECARD = OOBASIC_IDECARD, OOFS = OODOS_OOFS, SCRATCH = OODOS_SCRATCH, IBMRES = OOBASIC_IBMRES,
                       FIB = OOBASIC_FIB;
     // Basic's title, as its window's top border shows it: "Basic " and IDE_VERSION, read from ide/basic.c (tests.cmake)
-    const std::string TITLE = std::string("Basic ") + OOBASIC_IDE_VERSION;
+    const std::string BASIC_TITLE = std::string("Basic ") + OOBASIC_IDE_VERSION;
     constexpr unsigned ROWS = 30, W = 640, H = 480;
     constexpr uint16_t K_H_ALT = 0x49, K_H_ALT2 = 0x4A; // (OODOS 2.12) the terminal's second screen, by its two layouts
     // USB HID usages
@@ -479,7 +479,7 @@ namespace
             const unsigned long t = now();
             command(*this, "BASIC");
             REQUIRE(until("basic: at text="));
-            REQUIRE(row_has(0, TITLE, 10000));
+            REQUIRE(row_has(0, BASIC_TITLE, 10000));
             std::printf("  BASIC typed to its screen up: %lu ms of the machine's\n", now() - t);
         }
         /// The program typed into the edit box from its top, a line at a time (Enter after each but the last), each
@@ -632,7 +632,7 @@ namespace
             key(U_X);
             REQUIRE(until("basic: screen given up in ", 10000));
             REQUIRE(until("\r\n"));
-            REQUIRE(row_has(0, TITLE, 10000));
+            REQUIRE(row_has(0, BASIC_TITLE, 10000));
             std::printf("  the key to the IDE's screen back: %lu ms of the machine's\n", now() - t);
             return result();
         }
@@ -933,7 +933,7 @@ TEST(ctrl_c_and_stop_land_on_their_line_and_pause_stops_by_break)
     CHECK(pr.find("how 1 end none") != std::string::npos);
     if (pr.find("end none") == std::string::npos)
         std::printf("  %s\n", pr.c_str());
-    CHECK(m.row_has(0, TITLE, 10000));
+    CHECK(m.row_has(0, BASIC_TITLE, 10000));
     CHECK(m.status_has("Stopped by Break"));
     CHECK(m.row_has(EDIT_Y + 1, "20 PRINT 2: GOTO 20"));
     CHECK(m.cursor_at(before.first, before.second));
@@ -1445,7 +1445,7 @@ TEST(f1_on_a_word_opens_its_page_and_elsewhere_the_contents)
     m.settle();
     m.frame("help-contents");
     m.key(U_ESC);
-    CHECK(m.row_has(0, TITLE));
+    CHECK(m.row_has(0, BASIC_TITLE));
     m.key(U_RIGHT);
     m.key(U_RIGHT);
     m.key(U_RIGHT); // on the P of PRINT
@@ -1598,7 +1598,7 @@ TEST(the_index_lists_every_keyword)
     m.with(U_LALT, U_B);
     m.find("Index, part 1 of");
     m.key(U_ESC);
-    CHECK(m.row_has(0, TITLE));
+    CHECK(m.row_has(0, BASIC_TITLE));
 }
 
 // 17. The Help menu: its items, F1 beside the first; Keys, Errors, Using help, The IDE, All help and About. Keys lists the keys,
@@ -1642,7 +1642,7 @@ TEST(the_help_menu)
     m.with(U_LALT, U_H);
     m.find("Word at the cursor", 2);
     m.key(U_A);
-    m.find(TITLE + " for OODOS");
+    m.find(BASIC_TITLE + " for OODOS");
     m.find("Copyright (c) 2024-2026 Jefferson J. Hunt.");
     m.find("Released under the MIT License.");
     m.find("OOBASIC, OODOS and OO-2 are trademarks of");
@@ -1651,7 +1651,7 @@ TEST(the_help_menu)
     m.find("Dr. Dobb's Journal");
     m.frame("help-about");
     m.type("\r");
-    CHECK(m.row_has(0, TITLE));
+    CHECK(m.row_has(0, BASIC_TITLE));
     CHECK(m.cursor_at(EDIT_X, EDIT_Y));
 }
 
@@ -1671,7 +1671,7 @@ TEST(all_help_runs_help_at_its_index_and_comes_back)
     m.find("BASIC  the IDE");
     std::printf("  All help... to HELP's index: %lu ms of the machine's\n", m.now() - t);
     m.key(U_ESC);
-    CHECK(m.row_has(0, TITLE, 15000));
+    CHECK(m.row_has(0, BASIC_TITLE, 15000));
     CHECK(m.row_has(EDIT_Y, "10 PRINT \"HI\""));
     m.with(U_LCTRL, U_END);
     m.type("\r20 END");
@@ -2375,7 +2375,7 @@ TEST(a_key_pressed_as_press_any_key_appears_returns_to_the_ide)
         if (!back)
             std::printf("  round %d: the key was dropped\n", i + 1);
         REQUIRE(back);
-        REQUIRE(m.row_has(0, TITLE, 10000));
+        REQUIRE(m.row_has(0, BASIC_TITLE, 10000));
     }
 }
 
@@ -2486,7 +2486,7 @@ TEST(an_edit_asks_again_and_esc_runs_nothing)
     m.out += m.rig.take_output();
     CHECK(!m.said("basic: run"));
     CHECK(m.erows_are({"10 PRINT 1", "", "20 PRINT 23"}));
-    CHECK(m.row_has(0, TITLE));
+    CHECK(m.row_has(0, BASIC_TITLE));
 
     m.command_clear();
     m.key(U_F5);
@@ -2771,7 +2771,7 @@ TEST(close_asks_only_for_a_changed_program_and_exit_asks_for_each)
     m.rig.run_for(ms(1000));
     m.out += m.rig.take_output();
     CHECK(!m.said(PROMPT));
-    CHECK(m.row_has(0, TITLE));
+    CHECK(m.row_has(0, BASIC_TITLE));
     CHECK(m.erows_are({"10 PRINT 30"}));
 
     m.command_clear();
@@ -3255,7 +3255,7 @@ namespace
         REQUIRE(m.until("\r\n"));
         REQUIRE(m.until("basic: shell ", 5000));
         REQUIRE(m.until("\r\n"));
-        REQUIRE(m.row_has(0, TITLE, 10000));
+        REQUIRE(m.row_has(0, BASIC_TITLE, 10000));
         std::printf("  %s typed to Basic's screen back: %lu ms of the machine's\n", line.c_str(), m.now() - t);
         std::printf("  basic: screen given up in %s\n", said_line(m, "basic: screen given up in ").c_str());
         return said_line(m, "basic: shell ");
@@ -3361,7 +3361,7 @@ TEST(the_shells_exit_code_and_pause_are_said_and_basic_stays)
     CHECK(end.find(" how 1") != std::string::npos);
     if (end.find(" how 1") == std::string::npos)
         std::printf("  basic: shell %s\n", end.c_str());
-    REQUIRE(m.row_has(0, TITLE, 10000));
+    REQUIRE(m.row_has(0, BASIC_TITLE, 10000));
     CHECK(m.status_has("The shell was ended by Break"));
     CHECK(m.erows_are({"10 PRINT 1"}));
     quit(m);
@@ -4141,7 +4141,7 @@ TEST(basic_fills_the_terminal_at_its_size_and_follows_a_change_of_font)
         return m.cols() == C && m.nrows() == R;
     }, 5000));
     std::printf("  the terminal in Gohufont: %u x %u\n", C, R);
-    CHECK(m.row_has(0, TITLE));
+    CHECK(m.row_has(0, BASIC_TITLE));
     CHECK(m.row_has(R - 1, "F1=Help"));
     REQUIRE(m.row_has(2, "Untitled"));
     m.still();
