@@ -24,13 +24,16 @@
  * Window menu's Tile and Cascade and Compare (milestone D, D-Flat's): two programs compared by number, stepped
  * through and copied each way, a renumbered copy by text, and one, two and three windows tiled and cascaded. Then
  * (OODOS 2.9, its font manager) Display's Font list: a font chosen, saved as FONT= and shown from the next start, and
- * a saved font that can't be had giving way to the console's.
+ * a saved font that can't be had giving way to the console's. Then (OODOS 2.12) Basic at the terminal's size, 80 x 30
+ * and a smaller font's 106 x 43, following a change of font.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
  * The card is idecard.img (tests.cmake): the shell, OOBASIC.816 and BASIC.APP in SYSTEM:/System/Commands, the demo
- * FIB.BAS in SYSTEM:/Demos, and GWV.IMG, an empty OOFS volume, in the FAT root. The screen is read as the card shows it (the test API's screen_text, the
- * text layer the card's registers name now), so the same calls read the IDE's screen and OOBASIC's. The text
- * cursor is the IDE's sprite 1 (D-Flat's port): its place in pixels gives its cell.
+ * FIB.BAS in SYSTEM:/Demos, and GWV.IMG, an empty OOFS volume, in the FAT root. The screen is read as the card shows it
+ * (the text layer the card's registers name now), so the same calls read the IDE's screen and OOBASIC's. (OODOS 2.12,
+ * oodos#94) The IDE's screen is terminal 0's second screen, read at the terminal's size from layer 0's registers
+ * (OOBASIC's, by the test API's screen_text); its text cursor is sprite 1, the terminal's, its place in pixels giving
+ * its cell by the font's cell size; and the IDE's COM1 lines come inside ESC _ and ESC \, which the screen drops.
  *
  * OB_IDE_FRAMES=<a folder> writes a few frames there as PPM files (the editor, OOBASIC's output, an error landed on,
  * the line tools' dialogs and results), for a person to look at; nothing checks them.
@@ -62,6 +65,7 @@ namespace
     const std::string IDECARD = OOBASIC_IDECARD, OOFS = OODOS_OOFS, SCRATCH = OODOS_SCRATCH, IBMRES = OOBASIC_IBMRES,
                       FIB = OOBASIC_FIB;
     constexpr unsigned ROWS = 30, W = 640, H = 480;
+    constexpr uint16_t K_H_ALT = 0x49, K_H_ALT2 = 0x4A; // (OODOS 2.12) the terminal's second screen, by its two layouts
     // USB HID usages
     constexpr uint8_t U_A = 0x04, U_B = 0x05, U_C = 0x06, U_E = 0x08, U_F = 0x09, U_G = 0x0A, U_H = 0x0B,
                       U_I = 0x0C, U_K = 0x0E, U_N = 0x11, U_O = 0x12, U_R = 0x15, U_S = 0x16, U_U = 0x18, U_V = 0x19,
@@ -113,10 +117,61 @@ namespace
         /// The machine's milliseconds since power-on.
         unsigned long now() const { return static_cast<unsigned long>(rig.cycles() * 1000 / rig.cpu_hz()); }
 
-        /// The screen's rows as the card shows them, upper case, each padded to 80 columns.
+        /// The surface layer 0 shows (its MAP register).
+        uint16_t map()
+        {
+            const DpVideo &c = card();
+            return static_cast<uint16_t>(c.peek(DpVideo::LAYER0 + DpVideo::MAP) |
+                                         c.peek(DpVideo::LAYER0 + DpVideo::MAP + 1) << 8);
+        }
+        /// (OODOS 2.12, oodos#94) The IDE's screen shown: D-Flat's screen is terminal 0's second screen (ESC [ ? 1049 h),
+        /// the kernel's surface K_H_ALT or K_H_ALT2 by its two layouts. OOBASIC's own screen, while it runs, is its own.
+        bool ide_shown()
+        {
+            const uint16_t h = map();
+            return h == K_H_ALT || h == K_H_ALT2;
+        }
+        /// The screen's columns and rows: the IDE's, the terminal's size (layer 0's COLS and ROWS registers); OOBASIC's,
+        /// 80 by 30 as screen_text() reads it.
+        unsigned cols()
+        {
+            const DpVideo &c = card();
+            return ide_shown() ? c.peek(DpVideo::LAYER0 + DpVideo::COLS) | c.peek(DpVideo::LAYER0 + DpVideo::COLSHI) << 8
+                               : 80;
+        }
+        unsigned nrows()
+        {
+            const DpVideo &c = card();
+            return ide_shown() ? c.peek(DpVideo::LAYER0 + DpVideo::ROWS) | c.peek(DpVideo::LAYER0 + DpVideo::ROWSHI) << 8
+                               : ROWS;
+        }
+
+        /// The screen's rows as the card shows them, upper case, each padded to 80 columns: the IDE's read from its
+        /// surface at the terminal's size, OOBASIC's by screen_text().
         std::vector<std::string> rows()
         {
             std::vector<std::string> r;
+            if (ide_shown())
+            {
+                const unsigned w = cols(), n = nrows();
+                const std::vector<uint8_t> b = card().handle_read(map(), 0, size_t{w} * n * 2);
+                if (b.size() == size_t{w} * n * 2)
+                {
+                    for (unsigned y = 0; y < n; ++y)
+                    {
+                        std::string line;
+                        for (unsigned x = 0; x < w; ++x)
+                        {
+                            const uint8_t c = b[(y * w + x) * 2];
+                            line += c >= 0x20 && c < 0x7F ? static_cast<char>(std::toupper(c)) : '.';
+                        }
+                        if (line.size() < 80)
+                            line.resize(80, ' ');
+                        r.push_back(line);
+                    }
+                    return r;
+                }
+            }
             const std::string t = rig.screen_text();
             size_t at = 0;
             while (at < t.size() && r.size() < ROWS)
@@ -132,7 +187,11 @@ namespace
             r.resize(ROWS, std::string(80, ' '));
             return r;
         }
-        std::string row(unsigned y) { return rows()[y]; }
+        std::string row(unsigned y)
+        {
+            const auto r = rows();
+            return y < r.size() ? r[y] : std::string(80, ' ');
+        }
         /// The edit box's row y empty within a moment; the screen said if not.
         bool row_blank(unsigned y)
         {
@@ -148,7 +207,7 @@ namespace
         void dump()
         {
             const auto r = rows();
-            for (unsigned y = 0; y < ROWS; ++y)
+            for (unsigned y = 0; y < r.size(); ++y)
                 std::printf("  %2u |%s|\n", y, r[y].c_str());
         }
 
@@ -189,9 +248,7 @@ namespace
         {
             std::vector<uint8_t> last;
             REQUIRE(wait([&] {
-                const DpVideo &c = card();
-                const unsigned map = DpVideo::LAYER0 + DpVideo::MAP, text = c.peek(map) | c.peek(map + 1) << 8;
-                std::vector<uint8_t> now = c.handle_read(static_cast<uint16_t>(text), 0, 80 * ROWS * 2);
+                std::vector<uint8_t> now = card().handle_read(map(), 0, size_t{cols()} * nrows() * 2);
                 const bool same = now == last;
                 last = std::move(now);
                 if (!same)
@@ -236,24 +293,18 @@ namespace
                 dump();
             return got;
         }
-        /// The attribute of the cell at (x, y), from the text surface the card shows (its layer 0's map).
-        uint8_t attr(unsigned x, unsigned y)
+        /// The cell at (x, y), its character and attribute, from the text surface the card shows (its layer 0's map),
+        /// a row cols() cells.
+        std::vector<uint8_t> cell(unsigned x, unsigned y)
         {
-            const DpVideo &c = card();
-            const unsigned map = DpVideo::LAYER0 + DpVideo::MAP, text = c.peek(map) | c.peek(map + 1) << 8;
-            const std::vector<uint8_t> b = c.handle_read(static_cast<uint16_t>(text), (y * 80 + x) * 2, 2);
+            const std::vector<uint8_t> b = card().handle_read(map(), (y * cols() + x) * 2, 2);
             REQUIRE(b.size() == 2);
-            return b[1];
+            return b;
         }
-        /// The character of the cell at (x, y), as attr() reads it.
-        uint8_t ch(unsigned x, unsigned y)
-        {
-            const DpVideo &c = card();
-            const unsigned map = DpVideo::LAYER0 + DpVideo::MAP, text = c.peek(map) | c.peek(map + 1) << 8;
-            const std::vector<uint8_t> b = c.handle_read(static_cast<uint16_t>(text), (y * 80 + x) * 2, 2);
-            REQUIRE(b.size() == 2);
-            return b[0];
-        }
+        /// The attribute of the cell at (x, y).
+        uint8_t attr(unsigned x, unsigned y) { return cell(x, y)[1]; }
+        /// The character of the cell at (x, y).
+        uint8_t ch(unsigned x, unsigned y) { return cell(x, y)[0]; }
         /// The first row from `from` holding `s` (without case), within `limit_ms`: REQUIREd, the screen said if none.
         unsigned find(const std::string &s, unsigned from = 0, unsigned limit_ms = 5000)
         {
@@ -261,7 +312,7 @@ namespace
             const std::string u = upper(s);
             const bool got = wait([&] {
                 const auto r = rows();
-                for (y = from; y < ROWS; ++y)
+                for (y = from; y < r.size(); ++y)
                     if (r[y].find(u) != std::string::npos)
                         return true;
                 return false;
@@ -448,17 +499,30 @@ namespace
                 std::printf("  %zu characters typed in %lu ms of the machine's\n", n, now() - t);
         }
 
-        /// Sprite 1, the text cursor: its cell (x, y), from the IDE's sprite table (the card's SPRTAB).
+        /// A cell's width and height in pixels: the IDE's, the terminal's font's (layer 0's CELLW and CELLH); 8 by 16
+        /// otherwise.
+        std::pair<unsigned, unsigned> cell_size()
+        {
+            const DpVideo &c = card();
+            const unsigned w = ide_shown() ? c.peek(DpVideo::LAYER0 + DpVideo::CELLW) : 0,
+                           h = ide_shown() ? c.peek(DpVideo::LAYER0 + DpVideo::CELLH) : 0;
+            return {w ? w : 8, h ? h : 16};
+        }
+        /// Sprite 1, the text cursor: its cell (x, y), from the card's sprite table (SPRTAB; OODOS 2.12: the
+        /// terminal's, which draws the cursor for D-Flat's port), its place in pixels by the cell's size; (~0, ~0)
+        /// before it is first drawn.
         std::pair<unsigned, unsigned> cursor()
         {
             const DpVideo &c = card();
             const unsigned tab = c.peek(DpVideo::SPRTAB) | c.peek(DpVideo::SPRTAB + 1) << 8;
             const std::vector<uint8_t> e = c.handle_read(static_cast<uint16_t>(tab), 8, 8);
-            REQUIRE(e.size() == 8);
+            if (e.size() != 8) // (2.12: the terminal's table has no cursor's entry until it is first drawn)
+                return {~0u, ~0u};
             const unsigned x = e[2] | (e[3] & 3) << 8, y = e[4] | (e[5] & 3) << 8;
-            return {x / 8, y / 16};
+            const auto cs = cell_size();
+            return {x / cs.first, y / cs.second};
         }
-        /// Sprite n's place in pixels and its depth (0 off, 3 shown), from the IDE's sprite table: 0 the pointer, 1 the
+        /// Sprite n's place in pixels and its depth (0 off, 3 shown), from the card's sprite table: 0 the pointer, 1 the
         /// text cursor.
         struct Sprite
         {
@@ -469,7 +533,8 @@ namespace
             const DpVideo &c = card();
             const unsigned tab = c.peek(DpVideo::SPRTAB) | c.peek(DpVideo::SPRTAB + 1) << 8;
             const std::vector<uint8_t> e = c.handle_read(static_cast<uint16_t>(tab), static_cast<uint16_t>(n * 8), 8);
-            REQUIRE(e.size() == 8);
+            if (e.size() != 8) // (2.12: not drawn yet, so not in the terminal's table)
+                return {};
             return {e[2] | (e[3] & 3u) << 8, e[4] | (e[5] & 3u) << 8, (e[6] >> 2) & 3u};
         }
         int px = 320, py = 240; // where mouse_to() left the pointer: the screen's middle at first
@@ -496,7 +561,7 @@ namespace
         /// The first column of row y whose character is `c`, from column `from`; -1 if none.
         int col_of(uint8_t c, unsigned y, unsigned from = 0)
         {
-            for (unsigned x = from; x < 80; ++x)
+            for (unsigned x = from, w = cols(); x < w; ++x)
                 if (ch(x, y) == c)
                     return static_cast<int>(x);
             return -1;
@@ -613,8 +678,8 @@ namespace
         }
 
         /// The status bar, the application's last row.
-        std::string status() { return row(ROWS - 1); }
-        bool status_has(const std::string &s, unsigned limit_ms = 3000) { return row_has(ROWS - 1, s, limit_ms); }
+        std::string status() { return row(nrows() - 1); }
+        bool status_has(const std::string &s, unsigned limit_ms = 3000) { return row_has(nrows() - 1, s, limit_ms); }
 
         /// A file's bytes on a volume the card's FAT root holds, by oofs, as the OO-2 left the card.
         std::vector<uint8_t> volume_file(const std::string &volume, const std::string &path) const
@@ -1630,7 +1695,9 @@ TEST(all_help_runs_help_at_its_index_and_comes_back)
 
 // 18. After F5's return the pointer and the cursor show at once, where they were, with nothing moved: D-Flat's port
 // draws them on its new display by itself (oodos 1581ed3), so the IDE no longer hides and shows them. Guards the IDE
-// coming back with both on the screen.
+// coming back with both on the screen. (OODOS 2.12) Both are the terminal's sprites; the cursor blinks again, so it is
+// looked for within one blink, not the 200 ms the port's cursor took before: by the time Basic's title is back it may
+// be in its off half.
 TEST(the_cursor_and_pointer_show_after_a_run)
 {
     Ide m;
@@ -1646,7 +1713,7 @@ TEST(the_cursor_and_pointer_show_after_a_run)
     const bool both = m.wait([&] {
         const Ide::Sprite p = m.sprite(0), c = m.sprite(1);
         return p.x == px && p.y == py && p.depth == 3 && c.x == c0.x && c.y == c0.y && c.depth == 3;
-    }, 200);
+    }, 600); // (2.12: the cursor blinks, 270 ms on and 270 off, and may be in its off half here: within one blink)
     const Ide::Sprite p = m.sprite(0), c = m.sprite(1);
     if (!both)
         std::printf("  after %lu ms the pointer is at (%u, %u) depth %u, the cursor at (%u, %u) depth %u\n",
@@ -2064,23 +2131,29 @@ TEST(the_edit_box_has_edits_frame_and_keeps_working_moved_sized_and_maximized)
     m.frame("frame-system-menu");
     m.key(U_ESC);
 
+    // An arrow key `n` times, each drawn before the next: D-Flat empties its key queue after an arrow (message.c's
+    // clearBIOSbuffer), so one typed while the last is still drawn is dropped, and since OODOS 2.12 (the screen sent to
+    // the terminal) a step of the frame takes longer than the test's keys come.
+    auto steps = [&](uint8_t usage, int n) {
+        for (int i = 0; i < n; ++i)
+        {
+            m.key(usage);
+            m.still();
+        }
+    };
     // Sized 20 columns narrower and 10 rows shorter, then moved 5 right and 3 down: (6, 5) to (63, 21).
     sysmenu(2);
     m.key(U_S);
     m.rig.run_for(ms(500)); // (the menu closed, and the border taken up)
-    for (int i = 0; i < 20; ++i)
-        m.key(U_LEFT);
-    for (int i = 0; i < 10; ++i)
-        m.key(U_UP);
+    steps(U_LEFT, 20);
+    steps(U_UP, 10);
     m.key(U_ENTER);
     CHECK(m.wait([&] { return m.ch(57, 2) == MAXB && m.ch(57, 18) == RIGHTARROW; }, 3000));
     sysmenu(2);
     m.key(U_M);
     m.rig.run_for(ms(500)); // (the menu closed, and the border taken up)
-    for (int i = 0; i < 5; ++i)
-        m.key(U_RIGHT);
-    for (int i = 0; i < 3; ++i)
-        m.key(U_DOWN);
+    steps(U_RIGHT, 5);
+    steps(U_DOWN, 3);
     m.key(U_ENTER);
     const bool moved = m.wait([&] { return m.ch(62, 5) == MAXB && m.ch(62, 21) == RIGHTARROW; }, 3000);
     if (!moved)
@@ -3014,6 +3087,13 @@ namespace
                 break;
             m.key(U_N);
             REQUIRE(m.until("? no\r\n", 5000));
+            // (2.12: the screen sent to the terminal once a pass, the question may show a moment after its answer)
+            REQUIRE(m.wait([&] {
+                bool still_asked = false;
+                for (const std::string &r : m.rows())
+                    still_asked = still_asked || r.find("THE PROGRAM HAS CHANGED") != std::string::npos;
+                return !still_asked || m.said(PROMPT);
+            }, 5000));
             m.command_clear();
         }
         REQUIRE(prompt(m, 10000));
@@ -3984,7 +4064,7 @@ TEST(tile_and_cascade_one_two_and_three_windows)
     m.frame("cascade-three");
 }
 
-// 56. (OODOS 2.9, its font manager) Options, Display's Font list: Spleen chosen (Alt+F, Down, Enter) shows at once on
+// 56. (OODOS 2.9, its font manager) Options, Display's Font list: Spleen chosen (Alt+F, S, Enter) shows at once on
 // the IDE's text layer (its TILE a font of the card's, not the built-in $0200); Save options writes FONT=Spleen 8x16 in
 // OPTIONS.TXT, and Basic started again is in Spleen from its first screen. Then a FONT= naming a family not installed,
 // written by a program: started again, the console's font, with no error box. Guards the choice lost at a restart, and
@@ -4004,10 +4084,12 @@ TEST(the_font_chosen_in_display_is_saved_and_basic_starts_again_in_it)
     m.find("Display...", 2, 5000);
     m.key(U_D);
     const unsigned fy = m.find("FONT:", 2, 5000);
-    CHECK(m.find("OO TERM (CONSOLE)", fy) < m.find("SPLEEN", fy));
+    // (2.12, oodos#94: the list names each family's each size, in name order, the console's first)
+    CHECK(m.find("OO TERM 8X16 (CONSOL", fy) < m.find("FIXED 4X6", fy));
     m.settle();
     m.with(U_LALT, U_F);
-    m.key(U_DOWN);
+    m.with(U_LSHIFT, U_S); // (Caps Lock is on: Shift gives 's', the list's jump to Spleen 8x16)
+    REQUIRE(m.find("SPLEEN 8X16", fy) > fy);
     m.frame("display-font");
     m.key(U_ENTER);
     REQUIRE(m.wait([&] { return tile() != BUILTIN; }, 5000));
@@ -4039,6 +4121,81 @@ TEST(the_font_chosen_in_display_is_saved_and_basic_starts_again_in_it)
     m.settle();
     for (const std::string &r : m.rows())
         CHECK(r.find("ERROR") == std::string::npos);
+}
+
+// 57. (OODOS 2.12, oodos#94 and oobasic#18) Basic fills terminal 0 at its size and follows a change of font: at 80 x 30
+// the program window from (1, 2) to (78, 28) and the status bar on row 29; Gohufont 6x11 chosen in Options, Display,
+// the terminal 106 x 43 and Basic laid out again on it, the program window filling Basic's window still (its maximize
+// button and its scroll bar's right arrow at the new right, its title centred on the wider row), the typed line and
+// the cursor where they were, the status bar on row 42; F5 runs OOBASIC on its own screen and Basic comes back at
+// 106 x 43; the console's font again, 80 x 30, laid out as at first. Guards a screen drawn at 80 x 30 whatever the
+// terminal's size, and the program window left at its old size when Basic's window changes.
+TEST(basic_fills_the_terminal_at_its_size_and_follows_a_change_of_font)
+{
+    constexpr uint8_t MAXB = 24, RIGHTARROW = 0x10, U_D = 0x07;
+    Ide m;
+    // Options, Display's Font list, the entry starting with `letter` chosen (with Shift: Caps Lock is on), or the
+    // first, the console's, with Home; OK.
+    auto font = [&](uint8_t letter) {
+        m.with(U_LALT, U_O);
+        m.find("Display...", 2, 5000);
+        m.key(U_D);
+        m.find("FONT:", 2, 5000);
+        m.settle();
+        m.with(U_LALT, U_F);
+        if (letter)
+            m.with(U_LSHIFT, letter);
+        else
+            m.key(U_HOME);
+        m.key(U_ENTER);
+    };
+    m.start();
+    CHECK(m.cols() == 80);
+    CHECK(m.nrows() == 30);
+    REQUIRE(m.row_has(2, "Untitled"));
+    CHECK(m.status_has("F1=Help"));
+    m.type("10 PRINT 1");
+    CHECK(m.cursor_at(EDIT_X + 10, EDIT_Y));
+    m.still();
+    const unsigned title80 = m.col(2, "Untitled");
+    CHECK(m.ch(77, 2) == MAXB);
+    CHECK(m.ch(77, 28) == RIGHTARROW);
+
+    // Gohufont 6x11: 106 x 43.
+    font(U_G);
+    REQUIRE(m.wait([&] { return m.ide_shown() && m.cols() == 106 && m.nrows() == 43; }, 5000));
+    CHECK(m.row_has(0, "Basic 2.0"));
+    CHECK(m.row_has(42, "F1=Help"));
+    REQUIRE(m.row_has(2, "Untitled"));
+    m.still();
+    m.frame("font-gohufont");
+    const bool laid_out = m.wait([&] { return m.ch(103, 2) == MAXB && m.ch(103, 41) == RIGHTARROW; }, 3000);
+    if (!laid_out)
+        m.dump();
+    CHECK(laid_out);
+    CHECK(m.col(2, "Untitled") > title80 + 8);
+    CHECK(m.erow_is(EDIT_Y, "10 PRINT 1"));
+    CHECK(m.cursor_at(EDIT_X + 10, EDIT_Y));
+    CHECK(m.status_has("Line 10  Col 11"));
+
+    // F5: OOBASIC on its own screen, then Basic again at 106 x 43.
+    m.run_to_key();
+    CHECK(!m.ide_shown());
+    CHECK(m.back().find("end 0 ") != std::string::npos);
+    REQUIRE(m.wait([&] { return m.ide_shown() && m.cols() == 106 && m.nrows() == 43; }, 5000));
+    CHECK(m.wait([&] { return m.ch(103, 2) == MAXB && m.ch(103, 41) == RIGHTARROW; }, 3000));
+    CHECK(m.erow_is(EDIT_Y, "10 PRINT 1"));
+    CHECK(m.status_has("Ended"));
+
+    // The console's font: 80 x 30, laid out as at first.
+    font(0);
+    REQUIRE(m.wait([&] { return m.ide_shown() && m.cols() == 80 && m.nrows() == 30; }, 5000));
+    REQUIRE(m.row_has(2, "Untitled"));
+    m.still();
+    CHECK(m.wait([&] { return m.ch(77, 2) == MAXB && m.ch(77, 28) == RIGHTARROW; }, 3000));
+    CHECK(m.col(2, "Untitled") == title80);
+    CHECK(m.status_has("F1=Help"));
+    quit(m);
 }
 
 int main()

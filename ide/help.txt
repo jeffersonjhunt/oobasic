@@ -948,9 +948,15 @@ The Display dialog
  Font (Alt+F): the screen's font. The first is the console's,
  marked (console): the IDE then shows whatever font the console
  has, as FONT at the OODOS prompt sets it. Then come the fonts
- installed that fill the screen's 8x16 cells. Enter shows the
- one chosen at once. A font saved that is removed later, or
- whose file is spoilt, gives way to the console's.
+ installed, each size of each family. Enter shows the one chosen
+ at once, and the screen takes the size its cells make: 80
+ columns by 30 rows with 8x16 cells, more with smaller ones (106
+ by 43 with Gohufont 6x11). The IDE is laid out again at the new
+ size, and a window that filled it fills it still. A font that
+ would leave fewer than 80 by 30 is refused. A font saved that is
+ removed later, or whose file is spoilt, gives way to the
+ console's. A program run by F5 has OOBASIC's own screen, 40 or
+ 80 columns, whatever the font.
 
  Save options, in the Options menu, keeps the scheme and the
  font for the next time the IDE starts.
