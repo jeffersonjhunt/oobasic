@@ -4,8 +4,9 @@
  * group, and the keyboard, on the input group.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
- * The card is GW2's (card.img). OOBASIC is typed at the shell's prompt on COM1; with the kit's video card it takes
- * the display (VID_OPEN) and the USB keyboard (IN_OPEN with INO_TAKE), so from then on its text is read from the
+ * The card is GW2's (card.img). OOBASIC is typed at the main screen's shell on the USB keyboard (main_screen.h);
+ * with the kit's video card it takes the display (VID_OPEN) and the USB keyboard (IN_OPEN with INO_TAKE), so from
+ * then on its text is read from the
  * card, layer 0's MAP surface (the handle its registers name, by the card's memory: a character and an attribute a
  * cell, 30 rows), and its keys are pressed on the USB card, as a user presses them (Shift added for the
  * punctuation by this suite's own helper). The cases are T3's: 1.x's emulator suite for the screen
@@ -20,6 +21,7 @@
  */
 
 #include "kernel_rig.h"
+#include "main_screen.h"
 
 #include "dp_video.h"
 
@@ -188,10 +190,10 @@ namespace
             keys(text + "\r");
             rig.run_for(ms(settle_ms));
         }
-        /// OOBASIC typed at the shell's prompt (COM1): until its first Ok on its own screen, that row (or -1).
+        /// OOBASIC typed at the main screen's shell: until its first Ok on its own screen, that row (or -1).
         int start(const std::string &args = "")
         {
-            command(*this, "OOBASIC" + (args.empty() ? "" : " " + args));
+            main_screen::shell_command(*this, "OOBASIC" + (args.empty() ? "" : " " + args));
             const int ok = until_row("Ok", 60000);
             rig.run_for(ms(100));
             return ok;
@@ -266,7 +268,7 @@ TEST(keys_come_from_the_queue_once_each)
     CHECK(m.until_row(" 42") > 0);
 }
 
-// SYSTEM gives the display and the keyboard back: the shell's prompt again on COM1, the console's text layer shown
+// SYSTEM gives the display and the keyboard back: the shell's prompt again, the console's text layer shown
 // (its MAP the console's surface), and the USB keyboard's keys the shell's again (P3: the console when it ends).
 // Guards OOBASIC leaving the screen or the keys held. 1.x's system_leaves_the_ccp_line_empty, for 2.x's devices.
 TEST(system_gives_the_display_and_the_keyboard_back)
@@ -281,11 +283,11 @@ TEST(system_gives_the_display_and_the_keyboard_back)
     m.out.clear();
     m.seen = 0;
     m.keys("SYSTEM\r");
-    REQUIRE(prompt(m, 10000));
+    REQUIRE(main_screen::shell_prompt(m, 10000));
     m.rig.run_for(ms(300));
     CHECK(m.map_handle() == console);
-    REQUIRE(m.rig.type_usb("ver\r")); // the shell reads the USB keyboard again
-    CHECK(m.until("OODOS", 10000));
+    const std::vector<std::string> ver = main_screen::shell_line(m, "VER"); // the shell reads the USB keyboard again
+    CHECK((!ver.empty() && ver[0].compare(0, 5, "OODOS") == 0));
 }
 
 // 40 numbered PRINTs scroll the window (24 lines) and keep every line: the numbers in order, one a row, up to 40,
@@ -308,7 +310,7 @@ TEST(a_scroll_keeps_every_line)
 }
 
 // ^C on the USB keyboard breaks a running program: "Break in 10" and Ok on the screen, and OOBASIC runs on (the
-// shell's prompt not on COM1). And within 8 statements of the poll: a loop of 8 statements a line breaks too.
+// shell's prompt not back). And within 8 statements of the poll: a loop of 8 statements a line breaks too.
 // Guards a program that can't be stopped short of Pause (which ends OOBASIC). T3's ctrl_c_breaks_a_running_program.
 TEST(ctrl_c_breaks_a_running_program)
 {
@@ -326,7 +328,7 @@ TEST(ctrl_c_breaks_a_running_program)
     m.enter("PRINT 5");
     if (at > 0)
         CHECK(m.line(static_cast<unsigned>(at + 3)) == " 5");
-    CHECK(m.rig.take_output().find(PROMPT) == std::string::npos);
+    CHECK(!main_screen::at_prompt(m)); // ((oobasic#29) the main screen's shell's, not COM1's)
 }
 
 // A typed line is read back from the cells (SCNRDL): PRINT "AX, a Backspace, B" and Enter runs PRINT "AB" as the
@@ -559,8 +561,8 @@ TEST(the_key_line_at_start_up)
         CHECK(m.line(24) == KEYLINE);
         m.enter("SAVE \"NAMED\",A", 1000);
         m.enter("SYSTEM", 300);
-        REQUIRE(prompt(m, 10000));
-        command(m, "OOBASIC NAMED");
+        REQUIRE(main_screen::shell_prompt(m, 10000));
+        main_screen::shell_command(m, "OOBASIC NAMED");
         CHECK(m.until_row("Ok", 60000) >= 0);
         m.rig.run_for(ms(200));
         CHECK(m.row_at(24) == std::string(80, ' '));
@@ -945,19 +947,19 @@ TEST(a_program_on_the_command_line_is_a_path_and_an_error_shows_on_the_display)
                              "OOBASIC \"/System/TWO B.BAS\" -s:200 -C:1", "OOBASIC /System/MY-ONE.BAS -S:200 -m:&HF000"})
     {
         m.keys("SYSTEM\r");
-        REQUIRE(prompt(m));
-        command(m, line);
+        REQUIRE(main_screen::shell_prompt(m));
+        main_screen::shell_command(m, line);
         CHECK(m.until_row("RANIT", 30000) >= 0);
         m.rig.run_for(ms(300));
     }
     m.keys("SYSTEM\r");
-    REQUIRE(prompt(m));
-    command(m, "OOBASIC NOPE");
+    REQUIRE(main_screen::shell_prompt(m));
+    main_screen::shell_command(m, "OOBASIC NOPE");
     CHECK(m.until_row("File not found", 30000) >= 0);
-    REQUIRE(prompt(m));
-    command(m, "OOBASIC -Q:1");
+    REQUIRE(main_screen::shell_prompt(m));
+    main_screen::shell_command(m, "OOBASIC -Q:1");
     CHECK(m.until_row("Error detected in command line", 30000) >= 0);
-    REQUIRE(prompt(m));
+    REQUIRE(main_screen::shell_prompt(m));
     // Each later error: one more row saying it (the earlier ones are still on the console's screen).
     auto saying = [&](const char *text) {
         int n = 0;
@@ -967,14 +969,14 @@ TEST(a_program_on_the_command_line_is_a_path_and_an_error_shows_on_the_display)
     };
     auto another = [&](const char *line, const char *text) {
         const int before = saying(text);
-        command(m, line);
+        main_screen::shell_command(m, line);
         bool again = false;
         for (unsigned t = 0; t <= 30000 && !again; t += 10)
         {
             again = saying(text) > before;
             m.rig.run_for(ms(10));
         }
-        REQUIRE(prompt(m));
+        REQUIRE(main_screen::shell_prompt(m));
         return again;
     };
     CHECK(another("OOBASIC -S:0", "Error detected in command line"));
@@ -1005,7 +1007,7 @@ TEST(with_no_video_card_gw_basic_takes_the_console)
 }
 
 // Pause on the USB keyboard is Break under P3, and the program it ends is OOBASIC (the plan's section 3, "Break"):
-// the shell's prompt on COM1 again and the console's screen back. ^C, not Pause, breaks a BASIC program.
+// the shell's prompt again and the console's screen back. ^C, not Pause, breaks a BASIC program.
 TEST(pause_ends_gw_basic_and_gives_the_screen_back)
 {
     Scr m;
@@ -1019,7 +1021,7 @@ TEST(pause_ends_gw_basic_and_gives_the_screen_back)
     m.seen = 0;
     REQUIRE(m.rig.usb_key(K_PAUSE, true));
     m.rig.usb_key(K_PAUSE, false);
-    CHECK(prompt(m, 10000));
+    CHECK(main_screen::shell_prompt(m, 10000));
     m.rig.run_for(ms(300));
     CHECK(m.map_handle() == console);
 }
@@ -1042,10 +1044,12 @@ TEST(the_ide_hook_on_the_screen_waits_for_a_key_and_pause_ends_without_a_block)
     m.enter("10 GOTO 10");
     m.enter("SAVE \"/SYSTEM/IDE2\",A", 1500);
     m.keys("SYSTEM\r");
-    REQUIRE(prompt(m));
+    REQUIRE(main_screen::shell_prompt(m));
 
-    command(m, "OBHOOK /System/IDE1.BAS");
-    REQUIRE(m.until("obhook: run\r\n", 30000));
+    // (oobasic#29) OBHOOK at the main screen's shell: what it says, on the screen.
+    unsigned runs = main_screen::shell_count(m, "obhook: run"), codes = main_screen::shell_count(m, "obhook: code ");
+    main_screen::shell_command(m, "OBHOOK /System/IDE1.BAS");
+    main_screen::shell_more(m, "obhook: run", runs);
     const int64_t t0 = chip_ms(m.rig);
     const int press = m.until_row("Press any key to return to the IDE", 30000);
     const int64_t run_ms = chip_ms(m.rig) - t0;
@@ -1054,26 +1058,22 @@ TEST(the_ide_hook_on_the_screen_waits_for_a_key_and_pause_ends_without_a_block)
     CHECK(m.last_row("RANIT") >= 0);
     m.press(usage('x').first);
     const int64_t t1 = chip_ms(m.rig);
-    REQUIRE(m.until("obhook: code ", 10000));
-    REQUIRE(m.until("\r\n", 10000));
+    const std::string line = main_screen::shell_more(m, "obhook: code ", codes, 10000, true);
     const int64_t back_ms = chip_ms(m.rig) - t1;
-    const size_t at = m.out.rfind("obhook: code ");
-    const std::string line = m.out.substr(at, m.out.find("\r\n", at) - at);
     CHECK(line.find("code 1 how 0 ") != std::string::npos);
     CHECK(line.find(" block OB 1 end 1 err 5 line 20 stmt 1 msg Illegal function call|") != std::string::npos);
     std::printf("  %s\n  on the screen: a run %lld ms to the \"Press any key\", the return %lld ms (from the key's "
                 "release)\n", line.c_str(), static_cast<long long>(run_ms), static_cast<long long>(back_ms));
-    REQUIRE(prompt(m));
+    REQUIRE(main_screen::shell_prompt(m));
 
-    command(m, "OBHOOK /System/IDE2.BAS");
-    REQUIRE(m.until("obhook: run\r\n", 30000));
+    runs = main_screen::shell_count(m, "obhook: run");
+    codes = main_screen::shell_count(m, "obhook: code ");
+    main_screen::shell_command(m, "OBHOOK /System/IDE2.BAS");
+    main_screen::shell_more(m, "obhook: run", runs);
     m.rig.run_for(ms(1500));
     REQUIRE(m.rig.usb_key(K_PAUSE, true));
     m.rig.usb_key(K_PAUSE, false);
-    REQUIRE(m.until("obhook: code ", 10000));
-    REQUIRE(m.until("\r\n", 10000));
-    const size_t at2 = m.out.rfind("obhook: code ");
-    const std::string paused = m.out.substr(at2, m.out.find("\r\n", at2) - at2);
+    const std::string paused = main_screen::shell_more(m, "obhook: code ", codes, 10000, true);
     CHECK(paused.find("code 7 how 1 ") != std::string::npos);
     CHECK(paused.find(" block none") != std::string::npos);
     if (paused.find(" block none") == std::string::npos)

@@ -4,7 +4,7 @@
  * 10-13, on the video group; DEF SEG's graphics pages; BLOAD and BSAVE, of the screen's pages and of the workspace.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
- * The card is GW2's (card.img), the rig GW3's (test_screen.cpp): OOBASIC typed at the shell's prompt on COM1,
+ * The card is GW2's (card.img), the rig GW3's (test_screen.cpp): OOBASIC typed at the main screen's shell,
  * then everything on the USB keyboard, and read back from the card. The pixels are read from the surfaces layer 0's
  * registers name (its MAP, and SCREEN 1's TILE), by the card's memory, as the layer shows them: SCREEN 1's map
  * entries to its tiles, SCREEN 2's mono rows both of each pair, SCREEN 10-13's bitmaps at the surface's pitch. The
@@ -23,6 +23,7 @@
  */
 
 #include "kernel_rig.h"
+#include "main_screen.h"
 
 #include "dp_video.h"
 
@@ -218,7 +219,7 @@ namespace
         }
         int start()
         {
-            command(*this, "OOBASIC");
+            main_screen::shell_command(*this, "OOBASIC");
             const int ok = until_row("Ok", 60000);
             rig.run_for(ms(100));
             return ok;
