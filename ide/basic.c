@@ -1941,7 +1941,8 @@ static BOOL auto_number(unsigned *next)
 
 /* BASIC.HLP (help.txt, made by help.py and mkhelp.py) is D-Flat's help file: D-Flat finds it beside Argv[0], in a
  * path of at most 64 characters, so Argv[0] is made the bundle's COMMAND.816 (the system's bundle, if the current
- * folder's path is too long for it). */
+ * folder's path is too long for it). LoadHelpFile only names it: D-Flat reads it the first time help is shown (OODOS
+ * 2.13, oodos#148), so Argv stays as set here. */
 static char help_exe[MAXPATH + 16];
 static char *help_argv[2];
 
@@ -1960,11 +1961,10 @@ static BOOL help_page(const char *name)
     return DisplayHelp(app, (char *)name);
 }
 
-/* The contents, or a word that there is no help file. */
+/* The contents. (If BASIC.HLP can't be read, D-Flat says so itself, oodos#148.) */
 static void help_contents(void)
 {
-    if (!help_page(DFlatApplication))
-        say_status("No help: BASIC.HLP isn't in the IDE's bundle");
+    help_page(DFlatApplication);
 }
 
 static BOOL is_word(char c)
