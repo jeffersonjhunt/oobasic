@@ -52,6 +52,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <regex>
 #include <set>
 #include <string>
@@ -510,11 +511,32 @@ namespace
                            h = ide_shown() ? c.peek(DpVideo::LAYER0 + DpVideo::CELLH) : 0;
             return {w ? w : 8, h ? h : 16};
         }
-        /// Sprite 1, the text cursor: its cell (x, y), from the card's sprite table (SPRTAB; OODOS 2.12: the
-        /// terminal's, which draws the cursor for D-Flat's port), its place in pixels by the cell's size; (~0, ~0)
-        /// before it is first drawn.
+        /// (OODOS 2.13, oodos#125 and #140) Whether OODOS has the card draw the text cursor and the mouse pointer (the
+        /// card has the feature bits, and TERM.BIN took them: its h_cur and h_ptr, bit 7), or draws them as sprites 1
+        /// and 0, as oodos's own tests read them (test_oo2_dflat.cpp's Demo::cursor and Demo::pointer).
+        bool card_draws(const char *flag)
+        {
+            uint32_t &at = flags[flag];
+            if (!at)
+            {
+                const auto l = rig.label_long(flag);
+                REQUIRE(l.has_value());
+                at = *l;
+            }
+            return (rig.peek_physical(at) & 0x80) != 0;
+        }
+        std::map<std::string, uint32_t> flags; // (their addresses, looked up once)
+        /// The text cursor: its cell (x, y), from wherever it is drawn: the card's cursor registers (2.13), or sprite 1
+        /// in the card's sprite table (SPRTAB; OODOS 2.12: the terminal's, which draws the cursor for D-Flat's port),
+        /// its place in pixels by the cell's size; (~0, ~0) before it is first drawn.
         std::pair<unsigned, unsigned> cursor()
         {
+            if (card_draws("h_cur"))
+            {
+                const Sprite s = sprite(1);
+                const auto cs = cell_size();
+                return {s.x / cs.first, s.y / cs.second};
+            }
             const DpVideo &c = card();
             const unsigned tab = c.peek(DpVideo::SPRTAB) | c.peek(DpVideo::SPRTAB + 1) << 8;
             const std::vector<uint8_t> e = c.handle_read(static_cast<uint16_t>(tab), 8, 8);
@@ -524,8 +546,9 @@ namespace
             const auto cs = cell_size();
             return {x / cs.first, y / cs.second};
         }
-        /// Sprite n's place in pixels and its depth (0 off, 3 shown), from the card's sprite table: 0 the pointer, 1 the
-        /// text cursor.
+        /// Sprite n's place in pixels and its depth (0 off, 3 shown): 0 the pointer, 1 the text cursor. From the card's
+        /// sprite table, or (2.13) from the card's pointer registers (its hotspot's place, shown or not) and cursor
+        /// registers (its cell's top left, shown or not), when the card draws them.
         struct Sprite
         {
             unsigned x = 0, y = 0, depth = 0;
@@ -533,6 +556,16 @@ namespace
         Sprite sprite(unsigned n)
         {
             const DpVideo &c = card();
+            if (n == 0 && card_draws("h_ptr"))
+                return {c.peek(0x32) | c.peek(0x33) << 8u, c.peek(0x34) | c.peek(0x35) << 8u,
+                        (c.peek(0x30) & 1) ? 3u : 0u};
+            if (n == 1 && card_draws("h_cur"))
+            {
+                const unsigned cw = c.peek(0x1A), ch = c.peek(0x1B), nrow = c.peek(0x1D);
+                const unsigned top = ch ? ((c.peek(0x17) | c.peek(0x18) << 8) / ch) : 0; // layer 0's top row (VSCROLL)
+                const unsigned cx = c.peek(0x74) | c.peek(0x75) << 8, cy = c.peek(0x76) | c.peek(0x77) << 8;
+                return {cx * cw, nrow ? (cy + nrow - top % nrow) % nrow * ch : cy * ch, (c.peek(0x70) & 1) ? 3u : 0u};
+            }
             const unsigned tab = c.peek(DpVideo::SPRTAB) | c.peek(DpVideo::SPRTAB + 1) << 8;
             const std::vector<uint8_t> e = c.handle_read(static_cast<uint16_t>(tab), static_cast<uint16_t>(n * 8), 8);
             if (e.size() != 8) // (2.12: not drawn yet, so not in the terminal's table)
