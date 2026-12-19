@@ -5,7 +5,7 @@
  * ON TIMER and ON KEY by the trap poll; LPT1:'s refusal; CALL and USR's 65816 code in the workspace's bank.
  * @copyright Copyright (c) 2026 Jefferson J. Hunt (MIT)
  *
- * The card is GW2's (card.img), the rig GW3's (test_screen.cpp): OOBASIC typed at the shell's prompt on COM1,
+ * The card is GW2's (card.img), the rig GW3's (test_screen.cpp): OOBASIC typed at the main screen's shell,
  * then everything on the USB keyboard, the text read back from the video card's cells. The sound card is read by the
  * test API (SoundFw: the music sequencer's state, its tone, the tap of one source's samples), the game port set on the
  * USB card (set_paddle, set_game_buttons), COM2's far end the serial card's UartChannel (on_transmit, send_paced, its
@@ -21,6 +21,7 @@
  */
 
 #include "kernel_rig.h"
+#include "main_screen.h"
 
 #include "dp_sound.h"
 #include "dp_video.h"
@@ -202,7 +203,7 @@ namespace
         /// OOBASIC at the shell's prompt: true at its first Ok on its own screen.
         bool start()
         {
-            command(*this, "OOBASIC");
+            main_screen::shell_command(*this, "OOBASIC");
             const bool ok = !until_row("Ok", 60000).empty();
             rig.run_for(ms(100));
             enter("KEY OFF", 100);
@@ -392,7 +393,7 @@ TEST(run_and_system_stop_the_music_and_give_the_card_back)
     m.enter("PLAY \"MB L1 CDEFG\"", 300);
     CHECK(m.fw().music_state() == SoundFw::M_PLAYING);
     m.keys("SYSTEM\r");
-    REQUIRE(prompt(m, 10000));
+    REQUIRE(main_screen::shell_prompt(m, 10000));
     m.rig.run_for(ms(100));
     CHECK(m.fw().music_state() == SoundFw::M_STOPPED);
     // OOBASIC again: the card is free for it (SND_OPEN not refused), so BEEP sounds the card's tone

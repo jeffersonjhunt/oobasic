@@ -9,9 +9,7 @@ file(MAKE_DIRECTORY "${OB_BUILD}")
 # OBHOOK.816, the IDE hook's parent (obhook.c: OOBASIC.816 run with -I:, its block said), in C by oo2_c816.
 oo2_c816(OBHOOK "${OB_TEST}/obhook.c")
 add_custom_target(ob_hook DEPENDS "${PROGS_BUILD}/OBHOOK.816")
-if(OODOS_CC STREQUAL "oocc")
-    add_dependencies(ob_hook oo2_oslib)
-endif()
+add_dependencies(ob_hook oo2_oslib) # (os.lib made once, before OBHOOK.816 links it)
 
 # The card: OOBASIC.816 and OBHOOK.816 in /System/Commands, and in the FAT root two volumes for the tests to mount:
 # GWV.IMG the empty OOFS one, GWCPM.IMG the CP/M one with two programs as GW-BASIC on the OO-1 saves them (cpm.py).

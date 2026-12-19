@@ -40,6 +40,7 @@
  */
 
 #include "kernel_rig.h"
+#include "main_screen.h"
 
 #include "dp_video.h"
 #include "fs_rig.h"
@@ -478,7 +479,7 @@ namespace
         void start()
         {
             const unsigned long t = now();
-            command(*this, "BASIC");
+            main_screen::shell_command(*this, "BASIC");
             REQUIRE(until("basic: at text="));
             REQUIRE(row_has(0, BASIC_TITLE, 10000));
             std::printf("  BASIC typed to its screen up: %lu ms of the machine's\n", now() - t);
@@ -788,7 +789,7 @@ TEST(basic_starts_with_its_title_menus_and_an_empty_program)
 
     m.command_clear();
     m.with(U_LALT, U_X);
-    CHECK(prompt(m, 10000));
+    CHECK(main_screen::shell_prompt(m, 10000));
     CHECK(!m.said("basic: done"));
     bool quiet = true;
     for (const std::string &r : m.rows())
@@ -1037,7 +1038,7 @@ TEST(save_tidied_on_yes_sorts_the_lines_and_the_file_reads_back)
 
     m.command_clear();
     m.with(U_LALT, U_X);
-    REQUIRE(prompt(m, 10000));
+    REQUIRE(main_screen::shell_prompt(m, 10000));
     const std::vector<uint8_t> got = m.volume_file("GWV.IMG", "SORTED.BAS");
     const std::string want = "10 PRINT \"A\"\r\n20 PRINT \"B\"\r\n30 PRINT \"C\"\r\n";
     CHECK(std::string(got.begin(), got.end()) == want);
@@ -1225,10 +1226,10 @@ TEST(renumber_gives_what_oobasics_renum_gives)
 
     m.command_clear();
     m.with(U_LALT, U_X);
-    REQUIRE(prompt(m, 10000));
+    REQUIRE(main_screen::shell_prompt(m, 10000));
 
     // OOBASIC's own RENUM, on the same files, each after a CLS (so nothing scrolls, and nothing is left of the last).
-    command(m, "OOBASIC");
+    main_screen::shell_command(m, "OOBASIC");
     m.find("Ok", 0, 60000);
     m.rig.run_for(ms(1000)); // (the keyboard is OOBASIC's once its prompt is up)
     const auto cleared = [&] { // the first row with anything on it OOBASIC's Ok, the next empty
@@ -1268,7 +1269,7 @@ TEST(renumber_gives_what_oobasics_renum_gives)
     m.basic("LOAD \"GW:/R4I.BAS\"");
     m.basic("SAVE \"GW:/R4IO.BAS\",A");
     m.type("SYSTEM\r");
-    REQUIRE(prompt(m, 10000));
+    REQUIRE(main_screen::shell_prompt(m, 10000));
     {
         const std::string ours = text_of(m, "R4IO.BAS"), theirs = text_of(m, "R4O.BAS");
         std::printf("  R4, RENUM 100,,10: the IDE's %zu bytes, OOBASIC's %zu\n", ours.size(), theirs.size());
@@ -1860,7 +1861,7 @@ TEST(the_sort_and_renumber_are_each_one_undoable_step)
     m.with(U_LALT, U_X); // (the tidy a change: asked)
     m.find("The program has changed", 0, 5000);
     m.key(U_N); // No
-    REQUIRE(prompt(m, 10000));
+    REQUIRE(main_screen::shell_prompt(m, 10000));
     const std::vector<uint8_t> got = m.volume_file("GWV.IMG", "R3UNDO.BAS");
     std::string want;
     for (const std::string &l : R3)
@@ -2096,7 +2097,7 @@ TEST(a_run_that_sorts_nothing_leaves_the_program_unchanged)
 
     m.command_clear();
     m.with(U_LALT, U_X);
-    const bool ended = prompt(m, 10000);
+    const bool ended = main_screen::shell_prompt(m, 10000);
     if (!ended)
         m.dump();
     CHECK(ended);
@@ -2208,7 +2209,7 @@ TEST(the_edit_box_has_edits_frame_and_keeps_working_moved_sized_and_maximized)
 
     m.command_clear();
     m.with(U_LALT, U_X);
-    CHECK(prompt(m, 10000));
+    CHECK(main_screen::shell_prompt(m, 10000));
 }
 
 // 27. Saving is one write (the owner, 2026-12-11: F5 on a program of 200 lines kept the screen still for 25 s on the
@@ -2258,7 +2259,7 @@ TEST(saving_a_long_program_and_f5_are_each_one_write)
 
     m.command_clear();
     m.with(U_LALT, U_X);
-    REQUIRE(prompt(m, 10000));
+    REQUIRE(main_screen::shell_prompt(m, 10000));
     const std::vector<uint8_t> got = m.volume_file("GWV.IMG", "LONG.BAS");
     std::string want;
     for (unsigned i = 1; i <= 199; ++i)
@@ -2471,7 +2472,7 @@ TEST(f5_and_save_ask_before_tidying_and_no_leaves_the_program_as_it_is)
 
     m.command_clear();
     m.with(U_LALT, U_X);
-    const bool ended = prompt(m, 10000);
+    const bool ended = main_screen::shell_prompt(m, 10000);
     if (!ended)
         m.dump();
     CHECK(ended);
@@ -2593,7 +2594,7 @@ TEST(fib_bas_runs_and_stays_as_it_was)
 
     m.command_clear();
     m.with(U_LALT, U_X);
-    const bool ended = prompt(m, 10000);
+    const bool ended = main_screen::shell_prompt(m, 10000);
     if (!ended)
         m.dump();
     CHECK(ended);
@@ -2696,7 +2697,7 @@ TEST(two_programs_each_run_in_its_window_and_f8_lands_on_its_own_stop)
     REQUIRE(m.until("basic: save Untitled? no\r\n", 5000));
     m.find("The program has changed", 0, 5000);
     m.key(U_N);
-    CHECK(prompt(m, 10000));
+    CHECK(main_screen::shell_prompt(m, 10000));
 }
 
 // 36. Each window its own Undo, its own changed mark, and Insert for all: a line typed in the first window, the status
@@ -2803,7 +2804,7 @@ TEST(close_asks_only_for_a_changed_program_and_exit_asks_for_each)
     REQUIRE(m.until("basic: save THIRD.BAS? cancel\r\n", 5000));
     m.rig.run_for(ms(1000));
     m.out += m.rig.take_output();
-    CHECK(!m.said(PROMPT));
+    CHECK(!main_screen::at_prompt(m)); // ((oobasic#29) the main screen's shell's prompt, not COM1's)
     CHECK(m.row_has(0, BASIC_TITLE));
     CHECK(m.erows_are({"10 PRINT 30"}));
 
@@ -2814,7 +2815,7 @@ TEST(close_asks_only_for_a_changed_program_and_exit_asks_for_each)
     m.find("Save THIRD.BAS?", 0, 5000);
     m.key(U_Y);
     REQUIRE(m.until("basic: saved GW:/THIRD.BAS (", 10000));
-    REQUIRE(prompt(m, 10000));
+    REQUIRE(main_screen::shell_prompt(m, 10000));
     const std::vector<uint8_t> got = m.volume_file("GWV.IMG", "THIRD.BAS");
     CHECK(std::string(got.begin(), got.end()) == "10 PRINT 30\r\n");
 }
@@ -2924,10 +2925,10 @@ TEST(a_program_runs_in_its_own_files_folder)
     m.with(U_LALT, U_X);
     m.find("The program has changed", 0, 5000);
     m.key(U_N);
-    REQUIRE(prompt(m, 10000));
+    REQUIRE(main_screen::shell_prompt(m, 10000));
 
     m.command_clear();
-    command(m, "BASIC GW:/SUB/READ.BAS");
+    main_screen::shell_command(m, "BASIC GW:/SUB/READ.BAS");
     REQUIRE(m.until("basic: opened GW:/SUB/READ.BAS (", 10000));
     CHECK(m.erows_are({"10 OPEN \"I\",#1,\"DATA.TXT\": INPUT #1,A$: CLOSE: PRINT \"GOT \";A$"}));
     const int press = m.run_to_key();
@@ -2971,10 +2972,10 @@ TEST(basic_opens_each_file_named_and_open_brings_an_open_one_to_the_front)
     m.save_as("GW:/CMDB");
     m.command_clear();
     m.with(U_LALT, U_X);
-    REQUIRE(prompt(m, 10000));
+    REQUIRE(main_screen::shell_prompt(m, 10000));
 
     m.command_clear();
-    command(m, "BASIC GW:/CMDA.BAS GW:/CMDB.BAS");
+    main_screen::shell_command(m, "BASIC GW:/CMDA.BAS GW:/CMDB.BAS");
     REQUIRE(m.until("basic: opened GW:/CMDA.BAS (", 10000));
     REQUIRE(m.until("basic: opened GW:/CMDB.BAS (", 10000));
     CHECK(m.wait([&] { return front_title(m) == "CMDB.BAS"; }, 5000));
@@ -3004,7 +3005,7 @@ TEST(basic_opens_each_file_named_and_open_brings_an_open_one_to_the_front)
 
     m.command_clear();
     m.with(U_LALT, U_X);
-    CHECK(prompt(m, 10000));
+    CHECK(main_screen::shell_prompt(m, 10000));
 }
 
 namespace
@@ -3082,7 +3083,7 @@ namespace
                 m.out += m.rig.take_output();
                 for (const std::string &r : m.rows())
                     asked = asked || r.find("THE PROGRAM HAS CHANGED") != std::string::npos;
-                return asked || m.said(PROMPT);
+                return asked || main_screen::at_prompt(m);
             }, 10000));
             if (!asked)
                 break;
@@ -3093,11 +3094,11 @@ namespace
                 bool still_asked = false;
                 for (const std::string &r : m.rows())
                     still_asked = still_asked || r.find("THE PROGRAM HAS CHANGED") != std::string::npos;
-                return !still_asked || m.said(PROMPT);
+                return !still_asked || main_screen::at_prompt(m);
             }, 5000));
             m.command_clear();
         }
-        REQUIRE(prompt(m, 10000));
+        REQUIRE(main_screen::shell_prompt(m, 10000));
     }
 } // namespace
 
@@ -3274,8 +3275,9 @@ namespace
         const unsigned long t = m.now();
         m.key(U_D);
         REQUIRE(m.until("basic: shell\r\n", 5000));
-        REQUIRE(m.until("Type EXIT to return to Basic.\r\n", 10000));
-        REQUIRE(m.until("> ", 30000));
+        // ((oobasic#29) the shell's lines, and Basic's before it, on the main screen: its terminal's, from OODOS 2.13)
+        m.find("Type EXIT to return to Basic.", 0, 10000);
+        REQUIRE(main_screen::shell_prompt(m, 30000));
         std::printf("  OODOS shell chosen to the shell's prompt: %lu ms of the machine's\n", m.now() - t);
     }
     /// `line` typed at the shell's prompt (EXIT, EXIT 7...), and Basic back: its title, its COM1 line for the shell's
@@ -3296,9 +3298,7 @@ namespace
     /// A command typed at the shell's prompt, and the next prompt.
     void at_shell(Ide &m, const std::string &line)
     {
-        m.type(line + "\r");
-        REQUIRE(m.until(line, 5000));
-        REQUIRE(m.until("> ", 30000));
+        main_screen::shell_line(m, line);
     }
     /// The status bar's changed mark ("* " before "Line") shown, or not, within a moment.
     bool marked(Ide &m, bool want)
@@ -3345,7 +3345,7 @@ TEST(the_oodos_shell_and_exit_come_back_to_the_windows_as_they_were)
                 return true;
         return false;
     }, 10000));
-    REQUIRE(m.until("> ", 30000));
+    REQUIRE(main_screen::shell_prompt(m, 30000));
     m.frame("in-shell");
     const std::string end = shell_out(m);
     CHECK(end == "code 0 how 0");
@@ -3518,11 +3518,10 @@ TEST(the_shell_run_again_and_again_gives_its_memory_back)
     for (int i = 0; i < 5; ++i)
     {
         shell_in(m);
-        m.type("STATUS\r");
-        REQUIRE(m.until("Memory: ", 10000));
-        REQUIRE(m.until("\r\n"));
-        mem.push_back(said_line(m, "Memory: "));
-        REQUIRE(m.until("> ", 30000));
+        for (const std::string &r : main_screen::shell_line(m, "STATUS"))
+            if (r.compare(0, 8, "Memory: ") == 0)
+                mem.push_back(r.substr(8));
+        REQUIRE(mem.size() == static_cast<size_t>(i + 1));
         CHECK(shell_out(m) == "code 0 how 0");
         std::printf("  round %d: Memory: %s\n", i + 1, mem.back().c_str());
     }
