@@ -53,7 +53,7 @@ namespace
         if (ch >= 'a' && ch <= 'z')
             return {static_cast<uint8_t>(0x04 + ch - 'a'), false};
         if (ch >= 'A' && ch <= 'Z')
-            return {static_cast<uint8_t>(0x04 + ch - 'A'), false};
+            return {static_cast<uint8_t>(0x04 + ch - 'A'), true};
         for (size_t i = 0; i < pairs.size(); ++i)
             if (pairs[i] == ch && i / 2 != 0x32 - 0x1E)
                 return {static_cast<uint8_t>(0x1E + i / 2), (i & 1) != 0};

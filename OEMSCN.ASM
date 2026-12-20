@@ -28,9 +28,9 @@ REPEAT          = $10                  ; ICB_REPEAT: after 500 ms ((1 + 1) x 250
 ;             own, drawn from the console's by the card (CFONT); SCREEN 0's eight pages each a surface (VFMT_I8, 160 x
 ;             30: 80 x 30 cells; 40 columns use the first 2,400 bytes), each mapped into the aperture for good,
 ;             so the screen writes their cells there; IN_OPEN of the keys with INO_TAKE (and, the game port and
-;             the sound card's events); the repeat at 500 ms and every 33 ms, and Caps Lock on where the card's
-;             firmware has it (IN_CONFIG). SCRMOD bit 7 set. Anything refused (no video card, the display or the
-;             keyboard held, no card memory): what was taken given back, SCRMOD 0, the console's mode
+;             the sound card's events); the repeat at 500 ms and every 33 ms (IN_CONFIG). SCRMOD bit 7 set.
+;             Anything refused (no video card, the display or the keyboard held, no card memory): what was taken
+;             given back, SCRMOD 0, the console's mode
 ;   DMV816    DMCALL: DMB's run (+1-3 the source, +4-6 the destination, +7-8 the length; the operation byte not
 ;             looked at) moved by the CPU, ascending, so a run copied onto itself 2 bytes on repeats its first
 ;             cell (FILL) and one copied up over itself is exact (its scroll)
@@ -42,7 +42,7 @@ REPEAT          = $10                  ; ICB_REPEAT: after 500 ms ((1 + 1) x 250
 ;             break (^C), else 0. Other kinds to EVP7: the game port's buttons (STRIG) and the sound card's
 ;             events (ON PLAY)
 ;   INRDW     one event into EVB, waited for (KPAUSE, ^S); C set if the call failed
-;   KLED816   KLEDS: A's bit 1 Caps Lock's light; Num Lock's on (IN_CONFIG's ICB_LEDS)
+;   KLED816   KLEDS: Num Lock's light on, the others as they were (IN_CONFIG's ICB_LEDS)
 ;   DSB816    DSBYTE (PEEK and POKE with DEF SEG): segment 0 the workspace's byte, any offset; a 20-bit address
 ;             in &H80000-&H8FFFF (segments &H8000-&H8FFF, as OODOS 1.x), &HB8000-&HBFFFF or &HB0000-&HB7FFF (a PC's
 ;             &HB800 and &HB000) the active page's byte at its offset there, below the page's reach (SCPAGP);
@@ -118,14 +118,9 @@ SCRSTR:         STZ     SCRMOD
                 BCC     @pg
                 JSR     INOPEN         ; the keys, kept from the console (and the game port, the sound card)
                 BCS     SFAIL
-                LDA     #ICB_SIZE      ; the repeat, and Caps Lock on (ICW_CAPS, where the card's firmware has it);
-                LDX     #ICW_REPEAT | ICW_CAPS ; refused, the repeat alone
+                LDX     #ICW_REPEAT    ; the repeat
                 JSR     ICFG
-                BCC     :+
-                LDA     #12
-                LDX     #ICW_REPEAT
-                JSR     ICFG
-:               JSR     G8CGA          ;  no graphics surfaces yet; the console's 16 colours, for their palettes
+                JSR     G8CGA          ;  no graphics surfaces yet; the console's 16 colours, for their palettes
                 LDA     #$80           ; GW-BASIC's own screen
                 STA     SCRMOD
                 RTS
@@ -298,9 +293,10 @@ VMAP:           STA     OSA
                 LDA     OSR
                 RTS
 
-; ICFG: A the block's length (14 with ICB_CAPS), X its ICW_ bits: IN_CONFIG with the repeat, Caps Lock on, Num Lock's
-; light on; every other field 0, in range. C the call's.
-ICFG:           STA     f:ICB + ICB_LEN
+; ICFG: X its ICW_ bits: IN_CONFIG with the repeat, Num Lock's light on; every other field 0, in range; 2.0's block of
+; 12 bytes (no ICB_CAPS: the card keeps no Caps Lock). C the call's.
+ICFG:           LDA     #12
+                STA     f:ICB + ICB_LEN
                 TXA
                 STA     f:ICB + ICB_WHICH
                 LDA     #0
@@ -312,13 +308,10 @@ ICFG:           STA     f:ICB + ICB_LEN
                 STA     f:ICB + ICB_MAXX + 1
                 STA     f:ICB + ICB_MAXY
                 STA     f:ICB + ICB_MAXY + 1
-                STA     f:ICB + ICB_CAPS + 1
                 LDA     #REPEAT
                 STA     f:ICB + ICB_REPEAT
                 LDA     #1             ; Num Lock's light
                 STA     f:ICB + ICB_LEDS
-                LDA     #ICC_ON
-                STA     f:ICB + ICB_CAPS
                 OSB     IN_CONFIG, ICB
                 RTS
 
@@ -562,16 +555,16 @@ INRD1:          LDA     #IRB_SIZE
 
 ; --- KLED816 ------------------------------------------------------------------------------------------------------
 
-KLED816:        AND     #$02           ; Caps Lock's light, bit 1
+KLED816:        LDX     #0             ; nothing set: the block filled with the lights as they are
+                JSR     ICFG
+                BCS     @r
+                LDA     f:ICB + ICB_LEDS
                 ORA     #$01           ; Num Lock's on (the keypad gives digits)
-                PHA
-                LDA     #12
-                LDX     #ICW_LEDS
-                JSR     ICFG           ; (the call made with Num Lock's alone, then again with A's)
-                PLA
                 STA     f:ICB + ICB_LEDS
+                LDA     #ICW_LEDS
+                STA     f:ICB + ICB_WHICH
                 OSB     IN_CONFIG, ICB
-                RTS
+@r:             RTS
 
 ; --- DSB816 -------------------------------------------------------------------------------------------------------
 
@@ -1754,7 +1747,7 @@ PGAB:           .res    PAGES          ;   and bank bytes
 VBLK:           .res    20             ; VID_ALLOC's, VID_LAYER's and VID_DISPLAY's block
 IRB:            .res    12             ; IN_READ's
 EVB:            .res    16             ;   and the one event it reads
-ICB:            .res    14             ; IN_CONFIG's
+ICB:            .res    12             ; IN_CONFIG's
 EVWAIT:         .res    1              ; nonzero: the next IN_READ waits for an event (OEMSCN.ASM EVP816)
 DSV:            .res    1              ; DEF SEG's byte (OEMSCN.ASM DSB816),
 DSDIR:          .res    1              ;   bit 7 a POKE,
