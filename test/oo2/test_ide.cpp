@@ -87,18 +87,6 @@ namespace
         return s;
     }
 
-    /// `text` as typed on the USB keyboard to come out as written: Caps Lock is on from power-up, so each letter's
-    /// case is swapped. (The rows are compared without case, so OOBASIC's own Caps Lock doesn't matter.)
-    std::string keys(std::string text)
-    {
-        for (char &c : text)
-            if (c >= 'a' && c <= 'z')
-                c = static_cast<char>(c - 32);
-            else if (c >= 'A' && c <= 'Z')
-                c = static_cast<char>(c + 32);
-        return text;
-    }
-
     /// A row that is OOBASIC's prompt: "Ok", and nothing or the cursor's cell after it.
     bool is_ok(const std::string &row)
     {
@@ -382,7 +370,7 @@ namespace
         /// Text typed on the USB keyboard, as written.
         void type(const std::string &t)
         {
-            REQUIRE(rig.type_usb(keys(t)));
+            REQUIRE(rig.type_usb(t));
             rig.run_for(ms(100));
         }
         /// A dialog's name field emptied and `name` typed in it, then Enter.

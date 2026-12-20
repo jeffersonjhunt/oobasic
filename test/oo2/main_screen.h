@@ -120,21 +120,14 @@ namespace main_screen
     }
 
     /// `line` typed on the USB keyboard at the main screen's shell, once it is at its prompt; COM1's output so far
-    /// cleared from `out`, as command() does. Caps Lock is on from power-up, so each letter's case is swapped to
-    /// come out as written.
+    /// cleared from `out`, as command() does. The test API types it exactly as written.
     inline void shell_command(Boot &m, const std::string &line)
     {
         REQUIRE(shell_prompt(m));
         m.rig.take_output();
         m.out.clear();
         m.seen = 0;
-        std::string keys = line + "\r";
-        for (char &c : keys)
-            if (c >= 'a' && c <= 'z')
-                c = static_cast<char>(c - 32);
-            else if (c >= 'A' && c <= 'Z')
-                c = static_cast<char>(c + 32);
-        REQUIRE(m.rig.type_usb(keys));
+        REQUIRE(m.rig.type_usb(line + "\r"));
     }
 } // namespace main_screen
 
