@@ -4076,7 +4076,7 @@ TEST(the_font_chosen_in_display_is_saved_and_basic_starts_again_in_it)
     CHECK(m.find("OO TERM 8X16 (CONSOL", fy) < m.find("FIXED 4X6", fy));
     m.settle();
     m.with(U_LALT, U_F);
-    m.with(U_LSHIFT, U_S); // (Caps Lock is on: Shift gives 's', the list's jump to Spleen 8x16)
+    m.key(U_S); // ('s', the list's jump to Spleen 8x16: no Caps Lock)
     REQUIRE(m.find("SPLEEN 8X16", fy) > fy);
     m.frame("display-font");
     m.key(U_ENTER);
@@ -4123,8 +4123,8 @@ TEST(basic_fills_the_terminal_at_its_size_and_follows_a_change_of_font)
 {
     constexpr uint8_t MAXB = 24, RIGHTARROW = 0x10, U_D = 0x07;
     Ide m;
-    // Options, Display's Font list, the entry starting with `letter` chosen (with Shift: Caps Lock is on), or the
-    // first, the console's, with Home; OK.
+    // Options, Display's Font list, the entry starting with `letter` chosen (unshifted: lower case), or the first,
+    // the console's, with Home; OK.
     auto font = [&](uint8_t letter) {
         m.with(U_LALT, U_O);
         m.find("Display...", 2, 5000);
@@ -4133,7 +4133,7 @@ TEST(basic_fills_the_terminal_at_its_size_and_follows_a_change_of_font)
         m.settle();
         m.with(U_LALT, U_F);
         if (letter)
-            m.with(U_LSHIFT, letter);
+            m.key(letter);
         else
             m.key(U_HOME);
         m.key(U_ENTER);

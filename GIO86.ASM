@@ -570,9 +570,10 @@ KEYDEF:         JSR     GETBYT         ; the key's number
 ; KEYD15 (the manual's pp. 144-147): KEY n,CHR$(KBflag)+CHR$(scan code), n 15-20, the string exactly 2 bytes
 ; (else Illegal function call). The scan code (the PC's, 1-83) to the USB key's HID usage (SCNHID); 0, the
 ; predefined keys' codes (59-68, 72, 75, 77, 80: "has no effect", p. 145) and past 83, never matched. KBflag
-; kept as Caps Lock (&H40), Alt (&H08), Ctrl (&H04) and the Shifts as one (&H01, &H02 and &H03 each "a Shift"),
-; in the screen's order (KTSET's); OO-2: Num Lock's &H20 dropped (the OO-2's keypad is always digits: no Num
-; Lock to latch); OO-2: Ctrl and C never matched (^C is the break, before any trap). Then KTSET.
+; kept as Alt (&H08), Ctrl (&H04) and the Shifts as one (&H01, &H02 and &H03 each "a Shift"), in the screen's
+; order (KTSET's); OO-2: Num Lock's &H20 dropped (the OO-2's keypad is always digits: no Num Lock to latch); OO-2:
+; Caps Lock's &H40 dropped (the OO-2's card keeps no Caps Lock: none to latch); OO-2: Ctrl and C never matched (^C
+; is the break, before any trap). Then KTSET.
 KEYD15:         SEC
                 SBC     #NMKEYF + 5    ; 0-5
                 PHA
@@ -598,8 +599,8 @@ KEYD15:         SEC
                 LDA     CS SCNHID,X
                 TAX
 :               LDA     (PTR)          ; KBflag, in the screen's order (EV_MODS's left
-                STA     PTR            ; keys: bit 0 Ctrl, 1 Shift, 2 Alt), Caps
-                AND     #$40           ; Lock bit 6
+                STA     PTR            ; keys: bit 0 Ctrl, 1 Shift, 2 Alt)
+                LDA     #0
                 LSR     PTR            ; &H01, &H02: a Shift
                 BCC     :+
                 ORA     #$02

@@ -346,21 +346,22 @@ NULRT:          LDA     #<DSEGZ
 ;   KEYEV     EVPOLL's call for each key pressed (A its HID usage, X the modifiers), or repeating (EVPOLL's own
 ;             repeat): its code queued (KYBQ) as the PC gives it to INKEY$: a character, or 0 and a scan code
 ;             for a key with none; Ctrl-C the break (A = $80 back, EVPOLL's to take); Ctrl-S the pause, here,
-;             until another key (dropped; Ctrl-C breaks); Caps Lock GW-BASIC's own, on at start-up, its light by
-;             function 81's IN_LEDS. An unshifted F1-F10 (59-68, GIOKYB.ASM's CHKFKY) whose soft key (STRTAB)
-;             has a text queues the text instead, whole or not at all if the queue hasn't room for it (the
-;             source expands it as it is read, CHSNS's GETFKY). Then the key's cooked twin drained (while
-;             function 11 says ready, function 6 reads and drops). A = $40 back if the key repeats, else 0
-;   KEYINI    Caps Lock on, its light
+;             until another key (dropped; Ctrl-C breaks). No Caps Lock (the card's firmware keeps none): a
+;             letter is a capital with Shift, else lower case, and the Caps Lock key does nothing. An unshifted
+;             F1-F10 (59-68, GIOKYB.ASM's CHKFKY) whose soft key (STRTAB) has a text queues the text instead,
+;             whole or not at all if the queue hasn't room for it (the source expands it as it is read, CHSNS's
+;             GETFKY). Then the key's cooked twin drained (while function 11 says ready, function 6 reads and
+;             drops). A = $40 back if the key repeats, else 0
+;   KEYINI    the keyboard's lights: Num Lock's on (KLEDS)
 ;   KTSET     C clear, A nonzero if a key's trap is on (POLUPD); C set, KEY 15-20's definition n - 15 in A, X
-;             its shift state (KBflag in EV_MODS's order: bit 0 Ctrl, 1 a Shift, 2 Alt, 6 Caps Lock; Num Lock's
-;             dropped), Y the key's HID usage (0 never: the statements' parse, from the scan code)
+;             its shift state (KBflag in EV_MODS's order: bit 0 Ctrl, 1 a Shift, 2 Alt; Caps Lock's and Num
+;             Lock's dropped), Y the key's HID usage (0 never: the statements' parse, from the scan code)
 ;
 ; ON KEY(n) (the manual's pp. 144-148): while a key's trap is on, a key pressed is matched before it is queued:
 ; keys 1-14 by the PC's code that KXLAT gives (0 and F1-F10's 59-68, the cursor keys' 72, 75, 77, 80), then
-; 15-20 by their definitions (the usage, and the shift state: either Shift, Ctrl, Alt, Caps Lock as GW-BASIC
-; latches it); a match is EVTRP, and a key it traps (the trap on, a program running) is dropped, not queued (p.
-; 145). Ctrl-C is the break before any trap (OO-2, recorded).
+; 15-20 by their definitions (the usage, and the shift state: either Shift, Ctrl, Alt); a match is EVTRP, and a key
+; it traps (the trap on, a program running) is dropped, not queued (p. 145). Ctrl-C is the break before any trap
+; (OO-2, recorded).
 ;   KEYSIN    the next byte of the keyboard queue, waited for with the
 ;             editor's cursor shown, the cooked keys drained each time round
 ;   KEYIN     the editor's next key: A AL; C set for a two-byte one, X its
@@ -433,15 +434,12 @@ KTRAP:          LDA     KTWO           ; keys 1-14: F1-F10 (59-68), 72 75 77 80
                 BPL     :-
 @def:           LDA     KMOD           ; 15-20: the shift state now: EV_MODS's
                 LSR     A              ; left and right as one (bit 0 Ctrl, 1
-                LSR     A              ; Shift, 2 Alt), Caps Lock bit 6
+                LSR     A              ; Shift, 2 Alt)
                 LSR     A
                 LSR     A
                 ORA     KMOD
                 AND     #$07
-                BIT     CAPS
-                BPL     :+
-                ORA     #$40
-:               STA     KTNX
+                STA     KTNX
                 LDX     #NMKEYD - 1
 @d:             LDA     KDUSE,X
                 BEQ     @n
@@ -469,20 +467,11 @@ KTRAP:          LDA     KTWO           ; keys 1-14: F1-F10 (59-68), 72 75 77 80
                 SEC
 :               RTS
 
-KEYINI:         LDA     #$FF
-                STA     CAPS
-                JMP     KLEDS
+KEYINI:         JMP     KLEDS
 
 KEYEV:          STA     KUSE
                 STX     KMOD
-                CMP     #$39           ; Caps Lock
-                BNE     @nc
-                LDA     CAPS
-                EOR     #$FF
-                STA     CAPS
-                JSR     KLEDS
-                JMP     @none
-@nc:            JSR     KXLAT
+                JSR     KXLAT
                 JCS     @none
                 LDA     KTWO
                 BNE     @t
@@ -612,16 +601,14 @@ KXLAT:          STZ     KTWO
                 LDA     KMOD
                 AND     #K_SHIFT
                 BEQ     :+
-                LDA     #$FF
-:               EOR     CAPS           ; Shift against Caps Lock
-                BPL     :+
-                TXA
+                TXA                    ; Shift: the capital
                 AND     #$DF
                 JMP     KONE
 :               TXA
                 JMP     KONE
 
 KX_pairs:         CMP     #$39
+                BEQ     KNO            ; Caps Lock: no key (the card keeps none)
                 BCSX    KX_fkeys
                 LDA     KMOD
                 AND     #K_CTRL
@@ -738,10 +725,8 @@ KX_pad:           CMP     #$54
                 LDA     CS KPAD,X
                 JMP     KONE
 
-; KLEDS: the keyboard's lights (function 81's IN_LEDS): Caps Lock as CAPS, Num Lock on.
-KLEDS:
-                LDA     CAPS           ; (by IN_CONFIG, OEMSCN.ASM KLED816)
-                JMP     KLED816
+; KLEDS: the keyboard's lights (function 81's IN_LEDS): Num Lock on, the others as they were.
+KLEDS:          JMP     KLED816        ; (by IN_CONFIG, OEMSCN.ASM)
 
 ; KTSET: see above.
 KTSET:          BCS     @def
@@ -811,7 +796,6 @@ KC2:            .res    1
 KTWO:           .res    1
 KROOM:          .res    1              ; the queue's room
 KSX:            .res    1              ; the soft key's text, its place in STRTAB
-CAPS:           .res    1              ; bit 7: Caps Lock on
 KTON:           .res    1              ; nonzero while a key's trap is on (KTSET)
 KTNX:           .res    1              ;   KTSET's and KTRAP's
 KDUSE:          .res    NMKEYD         ; KEY 15-20: each one's usage (0: none, or never),

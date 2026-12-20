@@ -51,7 +51,7 @@ namespace
     const std::string SCRATCH = OODOS_SCRATCH;
     constexpr uint8_t SOUND_MODULE = 0xA;
     constexpr uint8_t SHIFT = 0xE1, CTRL = 0xE0;
-    constexpr uint8_t K_F1 = 0x3A, K_F9 = 0x42, K_UP = 0x52, K_CAPS = 0x39;
+    constexpr uint8_t K_F1 = 0x3A, K_F9 = 0x42, K_UP = 0x52;
     const RtcTime CLOCK{2026, 12, 7, 12, 0, 0, 2}; // (a Monday)
 
     /// The seed (OODOS_SEED's, else a fresh one, printed) and the milliseconds into CLOCK's second it gives.
@@ -74,7 +74,7 @@ namespace
         if (ch >= 'a' && ch <= 'z')
             return {static_cast<uint8_t>(0x04 + ch - 'a'), false};
         if (ch >= 'A' && ch <= 'Z')
-            return {static_cast<uint8_t>(0x04 + ch - 'A'), false};
+            return {static_cast<uint8_t>(0x04 + ch - 'A'), true};
         for (size_t i = 0; i < pairs.size(); ++i)
             if (pairs[i] == ch && i / 2 != 0x32 - 0x1E)
                 return {static_cast<uint8_t>(0x1E + i / 2), (i & 1) != 0};
@@ -449,8 +449,8 @@ TEST(stick_and_strig_read_the_game_port_and_on_strig_traps)
 
 // N38 (1.x's on_key_traps_the_function_and_cursor_keys; the manual's pp. 145-148): ON KEY(1) and ON KEY(11) trap F1
 // and Cursor Up, a GOSUB each, neither typed; F9 untrapped types its text. And KEY 15 (1.x's key_15_to_20_trap_their
-// own_keys): P with Caps Lock on traps; with Caps Lock off p types. Guards the traps by the trap poll (every 8th
-// statement) on 2.x's keys.
+// own_keys): its Caps Lock (&H40) dropped, as the OO-2 keeps none, p traps; P, with Shift, types. Guards the traps by
+// the trap poll (every 8th statement) on 2.x's keys.
 TEST(on_key_traps_the_function_and_cursor_keys_and_key_15)
 {
     Dev m;
@@ -467,13 +467,11 @@ TEST(on_key_traps_the_function_and_cursor_keys_and_key_15)
     m.press(K_F1);
     m.press(K_UP);
     m.press(K_F9);         // "KEY "
-    m.press(0x13);         // P, Caps Lock on: trapped
-    m.press(K_CAPS);       // Caps Lock off
-    m.press(0x13);         // p: typed
+    m.press(0x13);         // p: trapped
+    m.press(0x13, SHIFT);  // P: typed
     m.keys("9");
     const std::string row = m.until_row("K=", 3000);
-    CHECK(row == "K= 1  1  1 KEY p9");
-    m.press(K_CAPS);
+    CHECK(row == "K= 1  1  1 KEY P9");
 }
 
 // N25 and N26 (1.x's on_timer_fires_every_n_seconds; the manual's p. 217): ON TIMER(1) with TIMER ON, three GOSUBs in

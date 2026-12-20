@@ -51,15 +51,15 @@ namespace
     constexpr uint8_t K_UP = 0x52, K_RIGHT = 0x4F, K_HOME = 0x4A, K_INS = 0x49, K_DEL = 0x4C, K_F1 = 0x3A,
                       K_BS = 0x2A, K_CAPS = 0x39, K_PAUSE = 0x48;
 
-    /// A character's key on a US keyboard: its usage and whether it needs Shift; 0 none. Letters are unshifted:
-    /// Caps Lock is on (OOBASIC's own, at start-up), so they come as capitals.
+    /// A character's key on a US keyboard: its usage and whether it needs Shift; 0 none. A capital is Shift and its
+    /// letter: there is no Caps Lock.
     std::pair<uint8_t, bool> usage(char ch)
     {
         static const std::string pairs = "1!2@3#4$5%6^7&8*9(0)\r\r\x1b\x1b\b\b\t\t  -_=+[{]}\\|~~;:'\"`~,<.>/?";
         if (ch >= 'a' && ch <= 'z')
             return {static_cast<uint8_t>(0x04 + ch - 'a'), false};
         if (ch >= 'A' && ch <= 'Z')
-            return {static_cast<uint8_t>(0x04 + ch - 'A'), false};
+            return {static_cast<uint8_t>(0x04 + ch - 'A'), true};
         for (size_t i = 0; i < pairs.size(); ++i)
             if (pairs[i] == ch && i / 2 != 0x32 - 0x1E)
                 return {static_cast<uint8_t>(0x1E + i / 2), (i & 1) != 0};
@@ -807,19 +807,18 @@ TEST(the_border_shows_in_the_bands)
     CHECK(m.attr(29, 0) == 0x07); // 30 rows: no bands, the key line's number there
 }
 
-// The keyboard's lights: Caps Lock (OOBASIC's own, on at start-up: IN_CONFIG's ICW_CAPS where the firmware has it)
-// and Num Lock; Caps Lock pressed leaves Num Lock's alone, and letters come lower case. T3's
-// the_keyboard_s_lights_are_caps_and_num_lock.
-TEST(the_keyboard_s_lights_are_caps_and_num_lock)
+// The keyboard's lights: Num Lock's on, Caps Lock's off (OOBASIC keeps no Caps Lock); the Caps Lock key does nothing,
+// its light stays off, and letters come as typed. T3's the_keyboard_s_lights_are_caps_and_num_lock.
+TEST(the_keyboard_s_lights_are_num_lock_s_and_caps_lock_does_nothing)
 {
     Scr m;
     REQUIRE(m.start() > 0);
-    CHECK(m.rig.session().usb()->leds() == 0x03);
+    CHECK(m.rig.session().usb()->leds() == 0x01);
     m.press(K_CAPS);
     m.rig.run_for(ms(100));
     CHECK(m.rig.session().usb()->leds() == 0x01);
-    m.enter("PRINT \"ab\"", 300);
-    CHECK(m.last_row("ab") >= 0);
+    m.enter("PRINT \"ab\";\"CD\"", 300);
+    CHECK(m.last_row("abCD") >= 0);
 }
 
 // DEF SEG's screen page (the owner's answer 14): &H8000 (as 1.x), &HB800 and &HB000 (a PC's) the active page's bytes,
@@ -869,8 +868,7 @@ TEST(def_seg_maps_the_screen_page_and_the_workspace)
 }
 
 // T2's programs on the screen: a sample of test/programs typed on the USB keyboard and run, what they
-// print read back from the cells against the .out (each output fits the window; none prints lower case outside a
-// REM, as Caps Lock is on and this suite's typing doesn't shift letters). Guards the screen's text not being
+// print read back from the cells against the .out (each output fits the window). Guards the screen's text not being
 // what the program printed. In two cases, so that the suite's shares are even (GW7).
 static void t2_programs(const std::vector<std::string> &names)
 {

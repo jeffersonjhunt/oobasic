@@ -11,3 +11,8 @@
   oodos#148): reading it took about half of the IDE's start; now the first F1 or Help menu page reads it. If it can't
   be read then, D-Flat's box says so ("No help: BASIC.HLP can't be read."), in place of the IDE's own line on the
   status bar.
+- **No Caps Lock** (with oodos#183 and the USB card's firmware 1.2): OOBASIC keeps no Caps Lock of its own. It used
+  to turn one on at start-up, so unshifted letters came as capitals and Shift gave lower case; now a letter is lower
+  case, and a capital with Shift, as on any other keyboard. The Caps Lock key does nothing and its light stays as it
+  was; Num Lock's is on as before. LIST still shows keywords in capitals. `KEY 15` to `KEY 20` drop a definition's
+  Caps Lock (`&H40`) as they drop Num Lock's (`&H20`).
