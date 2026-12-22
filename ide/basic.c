@@ -134,8 +134,8 @@ char DFlatApplication[] = "BASIC";
 
 static char Untitled[] = "Untitled";
 static char chosen[256];                /* the dialogs' name */
-static char bundle[MAXPATH + 1];        /* the bundle's whole path, where RUN.BAS goes */
-static char runpath[MAXPATH + 16];
+static char bundle[DFP_PATHMAX];        /* the bundle's whole path, where RUN.BAS goes: argv[0]'s folder (find_bundle) */
+static char runpath[DFP_PATHMAX + 16];
 static char args[PROC_ARGMAX + 1];
 static char message[64];                /* the status bar's message */
 static char status[64];                 /* the status bar's text: the message, the line and column */
@@ -1443,12 +1443,32 @@ static void more_windows_box(void)
 
 /* ---- running ---- */
 
-/* The bundle: BASIC.APP in the current folder if there is one there, else the system's. */
-static void find_bundle(void)
+/* The bundle, and `self`, Basic's own file in it, where D-Flat finds BASIC.HLP (load_help). (OODOS 2.15, oodos#40) the
+ * bundle is argv[0]'s folder: oocc's argv[0] is the program's own file by PROC_PATH, a bundle's COMMAND.816, however
+ * Basic was run and from wherever, a full path of up to 511 characters. Only when it is "" (an OODOS before 2.14, with
+ * no PROC_PATH) is the bundle guessed: BASIC.APP in the current folder if there is one there, as the shell looks
+ * first, else the system's. */
+static char *self;
+static char guess[MAXPATH + 16];
+
+static void find_bundle(char *argv0)
 {
+    char *e;
+
+    if (argv0 != NULL && *argv0 != '\0' && strlen(argv0) < sizeof bundle) {
+        strcpy(bundle, argv0);
+        if ((e = strrchr(bundle, '/')) != NULL) {
+            *e = '\0';                  /* (a file at a volume's root: "X:", and its files "X:/RUN.BAS") */
+            self = argv0;
+            return;
+        }
+    }
     whole_path(bundle, BUNDLE);
     if (!info(bundle) || fi.kind != FSK_FOLDER)
         strcpy(bundle, SYS_BUNDLE);
+    strcpy(guess, bundle);
+    strcat(guess, "/COMMAND.816");
+    self = guess;
 }
 
 static unsigned word(unsigned at)
@@ -1542,6 +1562,11 @@ static void run(void)
     }
     strcpy(runpath, bundle);
     strcat(runpath, "/RUN.BAS");
+    if (strlen(runpath) + 10 > PROC_ARGMAX) {   /* (its path and " -I:" and 6 digits: OOBASIC's command line) */
+        free_tidied();
+        ErrorMessage("RUN.BAS's path is too long\nfor OOBASIC's command line");
+        return;
+    }
     n = write_busy(runpath, "Running...", TRUE, tidied);   /* the tidy copy: the text is left as it is */
     free_tidied();
     if (n < 0) {
@@ -1939,18 +1964,15 @@ static BOOL auto_number(unsigned *next)
 
 /* ---- help ---- */
 
-/* BASIC.HLP (help.txt, made by help.py and mkhelp.py) is D-Flat's help file: D-Flat finds it beside Argv[0], in a
- * path of at most 64 characters, so Argv[0] is made the bundle's COMMAND.816 (the system's bundle, if the current
- * folder's path is too long for it). LoadHelpFile only names it: D-Flat reads it the first time help is shown (OODOS
- * 2.13, oodos#148), so Argv stays as set here. */
-static char help_exe[MAXPATH + 16];
+/* BASIC.HLP (help.txt, made by help.py and mkhelp.py) is D-Flat's help file: D-Flat finds it beside Argv[0], so Argv[0]
+ * is `self`, Basic's own file in its bundle ((OODOS 2.15, oodos#40) D-Flat's path for it takes argv[0]'s 511
+ * characters). LoadHelpFile only names it: D-Flat reads it the first time help is shown (OODOS 2.13, oodos#148), so
+ * Argv stays as set here. */
 static char *help_argv[2];
 
 static void load_help(void)
 {
-    strcpy(help_exe, strlen(bundle) <= 54 ? bundle : SYS_BUNDLE);
-    strcat(help_exe, "/COMMAND.816");
-    help_argv[0] = help_exe;
+    help_argv[0] = self;
     Argv = help_argv;
     LoadHelpFile(DFlatApplication);
 }
@@ -2139,7 +2161,7 @@ static void upcase(void)
 #define OPT_MAX     512                 /* the bytes read; a line cut at the end of them is passed over */
 
 static const char *const schemes[] = {"COLOR", "MONO", "REVERSE"};  /* cfg.mono's 0, 1 and 2 */
-static char optpath[MAXPATH + 16];
+static char optpath[DFP_PATHMAX + 16];
 
 static void options_path(void)
 {
@@ -2561,7 +2583,7 @@ static int AppProc(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
     return DefaultWndProc(wnd, msg, p1, p2);
 }
 
-int main(void)
+int main(int argc, char *argv[])
 {
     const char *a;
     static char word[MAXPATH + 1], path[MAXPATH + 1];
@@ -2569,7 +2591,7 @@ int main(void)
 
     if (!init_messages())
         return 1;
-    find_bundle();
+    find_bundle(argc > 0 ? argv[0] : NULL);
     load_help();
     read_options();
     set_tabs(cfg.Tabs);

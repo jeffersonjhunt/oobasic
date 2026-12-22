@@ -17,7 +17,8 @@
  * FIB.BAS run unchanged. Then several programs at once (docs/basic-ide-2.8.md, milestone 1): F5 and F8 each window's
  * own, Undo, the changed mark and Insert, Close and Exit asking for the changed ones, the Window menu and More
  * windows, the run in the program's folder, and the command line's files. Then Options (milestone 2): Display's three
- * colour schemes, Tabs, Save options and OPTIONS.TXT read at the start, with names it doesn't know and with none.
+ * colour schemes, Tabs, Save options and OPTIONS.TXT read at the start, with names it doesn't know and with none,
+ * and (OODOS 2.15) the bundle Basic was run from found by argv[0], wherever the current folder is.
  * Then File, OODOS shell (milestone 3): EXIT back to the windows as they were, the shell's exit code and Pause, files
  * changed in the shell asked about, and the shell run again and again. Then the Utilities menu's ASCII table, its
  * grid, its ways of choosing and Enter's CHR$(n), and the Edit menu's Upcase and Statistics (milestone 4). Then the
@@ -3247,6 +3248,92 @@ TEST(options_txt_with_unknown_names_and_a_missing_file)
     CHECK(!m.said("basic: options from"));
     CHECK(scheme_is(m, COLOR, "Color, with no file"));
     CHECK(tab_after_1(m, EDIT_Y) == 4);
+}
+
+// 44a. (OODOS 2.15, oobasic#35) Basic's bundle is the one it was run from, by argv[0] (PROC_PATH: a bundle's
+// COMMAND.816), wherever the current folder is. A copy of BASIC.APP in a folder whose path is longer than the 54
+// characters Basic's help used to allow. The system's Basic run by its full path from that folder, which holds the
+// copy: its options saved, and its RUN.BAS written, in the system's bundle, none in the copy's. Then the system's
+// BASIC.HLP deleted, and the copy run by its full path from SYSTEM:/, which holds no BASIC.APP: no options read (the
+// system's are its own), its help read from its own bundle, and its options and RUN.BAS written there. Then BASIC
+// typed in the copy's folder, the usual way: the shell runs the copy there, and it reads the copy's options. Guards
+// Basic guessing its bundle (the current folder's BASIC.APP, else the system's), which goes wrong both ways, and the
+// help's old limit on its path.
+TEST(basic_finds_its_own_bundle_when_run_by_a_path_from_another_folder)
+{
+    const std::string SYS = "SYSTEM:/System/Commands/BASIC.APP", DIR = "SYSTEM:/MyOwnPrograms/ToTryOutForAWhileFromHere",
+                      COPY = DIR + "/BASIC.APP";
+    const auto up_by = [](Ide &m, const std::string &line) {
+        main_screen::shell_command(m, line);
+        REQUIRE(m.until("basic: at text=", 10000));
+        REQUIRE(m.row_has(0, BASIC_TITLE, 10000));
+    };
+    const auto save_options_in = [](Ide &m, const std::string &bundle) {
+        m.command_clear();
+        m.with(U_LALT, U_O);
+        m.find("Save options", 2, 5000);
+        m.key(U_S);
+        REQUIRE(m.until("basic: options saved ", 10000));
+        REQUIRE(m.until(" bytes)\r\n", 5000)); // (the line whole)
+        const std::string at = upper(said_line(m, "basic: options saved "));
+        CHECK(at.rfind(upper(bundle) + "/OPTIONS.TXT (", 0) == 0);
+        if (at.rfind(upper(bundle) + "/OPTIONS.TXT (", 0) != 0)
+            std::printf("  options saved in %s, not %s\n", at.c_str(), bundle.c_str());
+    };
+    const auto run_one = [](Ide &m) {
+        m.program({"10 PRINT 1"});
+        m.run_to_key();
+        CHECK(m.back().find("end 0 ") != std::string::npos);
+    };
+    Ide m;
+    REQUIRE(COPY.size() > 54);
+    command(m, "MKDIR SYSTEM:/MyOwnPrograms");
+    REQUIRE(prompt(m, 10000));
+    command(m, "MKDIR " + DIR);
+    REQUIRE(prompt(m, 10000));
+    command(m, "COPY " + SYS + " " + COPY);
+    REQUIRE(prompt(m, 30000));
+    REQUIRE(!m.volume_file("SYSTEM.OOF", COPY.substr(8) + "/BASIC.HLP").empty());
+    main_screen::shell_line(m, "CD " + DIR);
+
+    // The system's Basic by its full path, from the folder that holds the copy.
+    up_by(m, SYS);
+    CHECK(!m.said("basic: options from"));
+    m.key(U_INS);
+    CHECK(m.status_has("OVER"));
+    save_options_in(m, SYS);
+    run_one(m);
+    quit(m);
+    CHECK(!m.volume_file("SYSTEM.OOF", SYS.substr(8) + "/OPTIONS.TXT").empty());
+    CHECK(!m.volume_file("SYSTEM.OOF", SYS.substr(8) + "/RUN.BAS").empty());
+    CHECK(m.volume_file("SYSTEM.OOF", COPY.substr(8) + "/OPTIONS.TXT").empty());
+    CHECK(m.volume_file("SYSTEM.OOF", COPY.substr(8) + "/RUN.BAS").empty());
+
+    // The copy by its full path, from SYSTEM:/, the system's help gone.
+    command(m, "DELETE " + SYS + "/BASIC.HLP");
+    REQUIRE(prompt(m, 10000));
+    main_screen::shell_line(m, "CD SYSTEM:/");
+    up_by(m, COPY);
+    CHECK(!m.said("basic: options from"));
+    CHECK(m.status().find("OVER") == std::string::npos);
+    m.key(U_F1);
+    m.find("OOBASIC IDE help: contents", 0, 20000);
+    m.key(U_ESC);
+    CHECK(m.row_has(0, BASIC_TITLE));
+    save_options_in(m, COPY);
+    run_one(m);
+    quit(m);
+    CHECK(!m.volume_file("SYSTEM.OOF", COPY.substr(8) + "/OPTIONS.TXT").empty());
+    CHECK(!m.volume_file("SYSTEM.OOF", COPY.substr(8) + "/RUN.BAS").empty());
+
+    // BASIC typed in the copy's folder: the copy, with its options.
+    main_screen::shell_line(m, "CD " + DIR);
+    m.command_clear();
+    up_by(m, "BASIC");
+    const std::string from = upper(said_line(m, "basic: options from "));
+    CHECK(from.rfind(upper(COPY) + "/OPTIONS.TXT (", 0) == 0);
+    if (from.rfind(upper(COPY) + "/OPTIONS.TXT (", 0) != 0)
+        std::printf("  options read from \"%s\", not %s's\n", from.c_str(), COPY.c_str());
 }
 
 // The OODOS shell (docs/basic-ide-2.8.md, section 2, milestone 3).
