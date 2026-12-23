@@ -129,6 +129,59 @@ namespace main_screen
         m.seen = 0;
         REQUIRE(m.rig.type_usb(line + "\r"));
     }
+
+    // ---- (oobasic#38) waits on a state, in place of a fixed time ---------------------------------------------------
+
+    /// One key on the USB keyboard, `mod` (0 none) held round it: each change (the modifier down, the key down, the
+    /// key up, the modifier up) read by the kernel before the next (keys_sent: kernel_rig.h's usb_idle), as a user's
+    /// fingers make them one after another. Whatever the key asks for may still be under way.
+    inline void usb_tap(Boot &m, uint8_t usage, uint8_t mod = 0)
+    {
+        if (mod)
+        {
+            REQUIRE(m.rig.usb_key(mod, true));
+            REQUIRE(keys_sent(m));
+        }
+        REQUIRE(m.rig.usb_key(usage, true));
+        REQUIRE(keys_sent(m));
+        REQUIRE(m.rig.usb_key(usage, false));
+        REQUIRE(keys_sent(m));
+        if (mod)
+        {
+            REQUIRE(m.rig.usb_key(mod, false));
+            REQUIRE(keys_sent(m));
+        }
+    }
+
+    /// Text typed on the USB keyboard, as written (the test API's US layout), and read by the kernel (keys_sent):
+    /// what the keys ask for may still be under way (a program run goes on running).
+    inline void usb_text(Boot &m, const std::string &text)
+    {
+        REQUIRE(m.rig.type_usb(text));
+        REQUIRE(keys_sent(m));
+    }
+
+    /// OOBASIC done with what it was given, and the screen holding what it drew: the machine quiet (kernel_rig.h's
+    /// settle: OOBASIC asleep on its next key, the kernel and every program idle), then the video card idle
+    /// (video_card_idle: every command it was sent carried out, so its registers and memory read as drawn).
+    /// `limit_ms` of the machine's time for each.
+    inline bool basic_done(Boot &m, unsigned limit_ms = 15000)
+    {
+        if (!settle(m, limit_ms))
+            return false;
+        if (run_until(m, [&] { return video_card_idle(m.rig); }, limit_ms))
+            return true;
+        std::printf("  the video card not idle in %u ms\n", limit_ms);
+        return false;
+    }
+
+    /// `text` typed on the USB keyboard and Enter, at OOBASIC's prompt (or a line its editor holds), and the line
+    /// done (basic_done, REQUIREd, `limit_ms` at most): a statement's work, or a program's run to its end.
+    inline void basic_line(Boot &m, const std::string &text, unsigned limit_ms = 15000)
+    {
+        usb_text(m, text + "\r");
+        REQUIRE(basic_done(m, limit_ms));
+    }
 } // namespace main_screen
 
 namespace main_screen

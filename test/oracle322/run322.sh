@@ -80,11 +80,9 @@ echo "$version" >"$out/version.txt"
 
 : >"$out/runs.txt"
 for n in $names; do
-    t0=$(date +%s)
     rc=$(docker exec "$name" sh /usr/local/bin/gwrun.sh "$n" "$TIMEOUT")
-    t=$(( $(date +%s) - t0 ))
     if docker cp "$name:/work/c/$n.SCR" "$out/scr/$n.SCR" 2>/dev/null; then got=yes; else got=no; fi
-    echo "$n end=$(echo $rc | tr " " "=")s total=${t}s output=$got" | tee -a "$out/runs.txt"
+    echo "$n end=$(echo $rc | tr " " "=")s output=$got" | tee -a "$out/runs.txt"
 done
 docker rm -f "$name" >/dev/null
 
