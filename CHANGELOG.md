@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Single precision on the OO-AP** (oobasic#2, GW6, with OODOS 2.14's group $15, oodos#13): with the OO-2's optional
+  math card fitted, OOBASIC takes it at start-up and the card does single precision's `+`, `-`, `*` and `/`, the
+  functions' own steps among them, with the same answers as the CPU's, bit for bit (MBF, GW-BASIC's own steps). A
+  zero, an overflow, an underflow or a division by 0 is still the CPU's, so the messages and `ON ERROR` are as before.
+  A card that fails OODOS's check is refused, and the CPU does the arithmetic, as it does with no card. A card another
+  program holds is said ("OO-AP in use") and left to it. OODOS gives the card back when OOBASIC ends.
 - **The status bar keeps its words after a run at another font** (oobasic#38): after F5 at a font other than the
   console's, "Ended" (or the error that stopped the run) and the line and column showed for a moment, then the status
   bar was left with only F1=Help and the clock until the next key. Basic now paints them again whenever D-Flat makes

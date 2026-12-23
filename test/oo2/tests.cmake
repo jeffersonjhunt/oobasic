@@ -45,6 +45,24 @@ ob_test(screen SHARES 7 OODOS_FONT="${KERNEL_BUILD}/console.fnt")
 ob_test(gfx SHARES 7 OOBASIC_GFX="${OB_TEST}/gfx")
 ob_test(dev OODOS_SCRATCH="${OB_BUILD}")
 
+# GW6 (oobasic issue 2), single precision on the OO-AP: ooap's test vectors as oodos's build takes them (OOAP_SRC, at
+# oodos2/ooap.pin), and GW-BASIC's answers to the same operands (ooap's gwbasic/, its contract (d)) from ooap's
+# repository at the same commit.
+set(OB_OOAP_GWBASIC "${OB_BUILD}/ooap-${OOAP_PIN}")
+if(NOT EXISTS "${OB_OOAP_GWBASIC}/gwbasic/basic")
+    find_program(OODOS_GIT git REQUIRED)
+    file(MAKE_DIRECTORY "${OB_OOAP_GWBASIC}")
+    execute_process(COMMAND "${OODOS_GIT}" -c safe.directory=* -C "${OOAP_REPO}" archive --format=tar "${OOAP_PIN}"
+                            gwbasic
+                    COMMAND tar xf - -C "${OB_OOAP_GWBASIC}"
+                    RESULTS_VARIABLE OB_OOAP_GOT)
+    if(NOT EXISTS "${OB_OOAP_GWBASIC}/gwbasic/basic")
+        file(REMOVE_RECURSE "${OB_OOAP_GWBASIC}")
+        message(FATAL_ERROR "no ooap gwbasic/ at ${OOAP_PIN} from ${OOAP_REPO} (${OB_OOAP_GOT}): set OOAP_REPO")
+    endif()
+endif()
+ob_test(ooap OOBASIC_OOAP_VECTORS="${OOAP_SRC}/vectors" OOBASIC_OOAP_GWBASIC="${OB_OOAP_GWBASIC}/gwbasic")
+
 # The BASIC IDE (docs/basic-ide.md): BASIC.APP built by ide/'s Makefile against this rig's oodos tree (its D-Flat and
 # os.lib, by oocc as the rig's programs are), and its own card, idecard.img: the shell, OOBASIC.816 and BASIC.APP in
 # /System/Commands, demos/fib.bas as /Demos/FIB.BAS, and GWV.IMG, the empty OOFS volume, in the FAT root. Only ob_ide

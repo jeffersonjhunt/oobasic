@@ -9,10 +9,12 @@
 .export AEXPS, ATN, BLTU, BLTUC, CHKSTR, COMPM, CONIA, CONSIH, COS, DADD, DADDH, DCMPA, DCMPM, DCOMP, DDIV
 .export DIV10, DP00, DP06, DP09, DSUB, DZERO, EXP, FADDD, FADDH, FADDS, FCOMP, FCV40, FCV50, FDIVS, FDIVT, FIN
 .export FINDBL, FINE, FIXER, FMULS, FODTB, FOFMT, FOTB, FOTCI, FOTZ, FOTZC, FOTZS, FOUTH, FOUTO, FPWR, FPWRQ
+.export FADDC, FDIVC, FMULC, FSUBC
 .export FSUBS, GETBCD, GETYP, HIDBL, IADD, ICOMP, IDIV, IMOD, IMULT, INEG2, INPRT, ISUB, LINOUT, LINPRT, LOGP
 .export LOGQ, MAKINT, MDPTEN, MOVAC, MOVFA, MOVFR, MOVRF, MUL10, OVFLS, POPR, PUFE, PUFXE, PUSHF, RNDMN2
 .export RNDMON, SETDB, SGN, SIGNS, SIN, SQR, STROUT, TAN, UMULT, VABS, VADDH, VCMPM, VFAC, VINT, VMOVAF, VMOVE
 .export VMOVFM, VMOVM, VMVFM, VMVMF, VNEG, VPOPF, VPSHF, VSIGN, ZERO
+.import APADDS, APDIVS, APMULS, APON, APSUBS
 .import BSERR, CDS, CHRGTR, CLROV, CODE8, CRFIN, CSD, CSI, DINT, DV0ERR, FBUFF, FCERR, FIDIG, FIND, FINEX
 .import FINOVC, FINS, FLT, FMULD, FOTAN, FOTCV, FOTED, FOTNV, FOUT2, FRCDBL, FRCINT, FRCSNG, INT, INTXT, LOG
 .import NORMD, NORMS, OCTCNS, OUTDO, OVERR, POLY, POLYX, PUCMP, QINT, REASON, RND, ROUND, ROUNS, ROUNX, SIGD
@@ -2033,12 +2035,19 @@ DSUB:           LDA     FACM1
 FEXIT1:         JSR     MOVFR          ; BXDX is the answer
 EXIT2:          RTS
 
-FSUBS:          LDA     FACEXP
+FSUBS:          BIT     APON           ; OO-2: the OO-AP's, when OOBASIC holds it (OEMAP.ASM)
+                BPL     FSUBC
+                JMP     APSUBS
+FSUBC:          LDA     FACEXP
                 BEQ     FEXIT1
                 LDA     FACM1
                 EOR     #$80
                 STA     FACM1
-FADDS:          LDA     RBH
+                BRA     FADDC          ; OO-2: past the card's
+FADDS:          BIT     APON           ; OO-2: the OO-AP's, when OOBASIC holds it
+                BPL     FADDC
+                JMP     APADDS
+FADDC:          LDA     RBH
                 BEQ     EXIT2          ; adding zero
                 LDA     FACEXP
                 BEQ     FEXIT1
@@ -2209,7 +2218,10 @@ FA90:           JMP     NORMS
 ; A 32-bit quotient of the mantissas, a bit at a time (the 8086: two 16-bit
 ; DIVs), a sticky bit for the remainder, and round to even. The remainder is
 ; CL:CH:SI, with SI+1 its 25th bit; the divisor is FACLO, FACLO+1 and DI.
-FDIVS:          JSR     SIGNS
+FDIVS:          BIT     APON           ; OO-2: the OO-AP's, when OOBASIC holds it (OEMAP.ASM)
+                BPL     FDIVC
+                JMP     APDIVS
+FDIVC:          JSR     SIGNS
                 BNE     FDS00
                 LDA     RBL            ; the sign of the infinity
                 STA     FACSGN
@@ -2336,7 +2348,10 @@ SAVE:           LDA     RBH
 ; bits of the lowest: that is floor(A * B / 2^16), which a 24-step
 ; shift-and-add gives exactly (its low 16 bits are never used). The 3 bits
 ; below the mantissa round it; nothing below them is kept.
-FMULS:          JSR     SIGNS
+FMULS:          BIT     APON           ; OO-2: the OO-AP's, when OOBASIC holds it (OEMAP.ASM)
+                BPL     FMULC
+                JMP     APMULS
+FMULC:          JSR     SIGNS
                 BEQ     FMS00
                 LDA     RBH
                 BNE     FMS05
