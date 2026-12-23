@@ -18,6 +18,8 @@
  *   - a failing card refused (its firmware never up: OODOS's E_IO; firmware of another major: E_NODEV): no one holds
  *     it, nothing is said, and the CPU's arithmetic is right;
  *   - a card another program holds (OBHOOK.816 with -A, obhook.c): "OO-AP in use" said, and the CPU's arithmetic.
+ *   - the card's answers used: a loop of single precision's arithmetic takes fewer of the machine's cycles with the
+ *     card on than off (a relation between two runs, no figure).
  * The cycles of a loop of single-precision arithmetic with the card off and on are a measurement (OODOS_MEASURE=1),
  * said, not checked.
  */
@@ -423,6 +425,16 @@ TEST(a_card_another_program_holds_is_said_in_use_and_the_cpu_does_the_arithmetic
     CHECK(has(m.out, "OO-AP in use\r\n"));
     CHECK(has(m.out, "File not found"));
     CHECK(m.owner() == 0); // OBHOOK's, given back at its end
+}
+
+// The card's answers are used: the same loop takes fewer of the machine's cycles with the card on than off (a relation
+// between two runs of the emulated machine, never a figure; the figures are the measurement's, below).
+TEST(the_card_on_takes_fewer_cycles_than_the_cpu_for_the_same_loop)
+{
+    const auto [o0, c0] = timed(false, LOOP);
+    const auto [o1, c1] = timed(true, LOOP);
+    CHECK(o0 == o1);
+    CHECK(c1 < c0);
 }
 
 MEASURE(the_cycles_of_single_precision_arithmetic_with_the_card_off_and_on)

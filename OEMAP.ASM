@@ -17,7 +17,7 @@
 ; AP_OPEN gives it. An operation is the CPU's BXDX into OPBUF and FLD (R0 = BXDX); the FAC into OPBUF and the command
 ; (R0 = R0 op OPBUF, so FSUB and FDIV are BXDX - FAC and BXDX / FAC, as $FSUBS and $FDIVS are); then FST (OPBUF = R0).
 ; After each command STATUS is read until BUSY clears, as OODOS's guide has a holder do (its open has checked that
-; the card finishes every command).
+; the card finishes every command). X and RAL aren't kept, as the CPU's routines don't keep them.
 
 .include "OOBASIC.INC"
 .include "os.inc"
@@ -82,9 +82,9 @@ APINI:          STZ     APON
                 LDA     OSR
                 CMP     #E_BUSY
                 BNE     @x
-                LDA     #<CON_WRITE    ; (CON_WRITE: before GWINIT, BASIC's own output isn't up)
-                STA     OSF
-                LDA     #>CON_WRITE
+                LDA     #<CON_EWRITE   ; (the errors stream, so > OUT.TXT doesn't take it; OODOS's own, since
+                STA     OSF            ;   before GWINIT BASIC's output isn't up)
+                LDA     #>CON_EWRITE
                 STA     OSF+1
                 LDA     #<INUSE
                 STA     OSA
@@ -98,7 +98,8 @@ APINI:          STZ     APON
 
 ; APADDS, APSUBS: $FADDS's and $FSUBS's on the card, else the CPU's. The CPU's leave BH 0 where they add the
 ; mantissas, or the exponents are 25 or more apart, and DOINF (MATH1.ASM) reads BH later for an infinity's sign, so
-; the card's answer leaves it as theirs would: RAL bit 7 set while it is to be kept.
+; the card's answer leaves BH zero where theirs is zero, and not zero where theirs isn't (DOINF reads only that): RAL
+; bit 7 set while it is to be kept.
 APADDS:         LDA     RBL
                 EOR     FACM1
                 JSR     APKEEP
@@ -183,8 +184,9 @@ APOP:           LDA     VALTYP
                 LDA     f:ERRCODE
                 AND     #EC_ERRS
                 BNE     @cpu
-                LDA     #C_FST
-                JSR     APCMD
+                LDA     #C_FST         ; (its ERRCODE isn't read: in APM_SINGLE R0 is already 24 bits and in MBF's
+                JSR     APCMD          ;   range, so an MBF32 store can't round, overflow or underflow, host.md;
+                                       ;   another mode or format would need it read)
                 LDA     f:OPBUF+3      ; 0: the CPU's zero
                 BEQ     @cpu
                 REP     #$20

@@ -18,7 +18,7 @@ a `/F:3` is part of the file's name.
 (OODOS's group `$15`) and keeps it until it ends; the card then does single precision's `+`, `-`, `*` and `/`, with
 the same answers as the CPU's, bit for bit (`OEMAP.ASM`). A zero, an overflow, an underflow or a division by 0 is left
 to the CPU, so what is said and trapped doesn't change. With no card, a card that fails OODOS's check, or an earlier
-OODOS, the CPU does it all, as before; a card another program holds is said, "OO-AP in use", and left to it.
+OODOS, the CPU does it all, as before; a card another program holds is said, "OO-AP in use" (on the errors stream), and left to it.
 
 One more switch, `-I:address`, is for a program that runs OOBASIC and reads back how the run ended: the BASIC IDE
 ([docs/basic-ide.md](https://github.com/jeffersonjhunt/oobasic/blob/a7a02532a908b2e610ba6e0638a73d294c2d1a44/docs/basic-ide.md), section 2). `address` is 1 to 6 hex digits, the address of 64 bytes of the
