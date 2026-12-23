@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **The status bar keeps its words after a run at another font** (oobasic#38): after F5 at a font other than the
+  console's, "Ended" (or the error that stopped the run) and the line and column showed for a moment, then the status
+  bar was left with only F1=Help and the clock until the next key. Basic now paints them again whenever D-Flat makes
+  the bar again.
 - **The IDE on the terminal** (oobasic#18, with OODOS 2.12's terminal, oodos#94): Basic's editor draws on terminal 0
   through D-Flat's port instead of taking the display, so its screen is the terminal's size, 80 by 30 at least (106 by
   43 with Gohufont 6x11), and a font chosen in Options, Display lays it out again at the size that font gives: a

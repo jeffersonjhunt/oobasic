@@ -2428,9 +2428,10 @@ static int AppProc(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
                 if (is_program(w) && w->condition == ISRESTORED && GetLeft(w) == GetLeft(wnd) + 1 &&
                         GetTop(w) == GetTop(wnd) + 2 && GetRight(w) == right - 1 && GetBottom(w) == bottom - 1)
                     SendMessage(w, SIZE, (PARAM)(GetRight(wnd) - 1), (PARAM)(GetBottom(wnd) - 1));
-            *status = '\0';             /* (the status bar made again: ours painted on it) */
-            show_status();
         }
+        *status = '\0';                 /* D-Flat makes the status bar again, empty, on every SIZE, the same size too
+                                           (newlayout's after a run at another font): ours painted on it again */
+        show_status();
         return rtn;
     }
     if (msg == ADDSTATUS && p1 != (PARAM)status) {
