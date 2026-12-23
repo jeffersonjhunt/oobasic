@@ -216,38 +216,28 @@ namespace
             }
             return false;
         }
-        /// The screen unchanged for `quiet_ms` (a help page is drawn as it is read, a line at a time), within
-        /// `limit_ms`: how long it took, REQUIREd.
-        unsigned long settle(unsigned quiet_ms = 400, unsigned limit_ms = 30000)
+        /// (oobasic#38) What the keys asked for done and on the screen: the machine quiet (kernel_rig.h's settle: Basic,
+        /// or OOBASIC, asleep on its next key or event, no file read or console call under way, nothing else to run)
+        /// and the video card done with every command it was sent (video_card_idle), so its cells read as drawn:
+        /// main_screen.h's basic_done, REQUIREd within `limit_ms` of the machine's time. In place of a fixed time after
+        /// each key; a check made while D-Flat is still drawing would see the screen before.
+        void calm(unsigned limit_ms = 15000) { REQUIRE(main_screen::basic_done(*this, limit_ms)); }
+        /// calm(), and how long it took, in the machine's milliseconds (a help page is drawn as it is read, a line at
+        /// a time: a measurement, said by some tests, never checked).
+        unsigned long settle(unsigned limit_ms = 30000)
         {
             const unsigned long t = now();
-            auto last = rows();
-            unsigned long same_since = now();
-            const bool got = wait([&] {
-                const auto r = rows();
-                if (r != last)
-                {
-                    last = r;
-                    same_since = now();
-                }
-                return now() - same_since >= quiet_ms;
-            }, limit_ms);
-            REQUIRE(got);
-            return same_since - t;
+            calm(limit_ms);
+            return now() - t;
         }
-        /// Until the whole screen, characters and colours, is the same in two reads 40 ms apart, within `limit_ms`
-        /// (REQUIREd): a check made while D-Flat is still drawing would see the screen before.
-        void still(unsigned limit_ms = 5000)
+        /// (oobasic#38) Nothing more to come until a key: calm(), with no program waiting out a deadline either
+        /// (kernel_rig.h's settle with `deadlines`: every program asleep on a key or an event, none on a time-out),
+        /// REQUIREd within `limit_ms`. What a check that something did not happen waits for, in place of a span of
+        /// time: from here nothing changes until the test sends something.
+        void idle(unsigned limit_ms = 15000)
         {
-            std::vector<uint8_t> last;
-            REQUIRE(wait([&] {
-                std::vector<uint8_t> now = card().handle_read(map(), 0, size_t{cols()} * nrows() * 2);
-                const bool same = now == last;
-                last = std::move(now);
-                if (!same)
-                    rig.run_for(ms(40));
-                return same;
-            }, limit_ms));
+            REQUIRE(oodos_rig::settle(*this, limit_ms, true));
+            calm(limit_ms);
         }
         /// The edit box's row y, its blanks at the end dropped.
         std::string erow(unsigned y)
@@ -340,39 +330,49 @@ namespace
             return static_cast<unsigned>(at);
         }
 
-        /// A key on the USB keyboard, pressed and let go.
+        /// A key on the USB keyboard, pressed and let go, each change read by the kernel (main_screen.h's usb_tap),
+        /// `mod` (0 none) held round it: what it asks for may still be under way. For a key sent while a program
+        /// runs on (^C, a key to a running program); the rest use key(), with(), with2() and type().
+        void tap(uint8_t usage, uint8_t mod = 0) { main_screen::usb_tap(*this, usage, mod); }
+        /// A key, `mod` (0 none) held round it, given to the USB card whole (the card reports each change a poll apart),
+        /// and the machine not run: for a test that watches what the key does from its first moment (writes_until).
+        void send(uint8_t usage, uint8_t mod = 0)
+        {
+            if (mod)
+                REQUIRE(rig.usb_key(mod, true));
+            REQUIRE(rig.usb_key(usage, true));
+            REQUIRE(rig.usb_key(usage, false));
+            if (mod)
+                REQUIRE(rig.usb_key(mod, false));
+        }
+        /// A key on the USB keyboard, pressed and let go, and what it asked for done (calm()).
         void key(uint8_t usage)
         {
-            REQUIRE(rig.usb_key(usage, true));
-            rig.run_for(ms(30));
-            REQUIRE(rig.usb_key(usage, false));
-            rig.run_for(ms(30));
+            tap(usage);
+            calm();
         }
-        /// A modifier held with a key.
+        /// A modifier held with a key, and what they asked for done.
         void with(uint8_t mod, uint8_t usage)
         {
-            REQUIRE(rig.usb_key(mod, true));
-            rig.run_for(ms(30));
-            key(usage);
-            REQUIRE(rig.usb_key(mod, false));
-            rig.run_for(ms(30));
+            tap(usage, mod);
+            calm();
         }
-        /// Two modifiers held with a key (Shift+Alt+Backspace).
+        /// Two modifiers held with a key (Shift+Alt+Backspace), and what they asked for done: each change read by the
+        /// kernel before the next.
         void with2(uint8_t mod1, uint8_t mod2, uint8_t usage)
         {
             REQUIRE(rig.usb_key(mod1, true));
-            REQUIRE(rig.usb_key(mod2, true));
-            rig.run_for(ms(30));
-            key(usage);
-            REQUIRE(rig.usb_key(mod2, false));
+            REQUIRE(keys_sent(*this));
+            tap(usage, mod2);
             REQUIRE(rig.usb_key(mod1, false));
-            rig.run_for(ms(30));
+            REQUIRE(keys_sent(*this));
+            calm();
         }
-        /// Text typed on the USB keyboard, as written.
+        /// Text typed on the USB keyboard, as written, and what it asked for done.
         void type(const std::string &t)
         {
-            REQUIRE(rig.type_usb(t));
-            rig.run_for(ms(100));
+            main_screen::usb_text(*this, t);
+            calm();
         }
         /// A dialog's name field emptied and `name` typed in it, then Enter.
         void name(const std::string &n)
@@ -487,7 +487,6 @@ namespace
                 if (!lines[i].empty() && i < 25)
                     REQUIRE(row_has(EDIT_Y + static_cast<unsigned>(i), lines[i], 30000));
             }
-            rig.run_for(ms(200));
             if (n > 200)
                 std::printf("  %zu characters typed in %lu ms of the machine's\n", n, now() - t);
         }
@@ -573,9 +572,9 @@ namespace
                 px += x - px > 40 ? 40 : x - px < -40 ? -40 : x - px;
                 py += y - py > 40 ? 40 : y - py < -40 ? -40 : y - py;
                 u->mouse_to(px, py);
-                rig.run_for(ms(20));
+                REQUIRE(keys_sent(*this)); // (each step read before the next, as a hand's pace gives)
             }
-            rig.run_for(ms(50));
+            calm();
         }
         /// The left button clicked on cell (x, y).
         void click_at(unsigned x, unsigned y)
@@ -597,9 +596,10 @@ namespace
             ooe::emu::UsbCard *u = rig.session().usb();
             REQUIRE(u != nullptr);
             u->mouse_buttons(1);
-            rig.run_for(ms(80));
+            REQUIRE(keys_sent(*this)); // (the press read before the release)
             u->mouse_buttons(0);
-            rig.run_for(ms(80));
+            REQUIRE(keys_sent(*this));
+            calm();
         }
         /// The cursor at cell (x, y) within a moment; said if not.
         bool cursor_at(unsigned x, unsigned y)
@@ -618,7 +618,7 @@ namespace
         int run_to_key(unsigned limit_ms = 30000)
         {
             command_clear();
-            key(U_F5);
+            tap(U_F5); // (the run goes on: waited for below)
             REQUIRE(until("basic: run\r\n", 10000));
             const unsigned long t = now();
             unsigned y = 0;
@@ -817,8 +817,8 @@ TEST(f5_runs_the_program_and_the_ide_comes_back_with_its_text)
     if (squares <= hello)
         m.dump();
     m.frame("oobasic-output");
-    // The output stays until a key.
-    m.rig.run_for(ms(1500));
+    // The output stays until a key: OOBASIC and the IDE wait on it, nothing else to come.
+    m.idle();
     CHECK(m.find("PRESS ANY KEY TO RETURN TO THE IDE") == static_cast<unsigned>(press));
 
     const std::string res = m.back();
@@ -908,11 +908,10 @@ TEST(ctrl_c_and_stop_land_on_their_line_and_pause_stops_by_break)
     m.start();
     m.program({"10 PRINT \"LOOP\"", "20 GOTO 20"});
     m.command_clear();
-    m.key(U_F5);
+    m.tap(U_F5); // (the loop runs on)
     REQUIRE(m.until("basic: run\r\n", 10000));
-    m.find("LOOP", 0, 30000);
-    m.rig.run_for(ms(500));
-    m.with(U_LCTRL, U_C);
+    m.find("LOOP", 0, 30000); // (the program running: ^C at once)
+    m.tap(U_C, U_LCTRL);
     m.find("Break in 20", 0, 5000);
     m.find("PRESS ANY KEY TO RETURN TO THE IDE", 0, 5000);
     const std::string res = m.back();
@@ -946,12 +945,10 @@ TEST(ctrl_c_and_stop_land_on_their_line_and_pause_stops_by_break)
     CHECK(m.row_has(EDIT_Y + 1, "20 PRINT 2: GOTO 20"));
     const auto before = m.cursor();
     m.command_clear();
-    m.key(U_F5);
+    m.tap(U_F5); // (the loop runs on)
     REQUIRE(m.until("basic: run\r\n", 10000));
-    m.find("LOOP", 0, 30000);
-    m.rig.run_for(ms(500));
-    REQUIRE(m.rig.usb_key(U_PAUSE, true));
-    m.rig.usb_key(U_PAUSE, false);
+    m.find("LOOP", 0, 30000); // (the program running: Pause at once)
+    m.tap(U_PAUSE);
     const std::string pr = m.result();
     CHECK(pr.find("how 1 end none") != std::string::npos);
     if (pr.find("end none") == std::string::npos)
@@ -973,7 +970,7 @@ TEST(run_refuses_a_line_without_a_number_or_a_number_twice)
     m.key(U_F5);
     CHECK(m.status_has("Line number missing"));
     CHECK(m.cursor_at(EDIT_X, line_row(m, "PRINT 2")));
-    m.rig.run_for(ms(500));
+    m.idle(); // (all F5 does done, nothing to come)
     m.out += m.rig.take_output();
     CHECK(!m.said("basic: run"));
 
@@ -985,7 +982,7 @@ TEST(run_refuses_a_line_without_a_number_or_a_number_twice)
     m.key(U_F5);
     CHECK(m.status_has("Line 10 appears twice"));
     CHECK(m.cursor_at(EDIT_X, EDIT_Y + 1));
-    m.rig.run_for(ms(500));
+    m.idle(); // (all F5 does done, nothing to come)
     m.out += m.rig.take_output();
     CHECK(!m.said("basic: run"));
 }
@@ -1058,7 +1055,7 @@ TEST(check_lines_lands_on_a_fault_and_changes_nothing)
     CHECK(m.status_has("No faults in 5 lines"));
     CHECK(m.row_has(EDIT_Y, "20 PRINT 2"));
     CHECK(m.row_has(EDIT_Y + 1, "10 PRINT 1"));
-    m.rig.run_for(ms(300));
+    m.idle(); // (all F7 does done, nothing to come)
     m.out += m.rig.take_output();
     CHECK(!m.said("basic: run"));
     CHECK(!m.said("basic: saved"));
@@ -1220,7 +1217,7 @@ TEST(renumber_gives_what_oobasics_renum_gives)
     // OOBASIC's own RENUM, on the same files, each after a CLS (so nothing scrolls, and nothing is left of the last).
     main_screen::shell_command(m, "OOBASIC");
     m.find("Ok", 0, 60000);
-    m.rig.run_for(ms(1000)); // (the keyboard is OOBASIC's once its prompt is up)
+    m.calm(); // (OOBASIC asleep on its first key: what is typed next is its)
     const auto cleared = [&] { // the first row with anything on it OOBASIC's Ok, the next empty
         const auto r = m.rows();
         unsigned y = 0;
@@ -1759,7 +1756,7 @@ TEST(typing_is_undone_and_redone_a_word_at_a_time)
     m.type("THREE");
     REQUIRE(m.erow_is(EDIT_Y, "10 PRINT ONE THREE"));
     m.with(U_LCTRL, U_Y);
-    m.rig.run_for(ms(300));
+    m.idle(); // (all Ctrl+Y does done, nothing to come)
     CHECK(m.erow_is(EDIT_Y, "10 PRINT ONE THREE"));
 }
 
@@ -1873,8 +1870,7 @@ TEST(the_edit_menu_shows_undo_and_redo_dim_or_enabled)
     auto look = [&](bool undo_on, bool redo_on, bool first) {
         m.with(U_LALT, U_E);
         const unsigned u = m.find("Undo", 2), r = m.find("Redo", 2), c = m.find("Cut", 2), p = m.find("Paste", 2);
-        m.key(U_END);
-        m.rig.run_for(ms(100));
+        m.key(U_END); // (and the menu drawn with the bar on Delete: key()'s calm())
         CHECK(m.row_has(u, "Ctrl+Z"));
         CHECK(m.row_has(r, "Ctrl+Y"));
         // (Each read at a letter that isn't the item's highlighted one: Undo's "n", "R", "C", "a".)
@@ -1944,7 +1940,7 @@ TEST(find_wraps_to_the_top_and_the_status_bar_says_so_until_the_next_key)
     CHECK(m.cursor_at(m.col(EDIT_Y, "GOSUB"), EDIT_Y));
     CHECK(m.status_has("Search wrapped to the top"));
     CHECK(m.status_has("Line 10  Col 4"));
-    m.rig.run_for(ms(500));
+    m.idle(); // (no time-out to take the message away)
     CHECK(m.status().find("SEARCH WRAPPED TO THE TOP") != std::string::npos);
     CHECK(m.status().find("LINE 10  COL 4") != std::string::npos);
     m.key(U_RIGHT);
@@ -2137,14 +2133,14 @@ TEST(the_edit_box_has_edits_frame_and_keeps_working_moved_sized_and_maximized)
     // Sized 20 columns narrower and 10 rows shorter, then moved 5 right and 3 down: (6, 5) to (63, 21).
     sysmenu(2);
     m.key(U_S);
-    m.rig.run_for(ms(500)); // (the menu closed, and the border taken up)
+    // (the menu closed, and the border taken up: key()'s calm())
     steps(U_LEFT, 20);
     steps(U_UP, 10);
     m.key(U_ENTER);
     CHECK(m.wait([&] { return m.ch(57, 2) == MAXB && m.ch(57, 18) == RIGHTARROW; }, 3000));
     sysmenu(2);
     m.key(U_M);
-    m.rig.run_for(ms(500)); // (the menu closed, and the border taken up)
+    // (the menu closed, and the border taken up: key()'s calm())
     steps(U_RIGHT, 5);
     steps(U_DOWN, 3);
     m.key(U_ENTER);
@@ -2227,7 +2223,7 @@ TEST(saving_a_long_program_and_f5_are_each_one_write)
     // F5: RUN.BAS written, and the output.
     m.command_clear();
     const unsigned long t = m.now();
-    m.key(U_F5);
+    m.send(U_F5); // (its writes counted from the key on)
     const unsigned writes = m.writes_until("basic: run\r\n");
     const unsigned y = m.find("DONE", 0, 30000);
     const unsigned long took = m.now() - t;
@@ -2239,7 +2235,7 @@ TEST(saving_a_long_program_and_f5_are_each_one_write)
     // Save.
     m.command_clear();
     const unsigned long t2 = m.now();
-    m.with(U_LCTRL, U_S);
+    m.send(U_S, U_LCTRL); // (its writes counted from the key on)
     const unsigned swrites = m.writes_until("basic: saved GW:/LONG.BAS (");
     REQUIRE(m.until(" bytes)\r\n"));
     std::printf("  Save of 200 lines: %lu ms of the machine's, in %u FS_WRITE\n", m.now() - t2, swrites);
@@ -2271,7 +2267,7 @@ TEST(f5_with_no_change_leaves_run_bas_and_a_change_writes_it)
     m.program({"10 PRINT 1"});
     auto f5 = [&] {
         m.command_clear();
-        m.key(U_F5);
+        m.send(U_F5); // (its writes counted from the key on)
         return m.writes_until("basic: run\r\n");
     };
     // OOBASIC printed `n` (" 12 ") above its "Press any key".
@@ -2384,7 +2380,7 @@ TEST(a_key_pressed_as_press_any_key_appears_returns_to_the_ide)
     for (int i = 0; i < 5; ++i)
     {
         m.command_clear();
-        m.key(U_F5);
+        m.tap(U_F5); // (not waited on: the screen watched from here)
         REQUIRE(m.until("basic: run\r\n", 10000));
         bool shown = false;
         for (unsigned t = 0; t < 10'000'000 && !shown; t += 50) // (10 s of the machine's at most)
@@ -2393,7 +2389,7 @@ TEST(a_key_pressed_as_press_any_key_appears_returns_to_the_ide)
             shown = upper(m.rig.screen_text()).find("PRESS ANY KEY TO RETURN TO THE IDE") != std::string::npos;
         }
         REQUIRE(shown);
-        m.key(U_X);
+        m.tap(U_X);
         const bool back = m.until("basic: screen given up in ", 10000);
         if (!back)
             std::printf("  round %d: the key was dropped\n", i + 1);
@@ -2505,7 +2501,7 @@ TEST(an_edit_asks_again_and_esc_runs_nothing)
     m.command_clear();
     m.key(U_F5);
     m.answer_tidy(U_ESC);
-    m.rig.run_for(ms(1000));
+    m.idle(); // (all Esc does done, nothing to come)
     m.out += m.rig.take_output();
     CHECK(!m.said("basic: run"));
     CHECK(m.erows_are({"10 PRINT 1", "", "20 PRINT 23"}));
@@ -2791,7 +2787,7 @@ TEST(close_asks_only_for_a_changed_program_and_exit_asks_for_each)
     m.find("Save THIRD.BAS?", 0, 5000);
     m.key(U_ESC);
     REQUIRE(m.until("basic: save THIRD.BAS? cancel\r\n", 5000));
-    m.rig.run_for(ms(1000));
+    m.idle(); // (all Cancel does done, nothing to come)
     m.out += m.rig.take_output();
     CHECK(!main_screen::at_prompt(m)); // ((oobasic#29) the main screen's shell's prompt, not COM1's)
     CHECK(m.row_has(0, BASIC_TITLE));
@@ -2863,7 +2859,7 @@ TEST(the_window_menu_lists_the_windows_and_more_windows_lists_them_all)
     if (!box)
         m.dump();
     REQUIRE(box);
-    m.still();
+    m.calm();
     m.frame("more-windows");
     for (int i = 0; i < 7; ++i) // from the third to the tenth
         m.key(U_DOWN);
@@ -3076,15 +3072,8 @@ namespace
             }, 10000));
             if (!asked)
                 break;
-            m.key(U_N);
+            m.key(U_N); // (and the screen as it now is, drawn: the next window's question, or the shell's prompt)
             REQUIRE(m.until("? no\r\n", 5000));
-            // (2.12: the screen sent to the terminal once a pass, the question may show a moment after its answer)
-            REQUIRE(m.wait([&] {
-                bool still_asked = false;
-                for (const std::string &r : m.rows())
-                    still_asked = still_asked || r.find("THE PROGRAM HAS CHANGED") != std::string::npos;
-                return !still_asked || main_screen::at_prompt(m);
-            }, 5000));
             m.command_clear();
         }
         REQUIRE(main_screen::shell_prompt(m, 10000));
@@ -3459,10 +3448,8 @@ TEST(the_shells_exit_code_and_pause_are_said_and_basic_stays)
     CHECK(m.status_has("The shell ended with exit code 7"));
     CHECK(m.erows_are({"10 PRINT 1"}));
 
-    shell_in(m);
-    m.rig.run_for(ms(300));
-    REQUIRE(m.rig.usb_key(U_PAUSE, true));
-    m.rig.usb_key(U_PAUSE, false);
+    shell_in(m); // (the shell asleep at its prompt: shell_in's key()'s calm())
+    m.tap(U_PAUSE);
     REQUIRE(m.until("basic: shell ", 15000));
     REQUIRE(m.until("\r\n"));
     const std::string end = said_line(m, "basic: shell ");
@@ -3639,11 +3626,12 @@ namespace
     void mark(Ide &m, const std::vector<uint8_t> &keys)
     {
         REQUIRE(m.rig.usb_key(U_LSHIFT, true));
-        m.rig.run_for(ms(30));
+        REQUIRE(keys_sent(m));
         for (uint8_t k : keys)
             m.key(k);
         REQUIRE(m.rig.usb_key(U_LSHIFT, false));
-        m.rig.run_for(ms(30));
+        REQUIRE(keys_sent(m));
+        m.calm();
     }
     /// The ASCII table's grid on the screen: the row of its first codes (0 to 15) and the client's first column, from
     /// the line under the grid, which names the code chosen (`line`, as "65  &H41  CHR$(65)") 17 rows below them.
@@ -3855,8 +3843,7 @@ TEST(statistics_count_the_program_and_the_marked_lines)
     CHECK(said_line(m, "basic: statistics ") == "1 lines, 13 bytes, 20 to 20");
     m.find("The lines marked", 2);
     m.find("Line numbers:    20 to 20", 2);
-    m.type("\r");
-    m.rig.run_for(ms(300));
+    m.type("\r"); // (the box closed: type()'s calm())
 
     m.with(U_LCTRL, U_HOME);
     m.key(U_RIGHT);
@@ -3930,8 +3917,7 @@ namespace
         m.with(U_LALT, U_W);
         m.find("Tile side by side", 2);
         m.key(K_M);
-        const unsigned box = m.find("Match lines by number:", 2);
-        m.rig.run_for(ms(500)); // (the dialog's focus set)
+        const unsigned box = m.find("Match lines by number:", 2); // (its focus set: key()'s calm())
         const bool on = m.row(box).find("[X]") != std::string::npos;
         if (on != number)
         {
@@ -3992,7 +3978,7 @@ TEST(compare_by_number_marks_steps_through_and_copies_each_way)
         CHECK(m.status_has(s));
     }
     m.with(U_LALT, U_DOWN); // past the last: it stays
-    m.rig.run_for(ms(500));
+    m.idle(); // (all Alt+Down does done, nothing to come)
     CHECK(m.status_has(at[2]));
     m.with(U_LALT, U_UP);
     CHECK(m.status_has(at[1]));
@@ -4086,7 +4072,7 @@ TEST(tile_and_cascade_one_two_and_three_windows)
     m.start();
     m.program({"10 REM ONE"});
     m.with(U_LSHIFT, U_F4);
-    m.rig.run_for(ms(500));
+    m.idle(); // (all Shift+F4 does done, nothing to come)
     CHECK(is_corner(m.ch(1, 2)) && is_corner(m.ch(78, 2)));
     CHECK(!is_corner(m.ch(39, 2)) && !is_corner(m.ch(40, 2)));
     CHECK(wtext(m, 1, EDIT_Y, 76) == "10 REM ONE");
@@ -4232,7 +4218,7 @@ TEST(basic_fills_the_terminal_at_its_size_and_follows_a_change_of_font)
     CHECK(m.status_has("F1=Help"));
     m.type("10 PRINT 1");
     CHECK(m.cursor_at(EDIT_X + 10, EDIT_Y));
-    m.still();
+    m.calm();
     const unsigned title80 = m.col(2, "Untitled");
     CHECK(m.ch(77, 2) == MAXB);
     CHECK(m.ch(77, 28) == RIGHTARROW);
@@ -4251,7 +4237,7 @@ TEST(basic_fills_the_terminal_at_its_size_and_follows_a_change_of_font)
     CHECK(m.row_has(0, BASIC_TITLE));
     CHECK(m.row_has(R - 1, "F1=Help"));
     REQUIRE(m.row_has(2, "Untitled"));
-    m.still();
+    m.calm();
     m.frame("font-gohufont");
     const bool laid_out = m.wait([&] { return m.ch(C - 3, 2) == MAXB && m.ch(C - 3, R - 2) == RIGHTARROW; }, 3000);
     if (!laid_out)
@@ -4275,7 +4261,7 @@ TEST(basic_fills_the_terminal_at_its_size_and_follows_a_change_of_font)
     font(0);
     REQUIRE(m.wait([&] { return m.ide_shown() && m.cols() == 80 && m.nrows() == 30; }, 5000));
     REQUIRE(m.row_has(2, "Untitled"));
-    m.still();
+    m.calm();
     CHECK(m.wait([&] { return m.ch(77, 2) == MAXB && m.ch(77, 28) == RIGHTARROW; }, 3000));
     CHECK(m.col(2, "Untitled") == title80);
     CHECK(m.status_has("F1=Help"));
