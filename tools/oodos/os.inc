@@ -26,12 +26,25 @@ OS_STATUS       = $0004                ; (S8) the uptime, interrupts, keys lost,
 OS_NOTICE       = $0005                ; (S8) what the kernel has kept to say (an unclaimed IRQ, a card change), said now
 OS_MONITOR      = $0006                ; (S8) leave OODOS for the ROM's monitor; back only with an older ROM (E_NOFUNC)
 OS_REBOOT       = $0007                ; (build 9) the volumes unmounted, then the ROM's cold boot; never returns
+OS_CARDS        = $0008                ; (interface 6, OODOS 2.10) the cards fitted, into a block (CDB_); A how many
 ; group $01, the console
 CON_OUT         = $0100                ; A's low byte to the console
 CON_IN          = $0101                ; wait for a key; A the character
 CON_STATUS      = $0102                ; A 1 if a key is waiting, else 0
 CON_WRITE       = $0103                ; the 0-ended string at A/Y to the console; A the characters written
 CON_EWRITE      = $0104                ; (interface 2) the same, to the errors stream; A the characters written
+CON_FG          = $0105                ; (interface 3) wait until the caller has the console (the foreground)
+CON_CLEAR       = $0106                ; (interface 4) clear the screen, and a terminal on COM1
+CON_MODE        = $0107                ; (interface 4) the caller's console mode: A the CNM_ bits, $FFFF to ask; A as it was
+CON_FORGET      = $0108                ; (interface 5) empty the screen's scrollback, the lines kept that scrolled off it
+CON_SIZE        = $0109                ; (interface 6) the terminal's size, its cell and its font, into a block (CSB_)
+CON_FONT        = $010A                ; (interface 6) the terminal's font: A a font the caller has open, of any cell the
+                                       ;   screen shows, $FFFF to ask; A the one before
+CON_CELLS       = $010B                ; (interface 6) a rectangle of cells written to the terminal from a block (CCB_)
+CON_SCREEN      = $010C                ; (interface 6) the terminal's screen mode: A an index into the video card's list
+                                       ;   (VID_MODE's), VSM_CURRENT to ask; A the one before
+CON_POINTER     = $010D                ; (interface 7) the mouse's pointer shown by the terminal, or hidden (CPB_)
+CON_PTRSHAPE    = $010E                ; (interface 8) the program's own arrow for the pointer, or the card's back (PSB_)
 ; group $02, memory (S12f: hw/future/s12f-memory.md): blocks of pages of the CPU's RAM, the caller's, owned by its
 ; process ID and freed at its end if it hasn't freed them
 MEM_ALLOC       = $0200                ; a block of pages (MAB_); A and X its address (X the bank)
@@ -75,12 +88,36 @@ PROC_HOLD       = $040A                ; keep the CPU for A milliseconds (0: end
 PROC_ADOPT      = $040B                ; A 1: take the orphans of the caller's descendants; 0: stop; A as it was
 PROC_KILLTREE   = $040C                ; end process A and its descendants (A 0: the caller's); A how many
 PROC_STDIO      = $040D                ; the caller's input, output and errors streams, told and set (SIB_)
+PROC_OUTBUF     = $040E                ; A the bytes of a redirected output's buffer, $FFFF only told; A as it was
+; (OODOS 2.14, interface 4: oodos issue 40) a program's own path, and its environment
+PROC_PATH       = $040F                ; a process's program file as a full path (PPB_); A its length
+PROC_ENVGET     = $0410                ; a variable of the caller's environment, by its name (EVB_); A its value's length
+PROC_ENVSET     = $0411                ; set a variable of the caller's environment, or remove it (EVB_)
+PROC_ENVLIST    = $0412                ; the caller's whole environment (CWB_); A its length
+; group $05, fonts (OODOS 2.9, interface 1: the font manager). Fonts installed in SYSTEM:/System/Fonts, loaded into
+; the video card's memory when a program first opens one and kept there for the next; a font is named by its number,
+; the card's handle (FNT_FIRST up), and is the caller's to use while it has it open. None of them needs the display
+FNT_INFO        = $0500                ; the manager's state, into a block (FNI_)
+FNT_OPEN        = $0501                ; open a font by its family and size, or a path (FOB_); A its number
+FNT_CLOSE       = $0502                ; close the font in A (it stays on the card, unused, until its room is wanted)
+FNT_HELD        = $0503                ; the nth font on the card, into a block (FHB_)
+FNT_CONSOLE     = $0504                ; the console's font: A a font the caller has open, $FFFF to ask; A the one before
+FNT_FORGET      = $0505                ; drop the unused copies of the family or path at A/Y, so the next open reads it
+FNT_CACHE       = $0506                ; the cache's budget: A kilobytes, $FFFF to ask; A the budget before
+; group $06, debug (OODOS 2.14, interface 1: the debug channel). A program's lines, each with a level, sent where the
+; shell's DEBUG says (COM1, COM2, a file, or nowhere), whatever terminal the program has and whether or not it holds
+; the display
+DBG_WRITE       = $0600                ; the 0-ended string at A/Y, a line a LF; Y's high byte its level (DBG_ERROR to
+                                       ;   DBG_TRACE); A DBG_SENT, DBG_FILTERED or DBG_DROPPED
+DBG_LEVEL       = $0601                ; A the level filter: 0 off, else the highest level sent
+DBG_CONFIG      = $0602                ; where the lines go, the level and the file, told and set (DCB_)
 ; the device groups (S12, D10; hw/future/s12a-devices.md): each device opened, owned by its process, closed at its end
-; group $10, video (S12b: the OO-2's video card; hw/future/s12b-video.md). All but VID_INFO and VID_OPEN need the
-; display held by the caller (E_NOTFOUND if no one holds it, E_BUSY if another does); a surface is named by its
-; number, A or a block's word
+; group $10, video (S12b: the OO-2's video card; hw/future/s12b-video.md). All but VID_INFO, VID_OPEN and VID_MODE
+; need the display held by the caller (E_NOTFOUND if no one holds it, E_BUSY if another does); a surface is named by
+; its number, A or a block's word
 VID_INFO        = $1000                ; the card and who holds the display, into a block (VIN_)
-VID_OPEN        = $1001                ; take the display (exclusive: E_BUSY if it is held); A reserved, 0
+VID_OPEN        = $1001                ; take the display (exclusive: E_BUSY if it is held); (interface 4) A the
+                                       ;   screen mode, an index into the card's list (0 its first), or VSM_CURRENT
 VID_CLOSE       = $1002                ; give the display back: the console's screen restored, the caller's surfaces unmapped
 VID_ALLOC       = $1003                ; a surface (VSB_); A its number
 VID_FREE        = $1004                ; free the surface in A
@@ -93,6 +130,12 @@ VID_DISPLAY     = $100A                ; the border, the sprites on or off, thei
 VID_SPRITES     = $100B                ; sprite entries set, in the card's layout (VSP_)
 VID_DRAW        = $100C                ; one of the card's draw commands, its arguments as the card takes them (VWB_)
 VID_FLOAD       = $100D                ; (S12e, interface 2) a surface's bytes from an open file, by DMA (VFB_)
+VID_MODE        = $100E                ; (interface 4, OODOS 2.12) an entry of the card's list of screen modes (VMB_)
+VID_SCREEN      = $100F                ; (interface 4) the screen mode changed while the display is held: A the mode
+                                       ;   (VSM_CURRENT only to ask); A the one before
+VID_WRITE       = $1010                ; (interface 6, OODOS 2.14) a rectangle of a surface from the caller's memory,
+                                       ;   by DMA (VRB_)
+VID_READ        = $1011                ; (interface 6) a rectangle of a surface into the caller's memory, by DMA (VRB_)
 ; group $11, sound (S12c: the OO-2's sound card, revision 3; hw/future/s12c-sound.md). SND_INFO, and SND_CMD's
 ; commands that read the card's state, are open to any program; the rest need the card held by the caller
 ; (E_NOTFOUND if no one holds it, E_BUSY if another does). An object (a load, a stream) is named by its handle,
@@ -114,6 +157,8 @@ IN_FLUSH        = $1203                ; the events waiting thrown away; A how m
 IN_STATUS       = $1204                ; the device's state (ISB_); anyone may ask
 IN_ENABLE       = $1205                ; the kinds of event wanted: A INK_ bits; A the kinds now
 IN_CONFIG       = $1206                ; the keyboard's repeat, layout and lights, the mouse's mode (ICB_)
+IN_WAIT         = $1207                ; (interface 4) wait until an event is queued or A milliseconds pass; A the
+                                       ;   events waiting, 0 if the time passed (they stay queued, for IN_READ)
 ; group $13, timing (S12a): the clocks, a sleep, and the VIA's timer 1 for the program's own use
 TM_OPEN         = $1300                ; own a timer: A TM_T1; then its registers are the program's
 TM_CLOSE        = $1301                ; give it back, its registers put back: A TM_T1
@@ -128,22 +173,46 @@ SIO_CONFIG      = $1402                ; its speed, format and flow control (SCB
 SIO_READ        = $1403                ; bytes received (SRB_); A the bytes read
 SIO_WRITE       = $1404                ; bytes sent (SRB_); A the bytes written
 SIO_STATUS      = $1405                ; bytes waiting, line errors, the modem lines (SSB_)
+; group $15, the OO-AP (OODOS 2.14, oodos issue 13): the OO-2's math card, held by one program at a time, which drives
+; its scalar registers itself while it holds it (APM_, APB_ below; the Programmer's Guide, chapter 7, "The OO-AP")
+AP_INFO         = $1500                ; the card, its firmware and who holds it, into a block (APB_); anyone may ask
+AP_OPEN         = $1501                ; take the card (exclusive: E_BUSY if it is held): A the mode (APM_); checked,
+                                       ;   reset and cleared; A (low) and X (high) its registers' address
+AP_CLOSE        = $1502                ; give it back, reset and cleared: A reserved, 0
 ; (end of the functions)
 
 ; --- the groups' interface versions, as OS_VERSION's table gives them --------------------------------------------
-OS_GROUPS       = $15                  ; groups $00-$14: those with no functions yet have version 0 ($05-$0F)
-OS_IFACE_SYS    = 4                    ; group $00's (2: OS_TIME_GET and OS_TIME_SET; 3: S8's OS_STATUS, OS_NOTICE, OS_MONITOR;
-                                       ; 4: build 9's OS_REBOOT)
-OS_IFACE_CON    = 2                    ; group $01's (2: CON_EWRITE, and the streams, OODOS 2.3)
+OS_GROUPS       = $16                  ; groups $00-$15: those with no functions yet have version 0 ($07-$0F); ($15
+                                       ;   from OODOS 2.14: a block of 2.0's length, 56 bytes, ends at $14)
+OS_IFACE_SYS    = 7                    ; group $00's (2: OS_TIME_GET and OS_TIME_SET; 3: S8's OS_STATUS, OS_NOTICE, OS_MONITOR;
+                                       ; 4: build 9's OS_REBOOT; 5: OSV_PATCH, OODOS 2.3.1; 6: OS_CARDS, OODOS 2.10;
+                                       ; 7: OS_STATUS's STB_CPUS, OODOS 2.14, oodos issue 186)
+OS_IFACE_CON    = 11                   ; group $01's (2: CON_EWRITE, and the streams, OODOS 2.3; 3: CON_FG, OODOS 2.4;
+                                       ; 4: CON_CLEAR and CON_MODE, OODOS 2.8; 5: CON_FORGET, OODOS 2.10; 6: CON_SIZE,
+                                       ; CON_FONT, CON_CELLS, CON_SCREEN and CNM_SIZE, OODOS 2.12; 7: CON_POINTER, OODOS 2.12;
+                                       ; 8: CON_PTRSHAPE, OODOS 2.13; 9: COM1 a terminal of its own, the escape codes'
+                                       ; answers, OODOS 2.13; 10: full-screen programs on COM1: CON_CELLS
+                                       ; there, CON_SIZE's CSB_FLAGS and its ask, OODOS 2.14;
+                                       ; 11: sixel images on the main screen's terminals, CSF_SIXEL
+                                       ; there, OODOS 2.14)
 OS_IFACE_MEM    = 2                    ; group $02's, memory (S12f; 2: MAF_SHARED, OODOS 2.3)
 OS_IFACE_FS     = 2                    ; group $03's, when OOFS.BIN is loaded (else 0: no file calls); 2: CP/M
-OS_IFACE_PROC   = 2                    ; group $04's, when OOFS.BIN is loaded (else 0: no loader); 2: PROC_START to
-                                       ; PROC_STDIO, OODOS 2.3
-OS_IFACE_VID    = 2                    ; group $10's, video (S12b; 2: S12e's VID_FLOAD)
-OS_IFACE_SND    = 2                    ; group $11's, sound (S12c; 2: S12e's SND_FLOAD, SOP_MUSIC_THRESH)
-OS_IFACE_IN     = 3                    ; group $12's, input (S12a; 2: S12e's INK_SOUND, the sound card's events; 3: Caps Lock, OODOS 2.1)
+OS_IFACE_PROC   = 4                    ; group $04's, when OOFS.BIN is loaded (else 0: no loader); 2: PROC_START to
+                                       ; PROC_OUTBUF, OODOS 2.3; 3: PRF_PARK and PLF_PARKED, OODOS 2.4; 4: PROC_PATH
+                                       ; and the environment, PROC_ENVGET to PROC_ENVLIST, OODOS 2.14
+OS_IFACE_FNT    = 1                    ; group $05's, fonts (OODOS 2.9)
+OS_IFACE_DBG    = 1                    ; group $06's, debug (OODOS 2.14)
+OS_IFACE_VID    = 6                    ; group $10's, video (S12b; 2: S12e's VID_FLOAD; 3: an open font as VID_LAYER's
+                                       ;   TILE and VOP_TEXT's font, OODOS 2.9; 4: screen modes, VID_OPEN's A,
+                                       ;   VID_MODE and VID_SCREEN, OODOS 2.12; 5: VSF_BANK, OODOS 2.14; 6: VID_WRITE
+                                       ;   and VID_READ, OODOS 2.14)
+OS_IFACE_SND    = 3                    ; group $11's, sound (S12c; 2: S12e's SND_FLOAD, SOP_MUSIC_THRESH;
+                                       ; 3: SND_OBJECTS 256, OODOS 2.13)
+OS_IFACE_IN     = 4                    ; group $12's, input (S12a; 2: S12e's INK_SOUND, the sound card's events; 3: Caps Lock, OODOS 2.1;
+                                       ; 4: IN_WAIT, OODOS 2.7)
 OS_IFACE_TM     = 1                    ; group $13's, timing (S12a)
 OS_IFACE_SIO    = 1                    ; group $14's, serial (S12a)
+OS_IFACE_AP     = 1                    ; group $15's, the OO-AP (OODOS 2.14), with or without the card
 
 ; --- errors: carry set, the code in A; one set for every group (D1) ---------------------------------------------
 E_NOFUNC        = $0001                ; no function has that number
@@ -177,13 +246,15 @@ E_UNSUPP        = $0017                ; the volume can't do that: a folder or a
 ; The device groups' (S12):
 E_NODEV         = $0018                ; no such device: its card isn't fitted, or isn't a revision OODOS drives
 E_APERTURE      = $0019                ; no room in the video aperture: unmap a surface first (S12b)
+E_BADFONT       = $001A                ; (OODOS 2.9) not a font OODOS loads: a PSF2 header or size it refuses
 
 ; --- OS_VERSION's block (little-endian; its length first, so it grows at its end) --------------------------------
 OSV_LEN         = 0                    ; 2: in, the block's room in bytes (2 at least); out, the bytes filled
 OSV_MAJOR       = 2                    ; 1: OODOS's major version (2)
 OSV_MINOR       = 3                    ; 1: its minor (0)
 OSV_BUILD       = 4                    ; 2: the build number
-OSV_FLAGS       = 6                    ; 1: OSVF_ bits; +7 reserved, 0
+OSV_FLAGS       = 6                    ; 1: OSVF_ bits
+OSV_PATCH       = 7                    ; 1: (interface 5) its patch: 1 in 2.3.1; 0 in a release with none
 OSV_ROMMAJ      = 8                    ; 1: the ROM BIOS's major version
 OSV_ROMMIN      = 9                    ; 1: its minor
 OSV_RECVER      = 10                   ; 2: the boot record's version
@@ -212,10 +283,92 @@ STB_TICKS       = 8                    ; 4: the kernel's ticks since then
 STB_SPURIOUS    = 12                   ; 2: spurious interrupts counted
 STB_UNCLAIMED   = 14                   ; 2: interrupts no driver claimed, their cards silenced
 STB_KLOST       = 16                   ; 2: keys a full queue dropped (stops at 65,535)
-STB_PROCS       = 18                   ; 2: programs running (one waiting in PROC_RUN for each child, D8), the caller among them
+STB_PROCS       = 18                   ; 2: programs there are, the caller among them (2.3: the background's and those not collected too)
 STB_FREE        = 20                   ; 4: the memory free, in bytes (the page allocator's)
 STB_POOL        = 24                   ; 4: bank 0's pool free, in bytes (stacks and direct pages)
-STB_SIZE        = 28
+STB_CPUS        = 28                   ; 2: (interface 7, OODOS 2.14) the CPUs OODOS brought up (1 today)
+STB_SIZE        = 30
+
+; --- OS_CARDS's block (interface 6, OODOS 2.10): a header, then an entry for each card, in module order ----------
+; An entry is CDB_ESIZE bytes: what the caller asked for, or OODOS's whole entry (CDE_SIZE now), whichever is less.
+; A later OODOS may make the entry longer at its end: a caller that asks for the size it knows gets that size.
+OS_CARDS_MAX    = 15                   ; the cards there can be: modules 0-$E
+CDB_LEN         = 0                    ; 2: in, the block's room (CDB_ENTRY at least); out, the bytes filled
+CDB_COUNT       = 2                    ; 1: out: the entries filled (whole ones)
+CDB_ESIZE       = 3                    ; 1: in, the entry's size the caller reads (0: OODOS's whole entry); out, each
+                                       ;    entry's size in the block, the step from one to the next
+CDB_ENTRY       = 4                    ; the entries, from here
+CDE_MODULE      = 0                    ; 1: the card's module, 0-$E (its registers at $F8m000)
+CDE_ID          = 1                    ; 1: its ID byte: the type in the high nibble, the board's revision in the low
+CDE_FLAGS       = 2                    ; 1: CDF_ bits
+CDE_CLASS       = 3                    ; 1: a protocol card's class (DP_CLASS), else 0
+CDE_BOARD       = 4                    ; 1: the board's revision, the ID's low nibble
+CDE_PROTO       = 5                    ; 1: a protocol card's protocol version (DP_VERSION), else 0
+CDE_FWMAJ       = 6                    ; 1: the firmware's version, major (with CDF_FW; else $FF)
+CDE_FWMIN       = 7                    ; 1:   and minor (with CDF_FW; else $FF)
+CDE_FWBUILD     = 8                    ; 2: a protocol card's firmware build (DP_FWBUILD), else 0
+CDE_MEM         = 10                   ; 2: a protocol card's memory in 64 KB units (DP_MEMSIZE), else 0
+CDE_HWREV       = 12                   ; 1: a protocol card's board revision as it reports it (DP_HWREV), else 0
+                                       ; 13-15: reserved, 0
+CDE_FEATURES    = 16                   ; 8: the firmware's feature bits: a protocol card's DP_FEATURES (bytes 0-1 the
+                                       ;    protocol's, 2-7 its class's); a register card's IO_FWFEAT in byte 0
+                                       ;    (with CDF_FWREG); else 0
+CDE_NAME        = 24                   ; 32: the ROM's name for the card, ASCII, 0-padded
+CDE_SIZE        = 56
+CDF_DP          = $01                  ; CDE_FLAGS: a protocol card: CLASS, PROTO, FWBUILD, MEM, HWREV and the 8
+                                       ;   feature bytes are its registers'
+CDF_FW          = $02                  ;   FWMAJ and FWMIN are its running firmware's version
+CDF_FWREG       = $04                  ;   a register card's version registers (IO_FWMAJ-IO_FWFEAT): the version and
+                                       ;   FEATURES' byte 0 are theirs
+CDF_IDENT       = $08                  ;   the version is from the SD card's IDENTIFY sector (it has no registers for it)
+
+; --- group $01, the console: CON_MODE's bits (interface 4, OODOS 2.8) --------------------------------------------
+CNM_KEYS        = $0001                ; CON_MODE: the USB keyboard's editing keys as a terminal's sequences (ESC [ A ...)
+CNM_SIZE        = $0002                ;   (interface 6) a change of the terminal's size reported in its input, before its
+                                       ;   next key: ESC [ 8 ; rows ; cols t
+; (interface 6, OODOS 2.12) CON_SIZE's block
+CSB_LEN         = 0                    ; 2: in, its room (2 at least); out, the bytes filled
+CSB_COLS        = 2                    ; 2: the columns
+CSB_ROWS        = 4                    ; 2: the rows
+CSB_CELLW       = 6                    ; 1: a cell's width in pixels, 0 if the terminal has no screen
+CSB_CELLH       = 7                    ; 1: its height
+CSB_FONT        = 8                    ; 2: the font the terminal draws in (a font number, of any cell), 0 none
+CSB_FLAGS       = 10                   ; 2: (interface 10, OODOS 2.14) in, CSF_ASK; out, CSF_ the terminal's
+CSB_SIZE        = 12
+CSF_ASK         = $0001                ; in: (COM1) the far end asked its size, and what it draws, first (250 ms at most)
+CSF_REMOTE      = $0002                ; out: the far end draws: CON_CELLS go out as escape codes, keys come as sequences
+CSF_UTF8        = $0004                ;   it shows UTF-8: code page 437's frames and shades go as their own characters
+CSF_SIXEL       = $0008                ;   it has sixel images (its answer to ESC [ c has 4)
+CSF_ANSWERED    = $0010                ;   it answered the last ask
+; CON_CELLS's
+CCB_LEN         = 0                    ; 2: 16
+CCB_COL         = 2                    ; 2: the rectangle's left column, from 0
+CCB_ROW         = 4                    ; 2: its top row, from 0
+CCB_W           = 6                    ; 2: its width, in cells
+CCB_H           = 8                    ; 2: its height
+CCB_BUF         = 10                   ; 4: the cells, 2 bytes each: the character, then the attribute (+13 0)
+CCB_PITCH       = 14                   ; 2: the bytes from a row's first cell to the next row's; 0: the width x 2
+CCB_SIZE        = 16
+; (interface 7, OODOS 2.12) CON_POINTER's
+CPB_LEN         = 0                    ; 2: 8
+CPB_X           = 2                    ; 2: the pointer's place in the screen's pixels: across,
+CPB_Y           = 4                    ; 2:   and down
+CPB_SHAPE       = 6                    ; 2: CPS_
+CPB_SIZE        = 8
+CPS_NONE        = 0                    ; CPB_SHAPE: hidden
+CPS_ARROW       = 1                    ;   the arrow, its tip at the place
+CPS_BUSY        = 2                    ;   the hourglass (busy), its middle at the place
+; (interface 8, OODOS 2.13) CON_PTRSHAPE's: a shape for CPS_ARROW, on a video card that draws the pointer itself
+PSB_LEN         = 0                    ; 2: 16
+PSB_W           = 2                    ; 2: the shape's width, 1-64; 0: the card's own arrow again (the rest not read)
+PSB_H           = 4                    ; 2: its height, 1-64
+PSB_FMT         = 6                    ; 2: VFMT_I4, VFMT_I8 or VFMT_RGB444
+PSB_HOTX        = 8                    ; 1: the hotspot, the pixel at the place: across,
+PSB_HOTY        = 9                    ; 1:   and down
+PSB_PAL         = 10                   ; 2: VFMT_I4's palette slice, 0-15 (a pixel's colour slice x 16 + the pixel)
+PSB_BUF         = 12                   ; 4: the pixels, rows top first, each the width x the format's bits rounded up
+                                       ;   to 16 bits (+15 0)
+PSB_SIZE        = 16
 
 ; --- group $02, memory: the unit, the flags and the blocks (os.h's, byte for byte; S12f) ------------------------
 ; Every block is in the CPU's RAM, below $F00000, so DMA reaches it too; never in banks 0 and 1, which are OODOS's.
@@ -369,17 +522,19 @@ PW_BREAK        = $0001                ;   Break (A E_BREAK);
 PW_FAULT        = $0002                ;   BRK or COP (A E_FAULT)
 ; PROC_RUN's block
 PRB_LEN         = 0                    ; 2: its length, 12
-PRB_FLAGS       = 2                    ; 2: reserved, 0
+PRB_FLAGS       = 2                    ; 2: PROC_START's, PRF_ bits; the others, and all of PROC_RUN's, reserved, 0
 PRB_PATH        = 4                    ; 4: the program's 0-ended path: a .816 file, or a bundle (its COMMAND.816)
 PRB_ARGS        = 8                    ; 4: its 0-ended command line, or 0 for none
 PRB_SIZE        = 12
+PRF_PARK        = $0001                ; (interface 3) PRB_FLAGS: it waits for the foreground before it takes the display or the keys
 ; (interface 2) PROC_WAIT's block
-PWB_LEN         = 0                    ; 2: its length, 10
+PWB_LEN         = 0                    ; 2: its length, 10 or more
 PWB_FLAGS       = 2                    ; 2: PWF_ bits; the others reserved, 0
 PWB_ID          = 4                    ; 2: in, the child's ID, 0 for any child; out, the child collected
 PWB_EXIT        = 6                    ; 2: out: its exit code
 PWB_HOW         = 8                    ; 2: out: how it ended (PW_)
-PWB_SIZE        = 10
+PWB_OUT         = 10                   ; 2: out, if the length is 12 or more: why its redirected output wasn't all written (E_), 0 it was
+PWB_SIZE        = 12
 PWF_NOHANG      = $0001                ; PWB_FLAGS: don't wait: E_BUSY if no such child has ended yet
 ; (interface 2) PROC_LIST's block: a header, then an entry for each process, as many as fit
 PLB_LEN         = 0                    ; 2: in, the block's room (PLB_ENTRY at least); out, the bytes filled
@@ -400,6 +555,7 @@ PLF_FG          = $01                  ; PLE_FLAGS: it has the console (the fore
 PLF_HOLD        = $02                  ;   it is in a hold (PROC_HOLD)
 PLF_KERNEL      = $04                  ;   OODOS's own process
 PLF_ADOPT       = $08                  ;   it takes its descendants' orphans (PROC_ADOPT)
+PLF_PARKED      = $10                  ;   (interface 3) it waits until it is the foreground (PROC_FG)
 ; (interface 2) PROC_STDIO's block: each stream a file's handle, or PROC_CONSOLE
 SIB_LEN         = 0                    ; 2: its length, 10
 SIB_FLAGS       = 2                    ; 2: SIF_ bits, the streams to set (0: none, only told); the others reserved, 0
@@ -410,12 +566,108 @@ SIB_SIZE        = 10
 SIF_IN          = $0001                ; SIB_FLAGS: set the input stream
 SIF_OUT         = $0002                ;   the output stream
 SIF_ERR         = $0004                ;   the errors stream
+PROC_OUTBUF_MIN = 512                  ; PROC_OUTBUF's sizes: 0 (no buffer), or these and between
+PROC_OUTBUF_MAX = 16384
 PROC_CONSOLE    = $FFFF                ; a stream that is the console
 ; PROC_CWD's
 CWB_LEN         = 0                    ; 2: its length, 8
 CWB_CAP         = 2                    ; 2: the buffer's room, its 0 included
 CWB_BUF         = 4                    ; 4: the buffer (not crossing a bank)
 CWB_SIZE        = 8
+; (interface 4) PROC_PATH's
+PPB_LEN         = 0                    ; 2: its length, 10
+PPB_CAP         = 2                    ; 2: the buffer's room, its 0 included
+PPB_BUF         = 4                    ; 4: the buffer (not crossing a bank)
+PPB_ID          = 8                    ; 2: the process, 0 the caller
+PPB_SIZE        = 10
+; (interface 4) PROC_ENVGET's and PROC_ENVSET's (PROC_ENVLIST's is CWB_'s)
+EVB_LEN         = 0                    ; 2: its length, 12
+EVB_CAP         = 2                    ; 2: PROC_ENVGET's buffer's room, its 0 included; 0 for PROC_ENVSET
+EVB_NAME        = 4                    ; 4: the name, 0-ended
+EVB_BUF         = 8                    ; 4: PROC_ENVGET's buffer (not crossing a bank); PROC_ENVSET's value, 0-ended,
+                                       ;   or 0 to remove the variable
+EVB_SIZE        = 12
+ENV_MAX         = 4096                 ; (interface 4) the whole environment's bytes, its names, '=', values and 0s
+                                       ;   (may rise)
+ENV_NAME_MAX    = 31                   ; a name's characters: letters, digits and '_', not starting with a digit,
+                                       ;   compared without case (may rise)
+ENV_VALUE_MAX   = 511                  ; a value's characters (may rise)
+
+; --- group $05, fonts: limits, values and the blocks (os.h's, byte for byte; OODOS 2.9, the font manager) --------
+; A font is a PSF2 file, SYSTEM:/System/Fonts/<family>/<W>x<H>.PSF, its glyphs in code page 437's order: a cell 1-8
+; pixels wide and 1-16 high (a larger one is E_UNSUPP), 4,096 bytes of card memory whatever its height, laid out as
+; a text layer's font (glyph n at n * 16, its rows from the top, the rows below its height 0).
+FNT_MAX         = 128                  ; fonts on the card at once, in use or kept (may rise)
+FNT_FIRST       = $0200                ; the first font number (the card's handle); they run to $027F
+FNT_BUILTIN     = $0200                ; the console's font BOOT.BIN carries, OO Term 8x16: always there, never dropped
+FNT_NAME_MAX    = 55                   ; a family's or a path's characters at most
+FNT_CACHE_DEF   = 512                  ; the cache's budget at boot, in KB: unused fonts kept, 4 KB each
+FNT_CACHE_TOP   = 2048                 ; the most FNT_CACHE takes
+FNF_LOADED      = $0001                ; FOB_FLAGS: this open read the font from its file (it wasn't on the card)
+FHF_BUILTIN     = $01                  ; FHB_FLAGS: the built-in font, FNT_BUILTIN
+FHF_CONSOLE     = $02                  ;   the console's font
+FHF_PATH        = $04                  ;   opened by a path, not a family
+; FNT_INFO's block
+FNI_LEN         = 0                    ; 2: in, its room (2 at least); out, the bytes filled
+FNI_IFACE       = 2                    ; 2: the group's interface version, OS_IFACE_FNT
+FNI_HELD        = 4                    ; 2: fonts on the card, the built-in among them
+FNI_INUSE       = 6                    ; 2: those open by a program, or the console's
+FNI_CONSOLE     = 8                    ; 2: the console's font
+FNI_BUDGET      = 10                   ; 4: the cache's budget, in bytes: what unused fonts may hold
+FNI_BYTES       = 14                   ; 4: card memory the fonts on the card hold, in bytes
+FNI_MAX         = 18                   ; 2: FNT_MAX
+FNI_SIZE        = 20
+; FNT_OPEN's
+FOB_LEN         = 0                    ; 2: 14
+FOB_NAME        = 2                    ; 4: the 0-ended family ("Gohufont"), or a path (a name holding : or /)
+FOB_WIDTH       = 6                    ; 1: the cell's width, 1-8 (0: 8; for a path, 0: the file's)
+FOB_HEIGHT      = 7                    ; 1: its height, 1-16 (0: 16; for a path, 0: the file's)
+FOB_FONT        = 8                    ; 2: out: the font's number
+FOB_FWIDTH      = 10                   ; 1: out: its width
+FOB_FHEIGHT     = 11                   ; 1: out: its height
+FOB_FLAGS       = 12                   ; 2: out: FNF_
+FOB_SIZE        = 14
+; FNT_HELD's
+FHB_LEN         = 0                    ; 2: in, its room (6 at least); out, the bytes filled
+FHB_INDEX       = 2                    ; 2: in: which, from 0 (E_NOTFOUND past the last)
+FHB_FONT        = 4                    ; 2: out: its number
+FHB_WIDTH       = 6                    ; 1: out: its width
+FHB_HEIGHT      = 7                    ; 1: out: its height
+FHB_USERS       = 8                    ; 1: out: the programs that have it open
+FHB_FLAGS       = 9                    ; 1: out: FHF_
+FHB_NAME        = 10                   ; 32: out: its family or path, 0-ended (cut to 31 characters)
+FHB_SIZE        = 42
+
+; --- group $06, debug: levels, values and the block (os.h's, byte for byte; OODOS 2.14, the debug channel) --------
+; A line is at most DBG_LINE characters (a longer one is cut, its last kept character made ~). On COM1 and COM2 it
+; is marked, ESC _ d ; L ; ID ; NAME ESC \ (L its level's letter, ID the writer's process ID, NAME its name, 8
+; characters at most, the extension left out), then its letter and a space, its level's colour, the text and CR LF;
+; in a file, its letter, a space, the text and CR LF, with no escape codes. COM1 also gets the setting, ESC _ s ; DEST
+; ; L ESC \ (DEST OFF, COM1, COM2 or FILE), at the start and each time it is set.
+DBG_ERROR       = 1                    ; the levels: E, red
+DBG_WARN        = 2                    ;   W, yellow
+DBG_INFO        = 3                    ;   I, the terminal's own colour (the level sent with nothing set)
+DBG_DEBUG       = 4                    ;   D, cyan
+DBG_TRACE       = 5                    ;   T, dim
+DBG_LINE        = 160                  ; a line's characters at most
+DBG_SENT        = 0                    ; DBG_WRITE's A: every line sent,
+DBG_FILTERED    = 1                    ;   none: the level is above the filter, or DEBUG OFF,
+DBG_DROPPED     = 2                    ;   a line or more dropped, for want of room (counted, and said by a warning line)
+DBG_OFF         = 0                    ; DCB_DEST: nothing sent
+DBG_COM1        = 1                    ;   COM1, marked (the setting at the start: COM1, DBG_INFO)
+DBG_COM2        = 2                    ;   COM2 at 115,200 baud 8-N-1, OODOS's meanwhile (SIO_OPEN: E_BUSY)
+DBG_FILE        = 3                    ;   appended to a file, made if it isn't there
+DBG_ASK         = $FFFF                ;   in: only told
+DBG_PATH_MAX    = 255                  ; the file's path's characters at most
+DCB_LEN         = 0                    ; 2: DCB_SIZE, or more
+DCB_DEST        = 2                    ; 2: in: DBG_ASK, or where the lines go (DBG_OFF to DBG_FILE); out: where they go
+DCB_LEVEL       = 4                    ; 2: in: the level filter, 1-5 (not read for DBG_OFF); out: the level filter
+DCB_PATH        = 6                    ; 4: in, DBG_FILE: the file's full path, 0-ended (0: the one set before);
+                                       ;   DBG_ASK: 0, or room for DBG_PATH_MAX + 1 bytes, filled with the file's path
+DCB_DROPPED     = 10                   ; 2: out: the lines dropped since the setting (held at $FFFF)
+DCB_WHY         = 12                   ; 2: out: why the file stopped (its lines then go to COM1): 0, or the error
+DCB_RES         = 14                   ; 2: reserved, 0
+DCB_SIZE        = 16
 
 ; --- the device groups (S12): what every one shares ---------------------------------------------------------------
 ; A device is opened by a program, which owns it (its process ID) until it closes it or ends; then OODOS puts the
@@ -579,6 +831,30 @@ SSE_BREAK       = $10                  ;   a break on the line
 SSF_HELD        = $01                  ; SSB_FLAGS: OODOS's buffer is full: the UART holds the rest (and RTS is
                                        ;   dropped with SIO_FLOW_RTS) until the program reads
 
+; --- group $15, the OO-AP (OODOS 2.14): its mode, and AP_INFO's block (os.h's, byte for byte) -----------------------
+; AP_OPEN's mode: the card's CONTROL bits as the holder starts with them (the card's own names, OOAP_CT_ROUND and
+; OOAP_CT_SINGLE, in oo-2's backplane.inc). Basic: APM_SINGLE (MBF, GW-BASIC's steps); C: APM_ROUND | APM_SINGLE.
+APM_ROUND       = $10                  ; nearest-even rounding; clear: MBF, GW-BASIC's arithmetic
+APM_SINGLE      = $80                  ; every result rounded to 24 bits
+; AP_INFO's block
+APB_LEN         = 0                    ; 2: in, its room (2 at least); out, the bytes filled
+APB_FLAGS       = 2                    ; 2: APF_
+APB_OWNER       = 4                    ; 2: the process ID holding the card, 0 none
+APB_ID          = 6                    ; 1: module 5's ID byte: $51 the OO-AP's revision 1, $FF no card
+APB_STATUS      = 7                    ; 1: its STATUS register as it reads now
+; (APB_STATUS to APB_FEATURES: an OO-AP's, filled whether or not OODOS drives its firmware; 0 with no OO-AP)
+APB_FWVER       = 8                    ; 2: its firmware, major then minor: the host contract it implements
+APB_FWBUILD     = 10                   ; 2: the firmware's build
+APB_FEATURES    = 12                   ; 8: DP_FEATURES, bytes 0-1 the protocol's, 2-7 the card's (OOAP_F_)
+APB_REGS        = 20                   ; 4: its registers' address (as AP_OPEN gives it), +23 0; 0 without APF_CARD
+APB_HOST        = 24                   ; 2: the host contract this OODOS drives, major then minor, card or none: a
+                                       ;   card it takes has firmware of the same major and a minor at least this
+APB_SIZE        = 26
+APF_CARD        = $0001                ; APB_FLAGS: an OO-AP whose firmware OODOS drives is fitted (AP_OPEN may still
+                                       ;   find it failing: E_IO)
+APF_HELD        = $0002                ;   a program holds it (APB_OWNER)
+APF_MINE        = $0004                ;   the caller holds it
+
 ; --- group $10, video: values and the blocks (os.h's, byte for byte; S12b, hw/future/s12b-video.md) ---------------
 ; The card's own terms throughout: the surface formats, a layer's CONFIG byte, a sprite's 8-byte entry, the draw
 ; commands' opcodes and arguments are the OO-2 video card's (oo-2's hw/design.md, "Video").
@@ -590,6 +866,9 @@ VFMT_I8         = 3                    ;   a byte, a palette index
 VFMT_RGB444     = 4                    ;   a word, $0RGB (bit 15 transparent)
 VSF_CLEAR       = $0001                ; VSB_FLAGS: zeroed
 VSF_MAPPABLE    = $0002                ;   placed in the aperture's run from the start (VID_MAP moves one that isn't)
+VSF_BANK        = $0004                ;   (interface 5, OODOS 2.14) mapped at a 64 KB bank's start, so one of 64 KB or
+                                       ;   less is in one bank (implies VSF_MAPPABLE); none free: VID_MAP E_APERTURE;
+                                       ;   a card without BANK (firmware 1.0): VID_ALLOC E_UNSUPP
 VLT_TEXT80      = $00                  ; a layer's CONFIG, bits 2-0 its type: text 80 x 30 (MAP the cells, TILE the font)
 VLT_TEXT40      = $01                  ;   text 40 x 30
 VLT_TILE        = $02                  ;   tiles (MAP the map, TILE the tiles)
@@ -599,6 +878,8 @@ VLT_MONO        = $05                  ;   an I1 surface, at least 640 x 480
 VLT_BITMAP640   = $06                  ;   an I8 surface, at least 640 x 480
 VLT_DIRECT640   = $07                  ;   an RGB444 surface, at least 640 x 480
 VCF_TILE16      = $08                  ; CONFIG: 16 x 16 tiles (else 8 x 8)
+VCF_WIDE        = $08                  ;   (OODOS 2.14) bitmap 256: 320 across, doubled to 640, from an I8 surface at
+                                       ;   least 320 x 240 (VIN_FEATURES's VFE_WIDE256; ignored without it)
 VCF_TILE8BPP    = $10                  ;   tiles at 8 bits a pixel (else 4)
 VCF_MAPW64      = $20                  ;   a map 64 entries wide (else 32)
 VCF_MAPH64      = $40                  ;   64 high (else 32)
@@ -617,12 +898,17 @@ VDF_SPRITES     = $0001                ; VDB_FLAGS: the sprites shown
 VDF_FULL        = $0002                ;   an entry's byte 3 bit 7 makes its sprite full resolution (SPRCTL's FULL)
 VIF_CARD        = $0001                ; VIN_FLAGS: the video card is up
 VIF_OPEN        = $0002                ;   a program holds the display (VIN_OWNER's)
+VFE_WIDE256     = $40                  ; (OODOS 2.14) VIN_FEATURES + 1, the video class's byte: bitmap 256's VCF_WIDE
+VFE_BANK        = $80                  ;   VSF_BANK surfaces (both the card's firmware 1.1 on)
 VOP_FILL        = $40                  ; VID_DRAW's operations, the card's opcodes: FILL,
 VOP_COPY        = $41                  ;   COPY,
 VOP_BLIT        = $42                  ;   BLIT,
 VOP_LINE        = $43                  ;   DRAWLINE,
 VOP_TEXT        = $44                  ;   DRAWTEXT (its font 0: the console's),
 VOP_VSYNC       = $50                  ;   VSYNC: back at the start of the next vertical blank
+VSM_CURRENT     = $FFFF                ; (interface 4) VID_OPEN's, VID_MODE's and VID_SCREEN's mode: the one shown now
+VMF_HPOS        = $01                  ; VMB_FLAGS, the card's: HSYNC positive
+VMF_VPOS        = $02                  ;   VSYNC positive
 ; VID_INFO's block
 VIN_LEN         = 0                    ; 2: in, its room (2 at least); out, the bytes filled
 VIN_FLAGS       = 2                    ; 2: VIF_
@@ -688,12 +974,41 @@ VFB_FLAGS       = 6                    ; 2: reserved, 0
 VFB_OFFSET      = 8                    ; 4: where in the surface the bytes go, from its first byte
 VFB_LENGTH      = 12                   ; 4: in, how many (0: to the file's end); out, the bytes loaded
 VFB_SIZE        = 16
+; VID_WRITE's and VID_READ's (interface 6, OODOS 2.14): a rectangle of a surface and the caller's memory, its rows one
+; after another there, each the rectangle's width in the surface's format (no gap between them)
+VRB_LEN         = 0                    ; 2: 18
+VRB_SURF        = 2                    ; 2: a surface of the caller's
+VRB_FLAGS       = 4                    ; 2: reserved, 0
+VRB_X           = 6                    ; 2: the rectangle's left, in pixels (I1: a multiple of 8; I4: of 2)
+VRB_Y           = 8                    ; 2: its top
+VRB_WIDTH       = 10                   ; 2: its width, 1 or more (I1: a multiple of 8; I4: of 2)
+VRB_HEIGHT      = 12                   ; 2: its height, 1 or more
+VRB_BUF         = 14                   ; 4: the caller's memory, below $F00000 (it may cross banks)
+VRB_SIZE        = 18
+; VID_MODE's (interface 4): the list's size and the mode shown, then the card's entry, its MODEINFO, byte for byte
+VMB_LEN         = 0                    ; 2: in, its room (8 at least); out, the bytes filled
+VMB_INDEX       = 2                    ; 2: in, an entry, 0 to VMB_COUNT less 1, or VSM_CURRENT; out, the entry's
+VMB_COUNT       = 4                    ; 2: out: the entries in the card's list (1 at least)
+VMB_SCREEN      = 6                    ; 2: out: the mode shown now (the holder's, or the console's)
+VMB_WIDTH       = 8                    ; 2: the pixels a line shows
+VMB_HEIGHT      = 10                   ; 2: the lines a frame shows
+VMB_REFRESH     = 12                   ; 2: frames a second, in hundredths
+VMB_HTOTAL      = 14                   ; 2: the pixels a line takes, blanking included
+VMB_VTOTAL      = 16                   ; 2: the lines a frame takes
+VMB_PCLK        = 18                   ; 4: the pixel clock, in kHz
+VMB_FLAGS       = 22                   ; 1: VMF_
+VMB_SPRWRAP     = 23                   ; 1: sprite positions wrap at 2 to this power
+VMB_DIRECT      = 24                   ; 1: the most VLT_DIRECT640 layers shown at once
+VMB_SPRITES     = 25                   ; 1: the sprites drawn a line
+VMB_SPRDIRECT   = 26                   ; 1: the sprites drawn a line while a VLT_DIRECT640 layer is shown
+VMB_FETCHES     = 28                   ; 2: about the scan-out's 16-byte fetches a line: a figure, not a promise
+VMB_SIZE        = 40                   ; (27 and 30-39 reserved, 0: a later card's)
 
 ; --- group $11, sound: values and the blocks (os.h's, byte for byte; S12c, hw/future/s12c-sound.md) ---------------
 ; The card's own terms throughout: SND_CMD's and SND_LOAD's opcodes, arguments and results are the OO-2 sound card's
 ; (oo-2's hw/design.md, "Sound"; the Programmer's Guide, chapter 9).
-SND_OBJECTS     = 32                   ; objects at once (the holder's loads and streams)
-SND_OBJ_FIRST   = $0100                ; the first object's handle; they run to $011F
+SND_OBJECTS     = 256                  ; objects at once (the holder's loads and streams; 32 to 2.12, interface 2)
+SND_OBJ_FIRST   = $0100                ; the first object's handle; they run to $01FF
 SNF_CARD        = $0001                ; SNI_FLAGS: the sound card is up
 SNF_OPEN        = $0002                ;   a program holds it (SNI_OWNER's)
 SOP_STOP        = $02                  ; SND_CMD's commands, the card's opcodes: every sound stops (the protocol's STOP)

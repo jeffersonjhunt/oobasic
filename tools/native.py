@@ -13,7 +13,8 @@ and one with code bank B a page higher. The code is disassembled, REP and SEP fo
   - any other absolute data operand that isn't in the workspace's RAM;
   - a JSR or JMP whose target moves with the other code bank, or is outside its own bank's code; and any word of a
     bank's tables that moves with the other bank: FARCALL.ASM's A_NAME or B_NAME is wanted;
-  - a long operand outside both code banks and the far RAM, but JSL to OS_CALL ($00F800);
+  - a long operand outside both code banks and the far RAM, but JSL to OS_CALL ($00F800) and the OO-AP's registers
+    ($F85000-$F8507F, OEMAP.ASM's);
   - JMP (abs) or JMP [abs]: native mode reads the vector from bank 0 (OOBASIC.INC's JMPI);
   - TXS but in OOBASIC.INC's TXSS, TCS, or XCE: the stack's page and the mode are the start's;
   - an opcode the program never uses (BRK, COP, WDM, STP, WAI): data in code.
@@ -59,6 +60,7 @@ CODE_SEGS = {"A": ("HARNESS", "CODE"), "B": ("CODEB",)}
 TABLE_SEGS = {"A": ("RODATA",), "B": ("RODATAB",)}
 RAM_SEGS = ("DATA",)
 OS_CALL = 0x00F800
+OOAP = range(0xF85000, 0xF85080)  # the OO-AP's own registers, module 5's block (OEMAP.ASM)
 
 
 def segments(mapfile):
@@ -131,7 +133,7 @@ def check(bank, banks, segs, lbl, out):
                 elif not inside(RAM_SEGS, opd) and op != 0x2C:
                     why = "absolute operand $%04X outside the workspace's RAM" % opd
             elif mode in DATA_LONG or mode in ("jsl", "jml"):
-                if not (mode == "jsl" and opd == OS_CALL) and not (mode in DATA_LONG and inside(("FARRAM",), opd)):
+                if not (mode == "jsl" and opd == OS_CALL) and not (mode in DATA_LONG and (inside(("FARRAM",), opd) or opd in OOAP)):
                     if not any(b.base <= opd < b.base + len(b.data) for b in banks):
                         why = "long operand $%06X outside both code banks" % opd
                     elif mode in ("jsl", "jml") and not inside(CODE_SEGS["A"] + CODE_SEGS["B"], opd):

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Single precision on the OO-AP** (oobasic#2, GW6, with OODOS 2.14's group $15, oodos#13): with the OO-2's optional
+  math card fitted, OOBASIC takes it at start-up and the card does single precision's `+`, `-`, `*` and `/`, the
+  functions' own steps among them, with the same answers as the CPU's, bit for bit (MBF, GW-BASIC's own steps). A
+  zero, an overflow, an underflow or a division by 0 is still the CPU's, so the messages and `ON ERROR` are as before.
+  A card that fails OODOS's check is refused, and the CPU does the arithmetic, as it does with no card. A card another
+  program holds is said ("OO-AP in use") and left to it. OODOS gives the card back when OOBASIC ends.
 - **The IDE on the terminal** (oobasic#18, with OODOS 2.12's terminal, oodos#94): Basic's editor draws on terminal 0
   through D-Flat's port instead of taking the display, so its screen is the terminal's size, 80 by 30 at least (106 by
   43 with Gohufont 6x11), and a font chosen in Options, Display lays it out again at the size that font gives: a

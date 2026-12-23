@@ -14,6 +14,12 @@ name, so `OOBASIC /GAMES/MY-GAME.BAS -S:256` runs that file. **The `/` forms of 
 `/M:n`) are gone**, as OODOS 2.7 removed its `/` switches: on OODOS a switch starts with `-` and `/` starts a path, so
 a `/F:3` is part of the file's name.
 
+**The OO-AP**, the OO-2's optional math card: on OODOS 2.14 or later with one fitted, OOBASIC takes it as it starts
+(OODOS's group `$15`) and keeps it until it ends; the card then does single precision's `+`, `-`, `*` and `/`, with
+the same answers as the CPU's, bit for bit (`OEMAP.ASM`). A zero, an overflow, an underflow or a division by 0 is left
+to the CPU, so what is said and trapped doesn't change. With no card, a card that fails OODOS's check, or an earlier
+OODOS, the CPU does it all, as before; a card another program holds is said, "OO-AP in use", and left to it.
+
 One more switch, `-I:address`, is for a program that runs OOBASIC and reads back how the run ended: the BASIC IDE
 ([docs/basic-ide.md](https://github.com/jeffersonjhunt/oobasic/blob/a7a02532a908b2e610ba6e0638a73d294c2d1a44/docs/basic-ide.md), section 2). `address` is 1 to 6 hex digits, the address of 64 bytes of the
 caller's memory, zeroed; it has only the `-` form. Where OOBASIC would say `Ok` (the program's end, `END`, `STOP`,
@@ -82,6 +88,7 @@ is and whether it is Microsoft's, partly or not at all.
 | `START.ASM` | the program's start |
 | `OODOS.ASM` | calls to OODOS |
 | `OEMSCN.ASM`, `OEMGFX.ASM`, `OEMSND.ASM`, `OEMCOM.ASM` | the OO-2's text screen, graphics, sound and clock, and serial port: the parts Microsoft left to each computer's maker |
+| `OEMAP.ASM` | single precision's `+`, `-`, `*` and `/` on the OO-AP, the OO-2's math card, when one is fitted |
 | `FARCALL.ASM` | calls between the program's two banks of code |
 | `OOBASIC.INC`, `OOBASIC.CFG` | the definitions every file includes (partly Microsoft's); the memory layout |
 

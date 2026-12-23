@@ -10,6 +10,9 @@
  * C and H PROC_RUN's exit code and how (PW_), T the run's ms (TM_MS before and after), then the block: its first two
  * characters, its version, how it ended, ERR, the line, the statement and the message, ended by "|". A block
  * without "OB" is said as "block none". PROC_RUN's error is "obhook: error E".
+ *
+ * With -A first (OBHOOK -A PATH), it takes the OO-AP before the run (ob_ooap's case of a card another program holds)
+ * and says "obhook: ap E", E ap_open's result; OODOS gives the card back at its end.
  * Copyright (c) 2026 Jefferson J. Hunt (MIT) */
 #include "os.h"
 
@@ -60,6 +63,14 @@ int main(void)
 
     for (i = 0; i < sizeof blk; i++)
         blk[i] = 0;
+    if (p[0] == '-' && p[1] == 'A' && p[2] == ' ') {
+        volatile unsigned char *regs;
+
+        adds("obhook: ap ");
+        addn(ap_open(APM_SINGLE, &regs));
+        eol();
+        p += 3;
+    }
     while (*p && n < sizeof args - 12)
         args[n++] = *p++;
     args[n++] = ' ';

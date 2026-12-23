@@ -8,13 +8,14 @@
 ;      code E_NOMEM;
 ;   3. RAMINI (below): the interpreter's RAM, at the workspace's foot;
 ;   4. The command line to CMDTL, its count then at most CMDMAX characters, for GWINIT;
-;   5. YLDINI: whether INKEY$ may yield (OODOS.ASM); S at its page's top; then GWINIT and INITSA, which never return.
+;   5. YLDINI: whether INKEY$ may yield (OODOS.ASM); APINI: the OO-AP, the math card, if there is one to hold
+;      (OEMAP.ASM); S at its page's top; then GWINIT and INITSA, which never return.
 
 .include "OOBASIC.INC"
 .include "os.inc"
 
 .export START, RAMINI, CMDTL
-.import FDB0, GWINIT, INITSA, YLDINI
+.import APINI, FDB0, GWINIT, INITSA, YLDINI
 .import __DATA_RUN__, __DATA_SIZE__
 
 CMDMAX          = 126                  ; the command line's characters kept
@@ -99,6 +100,7 @@ START:          REP     #$30           ; (16 bits already: said, for tools/nativ
                 SEP     #$30
                 .i8
                 JSR     YLDINI         ; whether INKEY$ may yield
+                JSR     APINI          ; the OO-AP
                 LDX     #$FF           ; 5. BASIC's start
                 TXSS
                 JSR     GWINIT
