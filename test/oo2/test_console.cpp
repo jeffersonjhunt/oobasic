@@ -378,7 +378,7 @@ TEST(the_line_editor_rubs_out_and_ctrl_c_breaks)
     m.out.clear();
     m.seen = 0;
     m.rig.type("RUN\r");
-    m.rig.run_for(ms(200));
+    REQUIRE(m.until("RUN\r\n")); // ((oobasic#38) RUN read and echoed: ^C after it)
     m.rig.type("\x03");
     REQUIRE(m.until(OK));
     CHECK(has(m.out, "Break in 10"));
@@ -460,7 +460,7 @@ TEST(os_call_cost_measured_con_status_from_gwbasic)
     // A program that polls the console (CHKINT, every 16th statement) and INKEY$ (each): stopped at OS_CALL's entry
     // for CON_STATUS, then at the instruction after its JSL, the cycles between said.
     m.rig.type("10 A$=INKEY$ : GOTO 10\rRUN\r");
-    m.rig.run_for(ms(300));
+    REQUIRE(m.until("RUN\r\n")); // ((oobasic#38) RUN read and echoed: the program starting)
     uint64_t total = 0, n = 0, most = 0;
     for (unsigned i = 0; i < 20; ++i)
     {

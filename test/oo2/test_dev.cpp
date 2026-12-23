@@ -28,6 +28,7 @@
 #include "serial_card.h"
 #include "usb_card.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -65,20 +66,6 @@ namespace
             return s;
         }();
         return seed % 1000;
-    }
-
-    /// A character's key on a US keyboard: its usage and whether it needs Shift; 0 none (test_screen's).
-    std::pair<uint8_t, bool> usage(char ch)
-    {
-        static const std::string pairs = "1!2@3#4$5%6^7&8*9(0)\r\r\x1b\x1b\b\b\t\t  -_=+[{]}\\|~~;:'\"`~,<.>/?";
-        if (ch >= 'a' && ch <= 'z')
-            return {static_cast<uint8_t>(0x04 + ch - 'a'), false};
-        if (ch >= 'A' && ch <= 'Z')
-            return {static_cast<uint8_t>(0x04 + ch - 'A'), true};
-        for (size_t i = 0; i < pairs.size(); ++i)
-            if (pairs[i] == ch && i / 2 != 0x32 - 0x1E)
-                return {static_cast<uint8_t>(0x1E + i / 2), (i & 1) != 0};
-        return {0, false};
     }
 
     /// The kit's machine file with its sound card left out, in the build's folder (test_oo2_sound's).
@@ -148,8 +135,10 @@ namespace
                 s += line(i) + "|";
             return s;
         }
-        /// Run until some row holds `text`: that row's text 200 ms on, or "" (the screen printed).
-        std::string until_row(const std::string &text, unsigned limit_ms = 4000)
+        /// Run until some row holds `text` (the screen looked at each 10 ms, `limit_ms` at most): that row's text, or
+        /// "" (the screen printed). With `done`, once OOBASIC is done (main_screen::basic_done: the statement or the
+        /// program that printed it ended, at Ok), so the row is read whole; else at once (a program still running).
+        std::string until_row(const std::string &text, unsigned limit_ms = 4000, bool done = true)
         {
             for (unsigned t = 0; t <= limit_ms; t += 10)
             {
@@ -157,7 +146,8 @@ namespace
                 {
                     if (line(i).find(text) != std::string::npos)
                     {
-                        rig.run_for(ms(200)); // (the rest of its line printed: it was seen as it began)
+                        if (done)
+                            REQUIRE(main_screen::basic_done(*this, std::max(limit_ms, 15000u)));
                         return line(i);
                     }
                 }
@@ -167,57 +157,30 @@ namespace
             std::printf("  pc %02X:%04X\n", rig.regs816().pbr, rig.regs816().pc);
             return "";
         }
-        void press(uint8_t use, uint8_t mod = 0, unsigned hold_ms = 20)
-        {
-            if (mod)
-            {
-                REQUIRE(rig.usb_key(mod, true));
-                rig.run_for(ms(10));
-            }
-            REQUIRE(rig.usb_key(use, true));
-            rig.run_for(ms(hold_ms));
-            rig.usb_key(use, false);
-            rig.run_for(ms(20));
-            if (mod)
-            {
-                rig.usb_key(mod, false);
-                rig.run_for(ms(10));
-            }
-        }
-        void keys(const std::string &text)
-        {
-            for (const char ch : text)
-            {
-                const auto [u, shift] = usage(ch);
-                if (!u)
-                    std::printf("  no key for '%c'\n", ch);
-                REQUIRE(u != 0);
-                press(u, shift ? SHIFT : 0);
-            }
-        }
-        void enter(const std::string &text, unsigned settle_ms = 300)
-        {
-            keys(text + "\r");
-            rig.run_for(ms(settle_ms));
-        }
-        /// OOBASIC at the shell's prompt: true at its first Ok on its own screen.
+        /// (oobasic#38) A key pressed and let go (main_screen::usb_tap), `mod` held round it.
+        void press(uint8_t use, uint8_t mod = 0) { main_screen::usb_tap(*this, use, mod); }
+        /// Text typed and read by the kernel (main_screen::usb_text): what it asks for may still be under way.
+        void keys(const std::string &text) { main_screen::usb_text(*this, text); }
+        /// A line typed and Enter, and OOBASIC done with it (main_screen::basic_line).
+        void enter(const std::string &text, unsigned limit_ms = 15000) { main_screen::basic_line(*this, text, limit_ms); }
+        /// OOBASIC at the shell's prompt: true at its first Ok on its own screen (until_row: OOBASIC asleep at it,
+        /// reading its keys), the key line then off.
         bool start()
         {
             main_screen::shell_command(*this, "OOBASIC");
             const bool ok = !until_row("Ok", 60000).empty();
-            rig.run_for(ms(100));
-            enter("KEY OFF", 100);
+            enter("KEY OFF");
             return ok;
         }
         /// A program typed (after NEW), the screen cleared and RUN: until a row holds `marker` (which the program
         /// makes, so the typed lines, cleared first, never match it), that row's text after the marker, or "".
         std::string run(const std::vector<std::string> &lines, const std::string &marker, unsigned limit_ms = 8000)
         {
-            enter("NEW", 150);
+            enter("NEW");
             for (const std::string &l : lines)
-                enter(l, 60);
-            enter("CLS", 150);
-            enter("RUN", 0);
+                enter(l);
+            enter("CLS");
+            keys("RUN\r");
             const std::string row = until_row(marker, limit_ms);
             const size_t at = row.find(marker);
             const std::string got = at == std::string::npos ? "" : row.substr(at + marker.size());
@@ -227,8 +190,8 @@ namespace
         /// A direct statement's reply: the screen cleared first, then `text` and Enter, until a row holds `want`.
         bool said(const std::string &text, const std::string &want, unsigned limit_ms = 3000)
         {
-            enter("CLS", 150);
-            enter(text, 0);
+            enter("CLS");
+            keys(text + "\r");
             return !until_row(want, limit_ms).empty();
         }
 
@@ -238,6 +201,22 @@ namespace
             auto *s = dynamic_cast<ooe::emu::DpSound *>(rig.dp_card(SOUND_MODULE));
             REQUIRE(s != nullptr);
             return s->firmware();
+        }
+        /// (oobasic#38) The sound card has carried out every command it was sent (its ring's tail up to its head, the
+        /// low bytes alone, as kernel_rig.h's video_card_idle) and no transfer is under way: what OOBASIC asked of it
+        /// is in its state. Looked at once the machine is quiet (basic_done), when the kernel isn't feeding it.
+        bool sound_idle()
+        {
+            const ooe::emu::DpCard *c = rig.dp_card(SOUND_MODULE);
+            REQUIRE(c != nullptr);
+            namespace dp = ooe::emu::dp;
+            return c->peek(dp::CMDHEAD) == c->peek(dp::CMDTAIL) && !(c->peek(dp::STATUS) & dp::ST_XFER);
+        }
+        /// A statement for the sound card typed (enter), then the card until it has carried it out (sound_idle).
+        void sound(const std::string &text)
+        {
+            enter(text);
+            REQUIRE(run_until(*this, [&] { return sound_idle(); }, 5000));
         }
         /// `source`'s samples for `span` ms: the left channel's rising zero crossings a second (its pitch), and its
         /// loudest sample in `peak`.
@@ -284,13 +263,13 @@ TEST(sound_plays_its_tone_on_the_card_and_sound_x_0_stops_it)
     REQUIRE(m.start());
     for (const unsigned hz : {440u, 880u})
     {
-        m.enter("SOUND " + std::to_string(hz) + ",91", 300); // (5 s)
+        m.sound("SOUND " + std::to_string(hz) + ",91"); // (5 s)
         CHECK(m.fw().music_state() == SoundFw::M_PLAYING);
         CHECK(m.fw().music_tone_on());
         const double got = m.pitch(SoundFw::SRC_MUSIC, 200);
         std::printf("  SOUND %u: the music source at %.1f Hz\n", hz, got);
         CHECK(std::fabs(got - hz) < hz * 0.005);
-        m.enter("SOUND 37,0", 100);
+        m.sound("SOUND 37,0");
         CHECK(!m.fw().music_tone_on());
         CHECK(m.fw().music_state() == SoundFw::M_STOPPED);
     }
@@ -305,13 +284,17 @@ TEST(beep_and_ctrl_g_sound_the_bell)
     for (const std::string how : {"BEEP", "PRINT CHR$(7);"})
     {
         m.keys(how + "\r");
+        // (oobasic#38) sampled from when the beep starts, not from the keys: the silence before it is no part of it
+        REQUIRE(run_until(m, [&] { return m.fw().beeping(); }, 5000));
         unsigned peak = 0;
         const double hz = m.pitch(SoundFw::SRC_BEEP, 150, &peak);
         std::printf("  %s: the beep source's loudest %u, at %.1f Hz\n", how.c_str(), peak, hz);
         CHECK(peak > 1000);
         CHECK(std::fabs(hz - 800) < 8);
         CHECK(m.fw().music_state() == SoundFw::M_STOPPED);
-        m.rig.run_for(ms(300));
+        // the bell over and OOBASIC at Ok again, before the next
+        REQUIRE(main_screen::basic_done(m));
+        REQUIRE(run_until(m, [&] { return !m.fw().beeping(); }, 5000));
     }
 }
 
@@ -329,7 +312,7 @@ TEST(play_mb_runs_in_the_background_and_play_n_counts)
               "P=", 6000);
     CHECK(got == " 5 4 3 2 1 0 0");
     CHECK(m.said("SOUND 37,0:PLAY \"MB L1 CDEF\":PRINT \"Q\"+\"=\";PLAY(0)", "Q= 4"));
-    m.enter("SOUND 37,0", 100);
+    m.sound("SOUND 37,0");
 }
 
 // Review C6 (1.x's thirty_two_mb_statements_queue_and_on_play_past_8_fires): 32 one-note PLAY "MB" statements all
@@ -369,12 +352,16 @@ TEST(on_play_fires_when_the_buffer_falls_to_n_minus_1)
     }
     for (const char *mode : {"MB", "MF"})
     {
+        // (oobasic#38) MB: on until the tune's end has trapped. MF: its end must not trap, a wait for nothing that
+        // no event ends, so a named span: half a second of TIMER (the machine's clock) for the trap poll to see it.
+        const bool mb = std::string(mode) == "MB";
         const std::string got = m.run({std::string("10 ON PLAY(1) GOSUB 100:PLAY ON:PLAY \"") + mode +
                                            " T255 L16 CDEF\"",
-                                       "20 IF PLAY(0)>0 THEN 20", "25 T!=TIMER", "26 IF TIMER-T!<.5 THEN 26",
+                                       "20 IF PLAY(0)>0 THEN 20", "25 T!=TIMER",
+                                       mb ? "26 IF N=0 THEN 26" : "26 IF TIMER-T!<.5 THEN 26",
                                        "30 PRINT \"Q\"+\"=\";N;Q:END", "100 N=N+1:Q=PLAY(0):RETURN"},
                                       "Q=", 5000);
-        CHECK(got == (std::string(mode) == "MB" ? " 1  0" : " 0  0"));
+        CHECK(got == (mb ? " 1  0" : " 0  0"));
     }
     CHECK(m.said("ON PLAY(33) GOSUB 10", "Illegal function call"));
 }
@@ -386,19 +373,22 @@ TEST(run_and_system_stop_the_music_and_give_the_card_back)
 {
     Dev m;
     REQUIRE(m.start());
-    m.enter("PLAY \"MB L1 CDEFG\"", 300);
+    m.sound("PLAY \"MB L1 CDEFG\"");
     CHECK(m.fw().music_state() == SoundFw::M_PLAYING);
-    m.enter("RUN", 300);
+    m.sound("RUN");
     CHECK(m.fw().music_state() == SoundFw::M_STOPPED);
-    m.enter("PLAY \"MB L1 CDEFG\"", 300);
+    m.sound("PLAY \"MB L1 CDEFG\"");
     CHECK(m.fw().music_state() == SoundFw::M_PLAYING);
     m.keys("SYSTEM\r");
     REQUIRE(main_screen::shell_prompt(m, 10000));
-    m.rig.run_for(ms(100));
+    // OOBASIC ended and what it sent the card carried out
+    REQUIRE(settle(m));
+    REQUIRE(run_until(m, [&] { return m.sound_idle(); }, 5000));
     CHECK(m.fw().music_state() == SoundFw::M_STOPPED);
     // OOBASIC again: the card is free for it (SND_OPEN not refused), so BEEP sounds the card's tone
     REQUIRE(m.start());
     m.keys("BEEP\r");
+    REQUIRE(run_until(m, [&] { return m.fw().beeping(); }, 5000));
     unsigned peak = 0;
     m.pitch(SoundFw::SRC_BEEP, 150, &peak);
     CHECK(peak > 1000);
@@ -426,23 +416,28 @@ TEST(stick_and_strig_read_the_game_port_and_on_strig_traps)
     const uint8_t pad[4] = {10, 200, 30, 255};
     for (unsigned i = 0; i < 4; ++i)
         m.usb().set_paddle(i, pad[i]);
-    m.rig.run_for(ms(50));
+    REQUIRE(keys_sent(m)); // (the card's report read)
     CHECK(m.said("PRINT \"S\"+\"=\";STICK(0);STICK(1);STICK(2);STICK(3)", "S= 10  200  30  255"));
-    m.enter("NEW", 150);
-    for (const char *l : {"10 ON STRIG(2) GOSUB 100:STRIG(2) ON", "20 A=STRIG(0):IF A=0 THEN 20",
-                          "30 B=STRIG(0):C=STRIG(1):M=N",
+    m.enter("NEW");
+    // (oobasic#38) The program says where it is, "G"+"O" when its trap is on, "A"+"1" past line 30, so each button
+    // changes when the program is where the case needs it, not after a time.
+    for (const char *l : {"10 ON STRIG(2) GOSUB 100:STRIG(2) ON:PRINT \"G\"+\"O\"", "20 A=STRIG(0):IF A=0 THEN 20",
+                          "30 B=STRIG(0):C=STRIG(1):M=N:PRINT \"A\"+\"1\"",
                           "40 IF STRIG(1) THEN 40", "50 IF N=0 THEN 50", "60 PRINT \"T\"+\"=\";A;B;C;M;N:END",
                           "100 N=N+1:RETURN"})
-        m.enter(l, 60);
-    m.enter("CLS", 150);
-    m.enter("RUN", 200);
+        m.enter(l);
+    m.enter("CLS");
+    m.keys("RUN\r");
+    REQUIRE(m.until_row("GO", 4000, false).size());
     m.usb().set_game_buttons(1); // A1 down
-    m.rig.run_for(ms(200));
+    REQUIRE(keys_sent(m));
+    REQUIRE(m.until_row("A1", 4000, false).size()); // (A1 still down at line 30)
     m.usb().set_game_buttons(0);
-    m.rig.run_for(ms(200));
+    REQUIRE(keys_sent(m));
     m.usb().set_game_buttons(4); // B1
-    m.rig.run_for(ms(100));
+    REQUIRE(keys_sent(m));
     m.usb().set_game_buttons(0);
+    REQUIRE(keys_sent(m));
     const std::string row = m.until_row("T=", 3000);
     CHECK(row == "T=-1  0 -1  0  1"); // (M 0: A1 latched STRIG(0) before B1 trapped STRIG(2))
 }
@@ -455,15 +450,16 @@ TEST(on_key_traps_the_function_and_cursor_keys_and_key_15)
 {
     Dev m;
     REQUIRE(m.start());
-    m.enter("NEW", 150);
+    m.enter("NEW");
     for (const char *l : {"10 ON KEY(1) GOSUB 100:KEY(1) ON:ON KEY(11) GOSUB 200:KEY(11) ON",
-                          "15 KEY 15,CHR$(&H40)+CHR$(25):ON KEY(15) GOSUB 300:KEY(15) ON",
+                          "15 KEY 15,CHR$(&H40)+CHR$(25):ON KEY(15) GOSUB 300:KEY(15) ON:PRINT \"G\"+\"O\"",
                           "20 A$=INKEY$:IF A$<>\"\" THEN K$=K$+A$", "30 IF RIGHT$(K$,1)<>\"9\" THEN 20",
                           "40 PRINT \"K\"+\"=\";N;M;O;K$:END", "100 N=N+1:RETURN", "200 M=M+1:RETURN",
                           "300 O=O+1:RETURN"})
-        m.enter(l, 60);
-    m.enter("CLS", 150);
-    m.enter("RUN", 300);
+        m.enter(l);
+    m.enter("CLS");
+    m.keys("RUN\r");
+    REQUIRE(m.until_row("GO", 4000, false).size()); // ((oobasic#38) the traps on: the keys after it)
     m.press(K_F1);
     m.press(K_UP);
     m.press(K_F9);         // "KEY "
@@ -505,14 +501,15 @@ TEST(com2_sends_receives_and_traps_and_com1_is_device_unavailable)
     m.com2().on_transmit([&sent](uint8_t b) { sent += static_cast<char>(b); });
     m.com2().set_cts(true);
     m.com2().set_dsr(true);
-    m.enter("NEW", 150);
+    m.enter("NEW");
+    // (oobasic#38) Line 46: on until the second byte is in, not for a time.
     for (const char *l : {"10 OPEN \"COM2:9600,N,8,1\" AS #1", "20 ON COM(2) GOSUB 100:COM(2) ON",
-                          "30 PRINT #1,\"HELLO\";", "40 IF N=0 THEN 40", "45 T!=TIMER", "46 IF TIMER-T!<.3 THEN 46",
+                          "30 PRINT #1,\"HELLO\";", "40 IF N=0 THEN 40", "46 IF LOC(1)<2 THEN 46",
                           "50 L=LOC(1):A$=INPUT$(L,#1)", "60 PRINT \"C\"+\"=\";SGN(N);L;A$;LOC(1):CLOSE:END",
                           "100 N=N+1:RETURN"})
-        m.enter(l, 60);
-    m.enter("CLS", 150);
-    m.enter("RUN", 0);
+        m.enter(l);
+    m.enter("CLS");
+    m.keys("RUN\r");
     for (unsigned t = 0; t < 3000 && sent.size() < 5; t += 10)
         m.rig.run_for(ms(10));
     CHECK(sent == "HELLO");
@@ -530,7 +527,7 @@ TEST(com2_sends_receives_and_traps_and_com1_is_device_unavailable)
     std::printf("  2400,E,7,2: divisor %u, LCR %02X\n", m.com2().divisor(), m.com2().lcr());
     CHECK(m.com2().divisor() == 48);
     CHECK(m.com2().lcr() == 0x1E);
-    m.enter("CLOSE", 100);
+    m.enter("CLOSE");
 }
 
 // 2.x's (the owner's answer 9): no printer under OODOS 2.x: LPRINT, LLIST and OPEN "LPT1:" are Device unavailable.
@@ -540,7 +537,7 @@ TEST(lprint_llist_and_lpt1_are_device_unavailable)
     Dev m;
     REQUIRE(m.start());
     CHECK(m.said("LPRINT 1", "Device unavailable"));
-    m.enter("10 REM", 60);
+    m.enter("10 REM");
     CHECK(m.said("LLIST", "Device unavailable"));
     CHECK(m.said("OPEN \"LPT1:\" FOR OUTPUT AS #1", "Device unavailable"));
 }

@@ -44,22 +44,6 @@ namespace
     const std::string GWCARD = OOBASIC_CARD;
     const std::string GFX = OOBASIC_GFX;
 
-    constexpr uint8_t SHIFT = 0xE1;
-
-    /// A character's key on a US keyboard: its usage and whether it needs Shift; 0 none (test_screen's).
-    std::pair<uint8_t, bool> usage(char ch)
-    {
-        static const std::string pairs = "1!2@3#4$5%6^7&8*9(0)\r\r\x1b\x1b\b\b\t\t  -_=+[{]}\\|~~;:'\"`~,<.>/?";
-        if (ch >= 'a' && ch <= 'z')
-            return {static_cast<uint8_t>(0x04 + ch - 'a'), false};
-        if (ch >= 'A' && ch <= 'Z')
-            return {static_cast<uint8_t>(0x04 + ch - 'A'), true};
-        for (size_t i = 0; i < pairs.size(); ++i)
-            if (pairs[i] == ch && i / 2 != 0x32 - 0x1E)
-                return {static_cast<uint8_t>(0x1E + i / 2), (i & 1) != 0};
-        return {0, false};
-    }
-
     std::string text_of(const std::string &path)
     {
         std::ifstream f(path, std::ios::binary);
@@ -184,65 +168,42 @@ namespace
                     return i;
             return -1;
         }
-        void press(uint8_t use, uint8_t mod = 0)
-        {
-            if (mod)
-            {
-                REQUIRE(rig.usb_key(mod, true));
-                rig.run_for(ms(8));
-            }
-            REQUIRE(rig.usb_key(use, true));
-            rig.run_for(ms(12));
-            rig.usb_key(use, false);
-            rig.run_for(ms(12));
-            if (mod)
-            {
-                rig.usb_key(mod, false);
-                rig.run_for(ms(8));
-            }
-        }
-        void keys(const std::string &text)
-        {
-            for (const char ch : text)
-            {
-                const auto [u, shift] = usage(ch);
-                if (!u)
-                    std::printf("  no key for '%c'\n", ch);
-                REQUIRE(u != 0);
-                press(u, shift ? SHIFT : 0);
-            }
-        }
-        void enter(const std::string &text, unsigned settle_ms = 300)
-        {
-            keys(text + "\r");
-            rig.run_for(ms(settle_ms));
-        }
+        /// (oobasic#38) A key pressed and let go (main_screen::usb_tap), `mod` held round it.
+        void press(uint8_t use, uint8_t mod = 0) { main_screen::usb_tap(*this, use, mod); }
+        /// Text typed and read by the kernel (main_screen::usb_text): what it asks for may still be under way.
+        void keys(const std::string &text) { main_screen::usb_text(*this, text); }
+        /// A line typed and Enter, and OOBASIC done with it, the card holding what it drew (main_screen::basic_line).
+        void enter(const std::string &text, unsigned limit_ms = 15000) { main_screen::basic_line(*this, text, limit_ms); }
+        /// OOBASIC typed at the main screen's shell: its first Ok's row (or -1), OOBASIC then asleep at it, reading
+        /// its keys (main_screen::basic_done).
         int start()
         {
             main_screen::shell_command(*this, "OOBASIC");
             const int ok = until_row("Ok", 60000);
-            rig.run_for(ms(100));
+            REQUIRE(main_screen::basic_done(*this));
             return ok;
         }
         /// NAME's lines typed (NEW first, the key line off), then RUN, until Ok (or `fin`, for a program that leaves
         /// its last statement to the test).
         bool run_program(const std::string &name, unsigned limit_ms = 60000)
         {
-            enter("NEW", 200);
-            enter("KEY OFF:CLS", 200);
+            enter("NEW");
+            enter("KEY OFF:CLS");
             for (const std::string &l : program(name))
-                enter(l, 60);
+                enter(l);
             keys("CLS:RUN\r"); // (one line: no Ok on the screen till the program's)
-            rig.run_for(ms(300));
+            // (oobasic#38) the run over, OOBASIC at its Ok: the Ok looked for is the run's, never the one before CLS
+            if (!main_screen::basic_done(*this, limit_ms))
+                return false;
             return until_row("Ok", limit_ms) >= 0;
         }
         /// `stmt` typed, then run until the text shows FIN (the statement ends PRINT CHR$(70)+"IN", so the line typed
-        /// never matches).
+        /// never matches), OOBASIC then done with it.
         bool run_fin(const std::string &stmt, unsigned limit_ms = 60000)
         {
-            enter("CLS 2", 200);
-            enter(stmt + ":PRINT CHR$(70)+\"IN\"", 200);
-            return until_row("FIN", limit_ms) >= 0;
+            enter("CLS 2");
+            keys(stmt + ":PRINT CHR$(70)+\"IN\"\r");
+            return until_row("FIN", limit_ms) >= 0 && main_screen::basic_done(*this, limit_ms);
         }
     };
 
@@ -403,7 +364,7 @@ TEST(text_is_over_the_graphics)
 {
     Gfx m;
     REQUIRE(m.start() > 0);
-    m.enter("SCREEN 1:LINE (0,0)-(319,199),2,BF:LOCATE 10,5:PRINT \"HI\"", 2000);
+    m.enter("SCREEN 1:LINE (0,0)-(319,199),2,BF:LOCATE 10,5:PRINT \"HI\"");
     constexpr unsigned both = DpVideo::DISPLAY | DpVideo::LAYER0_ON | DpVideo::LAYER1_ON;
     CHECK((m.reg(DpVideo::CTRL) & both) == both);
     CHECK(m.l0(DpVideo::CONFIG) == 0x22);
@@ -416,7 +377,7 @@ TEST(text_is_over_the_graphics)
     CHECK(Pic(m).at(36, 75) == 2);
     CHECK(Pic(m).at(44, 79) == 2);
     CHECK(m.line(24).rfind("1LIST", 0) == 0);
-    m.enter("SCREEN 2:LINE (0,0)-(639,199),1,BF:LOCATE 10,5:PRINT \"HI\"", 2000);
+    m.enter("SCREEN 2:LINE (0,0)-(639,199),1,BF:LOCATE 10,5:PRINT \"HI\"");
     CHECK((m.reg(DpVideo::CTRL) & both) == both);
     CHECK(m.l0(DpVideo::CONFIG) == 0x05);
     CHECK(m.l1(DpVideo::CONFIG) == 0x80);
@@ -441,43 +402,43 @@ TEST(screen_modes_switch_and_come_back_and_free_their_surfaces)
     REQUIRE(m.start() > 0);
     const unsigned text0 = m.l0w(DpVideo::MAP);
     m.enter("10 PRINT \"KEPT\"");
-    m.enter("SCREEN 1:PSET (5,5),3", 800);
+    m.enter("SCREEN 1:PSET (5,5),3");
     CHECK(m.l0(DpVideo::CONFIG) == 0x22);
     CHECK(m.columns() == 40u);
     CHECK(Pic(m).at(5, 5) == 3);
     const unsigned s1 = m.l0w(DpVideo::MAP), t1 = m.l0w(DpVideo::TILE);
-    m.enter("SCREEN 2:PSET (5,5)", 800);
+    m.enter("SCREEN 2:PSET (5,5)");
     CHECK(m.l0(DpVideo::CONFIG) == 0x05);
     CHECK(m.columns() == 80u);
     CHECK(Pic(m).at(5, 5) == 1);
     const unsigned s2 = m.l0w(DpVideo::MAP); // SCREEN 1's map and tiles freed (a handle free again, or SCREEN 2's)
     CHECK(s1 == s2 || m.surf(s1, 0, 1).empty());
     CHECK(t1 == s2 || m.surf(t1, 0, 1).empty());
-    m.enter("SCREEN 1", 800);
+    m.enter("SCREEN 1");
     CHECK(Pic(m).at(5, 5) == 0);
-    m.enter("PSET (6,6),2:WIDTH 40", 600);
+    m.enter("PSET (6,6),2:WIDTH 40");
     CHECK(Pic(m).at(6, 6) == 2);
-    m.enter("WIDTH 80", 800);
+    m.enter("WIDTH 80");
     CHECK(m.l0(DpVideo::CONFIG) == 0x05);
-    m.enter("WIDTH 40", 800);
+    m.enter("WIDTH 40");
     CHECK(m.l0(DpVideo::CONFIG) == 0x22);
-    m.enter("SCREEN 1,,1", 400);
+    m.enter("SCREEN 1,,1");
     CHECK(m.last_row("Illegal function call") >= 0);
     for (int round = 0; round < 4; ++round)
         for (const char *n : {"2", "10", "12", "11", "13"})
-            m.enter(std::string("SCREEN ") + n, 1500);
+            m.enter(std::string("SCREEN ") + n);
     CHECK((m.l0(DpVideo::CONFIG) & 7) == DpVideo::BITMAP640);
     const unsigned s13 = m.l0w(DpVideo::MAP);
     CHECK(m.surf(s13, 0, 1).size() == 1u);
-    m.enter("SCREEN 0", 800);
+    m.enter("SCREEN 0");
     CHECK((m.reg(DpVideo::CTRL) & DpVideo::LAYER1_ON) == 0);
     CHECK(m.l0(DpVideo::CONFIG) == 0x80); // (80 columns, as SCREEN 13 left it)
     CHECK(m.surf(s13, 0, 1).empty());
     CHECK(m.pentry(1) == 0x000Au);
     CHECK(m.pentry(15) == 0x0FFFu);
-    m.enter("LIST", 1000);
+    m.enter("LIST");
     CHECK(m.last_row("10 PRINT \"KEPT\"") >= 0);
-    m.enter("WIDTH 40", 1000);
+    m.enter("WIDTH 40");
     CHECK(m.l0(DpVideo::CONFIG) == 0x81);
     CHECK(m.l0w(DpVideo::MAP) == text0); // SCREEN 0's page 0 again
 }
@@ -492,7 +453,7 @@ TEST(color_on_a_graphics_screen)
 {
     Gfx m;
     REQUIRE(m.start() > 0);
-    m.enter("SCREEN 1", 800);
+    m.enter("SCREEN 1");
     CHECK(m.pentry(0) == 0x0000u);
     CHECK(m.pentry(17) == 0x00A0u);
     CHECK(m.pentry(18) == 0x0A00u);
@@ -501,18 +462,18 @@ TEST(color_on_a_graphics_screen)
     CHECK(m.pentry(34) == 0x0A0Au);
     CHECK(m.pentry(35) == 0x0AAAu);
     CHECK(m.pentry(49) == 0x0FFFu);
-    m.enter("COLOR 1,0", 400);
+    m.enter("COLOR 1,0");
     CHECK(m.pentry(0) == 0x000Au);
     CHECK(m.l0(DpVideo::PALOFS) == 1);
     CHECK(m.l1(DpVideo::PALOFS) == 1);
-    m.enter("COLOR ,1", 400);
+    m.enter("COLOR ,1");
     CHECK(m.l0(DpVideo::PALOFS) == 2);
     CHECK(m.l1(DpVideo::PALOFS) == 2);
-    m.enter("COLOR 15", 400);
+    m.enter("COLOR 15");
     CHECK(m.pentry(0) == 0x0FFFu);
-    m.enter("CLS:COLOR 1,1,1", 400);
+    m.enter("CLS:COLOR 1,1,1");
     CHECK(m.last_row("Illegal function call") == 0);
-    m.enter("SCREEN 10", 1500);
+    m.enter("SCREEN 10");
     auto level = [](unsigned v, unsigned n) { return (v * 15 + n / 2) / n; };
     unsigned bad = 0;
     for (unsigned e = 16; e < 256; ++e)
@@ -524,7 +485,7 @@ TEST(color_on_a_graphics_screen)
     }
     CHECK(bad == 0u);
     CHECK(m.pentry(255) == 0x0FFFu);
-    m.enter("SCREEN 0", 800);
+    m.enter("SCREEN 0");
     CHECK(m.pentry(0) == 0x0000u);
     CHECK(m.pentry(1) == 0x000Au);
     CHECK(m.pentry(14) == 0x0FF5u);
@@ -713,8 +674,7 @@ TEST(def_seg_reaches_the_graphics_pages)
     Gfx m;
     REQUIRE(m.start() > 0);
     m.enter("KEY OFF:SCREEN 1:DEF SEG=&HB800:POKE 0,&HE4:POKE &H2000+81,&HC0:PSET (319,199),2:POKE &H1F40,77:"
-            "LOCATE 5,1:PRINT PEEK(&H3F3F);PEEK(&H1F40);PEEK(0)",
-            2000);
+            "LOCATE 5,1:PRINT PEEK(&H3F3F);PEEK(&H1F40);PEEK(0)");
     {
         const Pic p(m);
         CHECK(p.at(0, 0) == 3);
@@ -724,9 +684,9 @@ TEST(def_seg_reaches_the_graphics_pages)
         CHECK(p.at(4, 3) == 3); // the odd rows' byte 81: row 3's x 4-7
     }
     CHECK(m.line(4) == " 2  77  228");
-    m.enter("CLS:A=PEEK(&H4000)", 600);
+    m.enter("CLS:A=PEEK(&H4000)");
     CHECK(m.until_row("Illegal function call", 500) >= 0);
-    m.enter("SCREEN 2:CLS:POKE 80,&H81:LOCATE 5,1:PSET (639,199):PRINT PEEK(&H3F3F);PEEK(&H1F40)", 2000);
+    m.enter("SCREEN 2:CLS:POKE 80,&H81:LOCATE 5,1:PSET (639,199):PRINT PEEK(&H3F3F);PEEK(&H1F40)");
     {
         const Pic p(m);
         CHECK(p.at(0, 2) == 1);
@@ -738,19 +698,19 @@ TEST(def_seg_reaches_the_graphics_pages)
         const std::vector<uint8_t> b = m.surf(m.l0w(DpVideo::MAP), k, 1);
         return b.empty() ? -1 : int{b[0]};
     };
-    m.enter("SCREEN 10:DEF SEG=&H8000:POKE 0,7:POKE 61439,200:PSET (1,0),9:LOCATE 5,1:PRINT PEEK(1);PEEK(61439)", 2000);
+    m.enter("SCREEN 10:DEF SEG=&H8000:POKE 0,7:POKE 61439,200:PSET (1,0),9:LOCATE 5,1:PRINT PEEK(1);PEEK(61439)");
     CHECK(lin(0) == 7);
     CHECK(lin(61439) == 200);
     CHECK(m.line(4) == " 9  200");
-    m.enter("CLS:POKE 61440,1", 600);
+    m.enter("CLS:POKE 61440,1");
     CHECK(m.until_row("Illegal function call", 500) >= 0);
-    m.enter("SCREEN 12:POKE 0,&HFF:POKE 38399,&H81:PSET (8,0):LOCATE 5,1:PRINT PEEK(1);PEEK(38399)", 2000);
+    m.enter("SCREEN 12:POKE 0,&HFF:POKE 38399,&H81:PSET (8,0):LOCATE 5,1:PRINT PEEK(1);PEEK(38399)");
     CHECK(lin(0) == 0xFF);
     CHECK(lin(38399) == 0x81);
     CHECK(m.line(4) == " 128  129");
-    m.enter("CLS:A=PEEK(38400)", 600);
+    m.enter("CLS:A=PEEK(38400)");
     CHECK(m.until_row("Illegal function call", 500) >= 0);
-    m.enter("SCREEN 13:POKE 640,33:POKE 65535,200:PSET (1,0),77:LOCATE 5,1:PRINT PEEK(1);POINT(0,1);POINT(255,102)", 3000);
+    m.enter("SCREEN 13:POKE 640,33:POKE 65535,200:PSET (1,0),77:LOCATE 5,1:PRINT PEEK(1);POINT(0,1);POINT(255,102)");
     CHECK(lin(640) == 33);
     CHECK(lin(65535) == 200);
     CHECK(m.line(4) == " 77  33  200");
@@ -766,15 +726,15 @@ TEST(bsave_and_bload_round_trip_the_workspace)
 {
     Gfx m(true);
     REQUIRE(m.start() > 0);
-    m.enter("NEW", 200);
+    m.enter("NEW");
     for (const std::string l : {"10 DEFINT A-Z:DIM A(99),B(120):FOR I=0 TO 99:A(I)=I*7-300:NEXT:B(100)=-1",
                                 "20 DEF SEG:BSAVE \"GW:ARR.BIN\",VARPTR(A(0)),200",
                                 "30 FOR I=0 TO 99:A(I)=0:NEXT:BLOAD \"GW:ARR.BIN\"",
                                 "40 BLOAD \"GW:ARR.BIN\",VARPTR(B(0))",
                                 "50 N=0:FOR I=0 TO 99:IF A(I)<>I*7-300 OR B(I)<>A(I) THEN N=N+1",
                                 "60 NEXT:PRINT \"BAD\";N;A(99);B(99);B(100);\"END\""})
-        m.enter(l, 100);
-    m.enter("CLS:RUN", 300);
+        m.enter(l);
+    m.enter("CLS:RUN", 20000);
     const int at = m.until_row("END", 20000); // (the line whole: "BAD" alone may be on the screen before the rest)
     CHECK(at >= 0);
     if (at >= 0)
@@ -784,7 +744,7 @@ TEST(bsave_and_bload_round_trip_the_workspace)
             std::printf("  the line: '%s'\n", got.c_str());
         CHECK(got == "BAD 0  393  393 -1 END");
     }
-    m.enter("CLS:DEF SEG=&H9000:BSAVE \"GW:X\",0,10", 1000);
+    m.enter("CLS:DEF SEG=&H9000:BSAVE \"GW:X\",0,10");
     CHECK(m.until_row("Illegal function call", 1000) >= 0);
 }
 
@@ -802,7 +762,7 @@ TEST(bsave_and_bload_the_screen_pages)
     // Each line ends by printing its tag ("D 1" from PRINT "D";1, which the line's echo doesn't hold), waited for: a
     // file's records go to the card one by one, seconds a page.
     auto run = [&](const std::string &line, int tag, unsigned limit_ms = 60000) {
-        m.enter(line + ":PRINT \"D\";" + std::to_string(tag), 10);
+        m.enter(line + ":PRINT \"D\";" + std::to_string(tag), limit_ms);
         return m.until_row("D " + std::to_string(tag), limit_ms) >= 0;
     };
     REQUIRE(run("KEY OFF:CLS:COLOR 14,1:PRINT \"SAVED TEXT\":COLOR 7,0:DEF SEG=&HB800:BSAVE \"GW:T.SCR\",0,4000:CLS",
@@ -816,7 +776,7 @@ TEST(bsave_and_bload_the_screen_pages)
     REQUIRE(run("CLS:POKE &H1F41,0:BLOAD \"GW:C.PIC\",0:LOCATE 2,1:PRINT PEEK(&H1F41)", 4));
     CHECK(Pic(m).snap(320, 200) == c1);
     CHECK(m.line(1) == " 99");
-    m.enter("CLS:BSAVE \"GW:X\",&H3FFF,2", 10);
+    m.enter("CLS:BSAVE \"GW:X\",&H3FFF,2");
     CHECK(m.until_row("Illegal function call", 4000) >= 0);
     REQUIRE(run("SCREEN 13:FOR I=0 TO 101:LINE (0,I)-(639,I),I+1:NEXT:CIRCLE (320,50),30,250:LOCATE 2,1:"
                 "PRINT CHR$(84)+\"XQ\":DEF SEG=&H8000:BSAVE \"GW:P13\",0,&HFFFF:LOCATE 20,1",

@@ -9,7 +9,7 @@
  * then on its text is read from the
  * card, layer 0's MAP surface (the handle its registers name, by the card's memory: a character and an attribute a
  * cell, 30 rows), and its keys are pressed on the USB card, as a user presses them (Shift added for the
- * punctuation by this suite's own helper). The cases are T3's: 1.x's emulator suite for the screen
+ * punctuation by the test API's type_usb). The cases are T3's: 1.x's emulator suite for the screen
  * (6502's emulator/test/host/test_gwbasic_screen.cpp), each re-expressed against the 2.x rig, what it checks and
  * why kept; the timed ones and the graphics' are left out (the plan's T3: cycles are measurements, never guards;
  * graphics are GW4's). And T2's programs on the screen: a sample of test/programs typed on the USB
@@ -154,48 +154,23 @@ namespace
                     return i;
             return -1;
         }
-        /// A key pressed and let go on the USB keyboard, a modifier held round it (0 none).
-        void press(uint8_t use, uint8_t mod = 0, unsigned hold_ms = 20)
-        {
-            if (mod)
-            {
-                REQUIRE(rig.usb_key(mod, true));
-                rig.run_for(ms(10));
-            }
-            REQUIRE(rig.usb_key(use, true));
-            rig.run_for(ms(hold_ms));
-            rig.usb_key(use, false);
-            rig.run_for(ms(20));
-            if (mod)
-            {
-                rig.usb_key(mod, false);
-                rig.run_for(ms(10));
-            }
-        }
-        /// Text typed on the USB keyboard, a key at a time, Shift added where a character needs it.
-        void keys(const std::string &text)
-        {
-            for (const char ch : text)
-            {
-                const auto [u, shift] = usage(ch);
-                if (!u)
-                    std::printf("  no key for '%c'\n", ch);
-                REQUIRE(u != 0);
-                press(u, shift ? SHIFT : 0);
-            }
-        }
-        /// A line typed and Enter, then the screen left to settle.
-        void enter(const std::string &text, unsigned settle_ms = 300)
-        {
-            keys(text + "\r");
-            rig.run_for(ms(settle_ms));
-        }
-        /// OOBASIC typed at the main screen's shell: until its first Ok on its own screen, that row (or -1).
+        /// (oobasic#38) A key pressed and let go on the USB keyboard, a modifier held round it (0 none), each change
+        /// read by the kernel (main_screen::usb_tap): what the key asks for may still be under way.
+        void press(uint8_t use, uint8_t mod = 0) { main_screen::usb_tap(*this, use, mod); }
+        /// Text typed on the USB keyboard and read by the kernel (main_screen::usb_text): what it asks for may still
+        /// be under way.
+        void keys(const std::string &text) { main_screen::usb_text(*this, text); }
+        /// OOBASIC done with what it was given, the card holding what it drew (main_screen::basic_done), REQUIREd.
+        void done(unsigned limit_ms = 15000) { REQUIRE(main_screen::basic_done(*this, limit_ms)); }
+        /// A line typed and Enter, and OOBASIC done with it (main_screen::basic_line).
+        void enter(const std::string &text, unsigned limit_ms = 15000) { main_screen::basic_line(*this, text, limit_ms); }
+        /// OOBASIC typed at the main screen's shell: until its first Ok on its own screen, that row (or -1), OOBASIC
+        /// then asleep at it, reading its keys (done()).
         int start(const std::string &args = "")
         {
             main_screen::shell_command(*this, "OOBASIC" + (args.empty() ? "" : " " + args));
             const int ok = until_row("Ok", 60000);
-            rig.run_for(ms(100));
+            done();
             return ok;
         }
     };
@@ -252,19 +227,19 @@ TEST(keys_come_from_the_queue_once_each)
     Scr m;
     REQUIRE(m.start() > 0);
     m.enter("10 K$=\"\":FOR I=1 TO 400:K$=K$+INKEY$:NEXT:PRINT CHR$(91);K$;CHR$(93)");
-    m.keys("RUN\r");
-    m.rig.run_for(ms(100));
+    m.keys("RUN\r"); // (RUN read: the keys below while the program reads INKEY$)
     for (const uint8_t u : {uint8_t{0x1E}, uint8_t{0x1F}, uint8_t{0x20}}) // 1 2 3
     {
         m.rig.usb_key(u, true);
         m.rig.usb_key(u, false);
     }
     const int at = m.until_row("[", 8000);
+    m.done(); // ((oobasic#38) the program ended: its line whole)
     CHECK(at > 0);
     if (at > 0)
         CHECK(m.line(static_cast<unsigned>(at)) == "[123]");
     m.enter("20 PRINT 6*7");
-    m.enter("RUN 20", 600);
+    m.enter("RUN 20");
     CHECK(m.until_row(" 42") > 0);
 }
 
@@ -284,7 +259,7 @@ TEST(system_gives_the_display_and_the_keyboard_back)
     m.seen = 0;
     m.keys("SYSTEM\r");
     REQUIRE(main_screen::shell_prompt(m, 10000));
-    m.rig.run_for(ms(300));
+    m.done(); // ((oobasic#38) OOBASIC ended, the kernel and the card done with its screen)
     CHECK(m.map_handle() == console);
     const std::vector<std::string> ver = main_screen::shell_line(m, "VER"); // the shell reads the USB keyboard again
     CHECK((!ver.empty() && ver[0].compare(0, 5, "OODOS") == 0));
@@ -298,7 +273,7 @@ TEST(a_scroll_keeps_every_line)
 {
     Scr m;
     REQUIRE(m.start() > 0);
-    m.enter("FOR I=1 TO 40:PRINT I:NEXT", 1500);
+    m.enter("FOR I=1 TO 40:PRINT I:NEXT");
     const int ok = m.until_row("Ok");
     CHECK(ok == 22);
     for (int row = 21, n = 40; row >= 0; --row, --n)
@@ -318,10 +293,10 @@ TEST(ctrl_c_breaks_a_running_program)
     REQUIRE(m.start() > 0);
     m.rig.take_output();
     m.enter("10 GOTO 10");
-    m.keys("RUN\r");
-    m.rig.run_for(ms(300));
+    m.keys("RUN\r"); // (RUN read: ^C after it)
     m.press(0x06, CTRL);
     const int at = m.until_row("Break in 10");
+    m.done();
     CHECK(at > 0);
     if (at > 0)
         CHECK(m.line(static_cast<unsigned>(at + 1)) == "Ok");
@@ -341,7 +316,7 @@ TEST(a_typed_line_is_read_back_from_the_cells)
     m.keys("PRINT \"AX");
     m.press(K_BS);
     m.keys("B\"\r");
-    m.rig.run_for(ms(300));
+    m.done();
     CHECK(m.line(static_cast<unsigned>(ok + 1)) == "PRINT \"AB\"");
     CHECK(m.line(static_cast<unsigned>(ok + 2)) == "AB");
     CHECK(m.line(static_cast<unsigned>(ok + 3)) == "Ok");
@@ -359,7 +334,7 @@ TEST(the_editor_changes_a_listed_line_in_place)
     m.enter("30 PRINT \"SIX\"");
     for (int i = 0; i < 12; ++i) // enough lines to scroll while listing
         m.enter("PRINT");
-    m.enter("LIST", 600);
+    m.enter("LIST");
     const int r20 = m.last_row("20 PRINT \"TWO\""), ok = m.last_row("Ok");
     REQUIRE(r20 > 0);
     REQUIRE(ok > r20);
@@ -372,14 +347,15 @@ TEST(the_editor_changes_a_listed_line_in_place)
     m.keys("VEN");
     m.press(K_DEL);
     m.keys("\r");
-    m.rig.run_for(ms(300));
+    m.done();
     CHECK(m.line(static_cast<unsigned>(r20)) == "20 PRINT \"SEVEN\"");
     m.press(0x0F, CTRL); // ^L: the screen cleared
-    m.enter("LIST", 600);
+    m.done();
+    m.enter("LIST");
     CHECK(m.last_row("10 PRINT \"ONE\"") > 0);
     CHECK(m.last_row("20 PRINT \"SEVEN\"") > 0);
     CHECK(m.last_row("30 PRINT \"SIX\"") > 0);
-    m.enter("RUN", 600);
+    m.enter("RUN");
     const int seven = m.last_row("SEVEN");
     CHECK(seven > 0 && m.line(static_cast<unsigned>(seven)) == "SEVEN");
     CHECK(seven > 0 && m.line(static_cast<unsigned>(seven - 1)) == "ONE");
@@ -393,9 +369,10 @@ TEST(a_logical_line_spans_two_rows)
     const int ok = m.start();
     REQUIRE(ok > 0);
     m.keys("10 A$=\"" + std::string(90, 'B') + "\"");
+    m.done();
     CHECK(m.line(static_cast<unsigned>(ok + 2)) == std::string(17, 'B') + "\"");
     m.keys("\r");
-    m.rig.run_for(ms(300));
+    m.done();
     m.enter("RUN");
     m.enter("PRINT LEN(A$);RIGHT$(A$,3)");
     CHECK(m.until_row(" 90 BBB") > 0);
@@ -412,23 +389,25 @@ TEST(inkey_gives_the_pcs_two_byte_codes_and_a_held_key_repeats)
     m.enter("KEY 1,\"\"");
     m.enter("10 A$=INKEY$:IF A$=\"\" THEN 10");
     m.enter("20 PRINT CHR$(91);LEN(A$);ASC(A$);ASC(RIGHT$(A$,1)):GOTO 10");
-    m.keys("RUN\r");
-    m.rig.run_for(ms(200));
+    m.keys("RUN\r"); // (RUN read: the program's INKEY$ has the keys after it)
     const std::vector<std::pair<uint8_t, std::string>> want = {
         {K_UP, "[ 2  0  72"}, {K_F1, "[ 2  0  59"}, {K_HOME, "[ 2  0  71"}, {K_DEL, "[ 2  0  83"}};
     for (const auto &[k, text] : want)
     {
         m.press(k);
-        m.rig.run_for(ms(150));
+        m.until_row(text); // ((oobasic#38) its row printed; the program runs on, so never quiet)
         const int at = m.last_row("[ ");
         CHECK(at >= 0 && m.line(static_cast<unsigned>(at)) == text);
     }
     m.press(0x06, CTRL);
-    m.rig.run_for(ms(200));
+    m.done();
     m.enter("30 K$=\"\":FOR I=1 TO 3000:K$=K$+INKEY$:NEXT:PRINT CHR$(93);LEN(K$)");
-    m.keys("RUN 30\r");
-    m.rig.run_for(ms(50));
-    m.press(0x04, 0, 1000); // A, held a second
+    m.keys("RUN 30\r"); // (RUN read: the loop reads INKEY$ while A is held)
+    // A, held a second: the card's repeat over time is the subject, so a time
+    REQUIRE(m.rig.usb_key(0x04, true));
+    m.rig.run_for(ms(1000));
+    REQUIRE(m.rig.usb_key(0x04, false));
+    REQUIRE(keys_sent(m));
     const int at = m.until_row("] ", 30000);
     REQUIRE(at > 0);
     const long n = std::strtol(m.line(static_cast<unsigned>(at)).c_str() + 1, nullptr, 10);
@@ -449,17 +428,17 @@ TEST(auto_and_edit_on_the_screen)
     CHECK(m.line(static_cast<unsigned>(e - 1)) == "EDIT 10");
     CHECK((m.attr(static_cast<unsigned>(e), 0) & 0x80) == 0x80);
     m.keys("\r");
-    m.rig.run_for(ms(300));
+    m.done();
     m.enter("AUTO");
     CHECK(m.last_row("10*") >= 0);
     m.keys("\r");
-    m.rig.run_for(ms(300));
+    m.done();
     CHECK(m.last_row("20") >= 0);
     m.enter("PRINT 2");
     CHECK(m.last_row("30") >= 0);
     m.press(0x06, CTRL);
-    m.rig.run_for(ms(300));
-    m.enter("LIST", 600);
+    m.done();
+    m.enter("LIST");
     CHECK(m.last_row("10 PRINT 1+1") > 0);
     CHECK(m.last_row("20 PRINT 2") > 0);
 }
@@ -471,18 +450,18 @@ TEST(locate_csrlin_and_pos)
 {
     Scr m;
     REQUIRE(m.start() > 0);
-    m.enter("CLS:LOCATE 5,10:PRINT \"X\";:A=CSRLIN:B=POS(0):LOCATE 12,1:PRINT A;B", 400);
+    m.enter("CLS:LOCATE 5,10:PRINT \"X\";:A=CSRLIN:B=POS(0):LOCATE 12,1:PRINT A;B");
     CHECK(m.row_at(4).substr(9, 1) == "X");
     CHECK(m.line(11) == " 5  11");
-    m.enter("CLS:LOCATE 3,1:PRINT STRING$(80,\"A\");:A=CSRLIN:LOCATE 12,1:PRINT A", 400);
+    m.enter("CLS:LOCATE 3,1:PRINT STRING$(80,\"A\");:A=CSRLIN:LOCATE 12,1:PRINT A");
     CHECK(m.line(11) == " 4");
     for (const char *bad : {"LOCATE 0", "LOCATE 26", "LOCATE 26,\"A\"", "LOCATE ,81"})
     {
-        m.enter(std::string("CLS:") + bad, 300);
+        m.enter(std::string("CLS:") + bad);
         CHECK(m.until_row("Illegal function call") >= 0);
         CHECK(m.last_row("Type mismatch") < 0);
     }
-    m.enter("KEY OFF:CLS:LOCATE 25,1:PRINT \"Z\";:LOCATE 10,1", 300);
+    m.enter("KEY OFF:CLS:LOCATE 25,1:PRINT \"Z\";:LOCATE 10,1");
     CHECK(m.line(24) == "Z");
     CHECK(m.last_row("Illegal") < 0);
 }
@@ -495,12 +474,12 @@ TEST(color_and_cls)
 {
     Scr m;
     REQUIRE(m.start() > 0);
-    m.enter("CLS:COLOR 14,1:PRINT \"Y\";:COLOR 30,1:PRINT \"B\";:COLOR 7,0", 300);
+    m.enter("CLS:COLOR 14,1:PRINT \"Y\";:COLOR 30,1:PRINT \"B\";:COLOR 7,0");
     CHECK(m.attr(0, 0) == 0x1E);
     CHECK(m.attr(0, 1) == 0x9E);
     m.enter("COLOR ,,4");
     CHECK(m.card().peek(DpVideo::BORDER) == 4);
-    m.enter("COLOR 7,2:CLS", 300);
+    m.enter("COLOR 7,2:CLS");
     bool all = true;
     for (unsigned row = 1; row < 24; ++row)
         for (unsigned c = row == 1 ? 1 : 0; c < 80; ++c)
@@ -508,7 +487,7 @@ TEST(color_and_cls)
     CHECK(all);
     CHECK(m.line(24) == KEYLINE);
     CHECK(m.line(0) == "Ok");
-    m.enter("COLOR 7,0:CLS:COLOR 47,9,20:PRINT \"A\";:COLOR 7,0", 300);
+    m.enter("COLOR 7,0:CLS:COLOR 47,9,20:PRINT \"A\";:COLOR 7,0");
     CHECK(m.last_row("Illegal") < 0);
     CHECK(m.attr(0, 0) == 0x1F);
     CHECK(m.card().peek(DpVideo::BORDER) == 4);
@@ -521,20 +500,20 @@ TEST(width_40_80_and_30_rows)
 {
     Scr m;
     REQUIRE(m.start() > 0);
-    m.enter("WIDTH 40", 400);
+    m.enter("WIDTH 40");
     CHECK(m.card().peek(DpVideo::LAYER0 + DpVideo::CONFIG) == 0x81);
-    m.enter("PRINT \"FORTY\":PRINT POS(0)", 300);
+    m.enter("PRINT \"FORTY\":PRINT POS(0)");
     CHECK(m.row_at(2, 40).substr(0, 5) == "FORTY");
     CHECK(m.row_at(3, 40).substr(0, 3) == " 1 ");
-    m.enter("LOCATE 5,1:PRINT STRING$(45,\"W\");", 300);
+    m.enter("LOCATE 5,1:PRINT STRING$(45,\"W\");");
     CHECK(m.row_at(4, 40) == std::string(40, 'W'));
     CHECK(m.row_at(5, 40).substr(0, 5) == "WWWWW");
-    m.enter("WIDTH 80,30", 400);
+    m.enter("WIDTH 80,30");
     CHECK(m.card().peek(DpVideo::LAYER0 + DpVideo::CONFIG) == 0x80);
     CHECK(m.reg16(DpVideo::LAYER0 + DpVideo::VSCROLL) == 0);
-    m.enter("KEY OFF:LOCATE 30,1:PRINT \"THIRTY\";:LOCATE 10,1", 300);
+    m.enter("KEY OFF:LOCATE 30,1:PRINT \"THIRTY\";:LOCATE 10,1");
     CHECK(m.line(29) == "THIRTY");
-    m.enter("WIDTH 50", 300);
+    m.enter("WIDTH 50");
     CHECK(m.until_row("Illegal function call") >= 0);
 }
 
@@ -551,20 +530,20 @@ TEST(the_key_line_at_start_up)
         for (unsigned c = 0; c < 80; ++c)
             rev = rev && m.attr(24, c) == (c % 8 == 0 || c % 8 == 7 ? 0x07 : 0x70);
         CHECK(rev);
-        m.enter("CLS:LOCATE 25,1", 300);
+        m.enter("CLS:LOCATE 25,1");
         CHECK(m.last_row("Illegal function call") >= 0);
-        m.enter("KEY OFF", 300);
+        m.enter("KEY OFF");
         CHECK(m.row_at(24) == std::string(80, ' '));
-        m.enter("CLS:LOCATE 25,1:PRINT \"LAST\";:LOCATE 5,1", 300);
+        m.enter("CLS:LOCATE 25,1:PRINT \"LAST\";:LOCATE 5,1");
         CHECK(m.line(24) == "LAST");
-        m.enter("KEY ON", 300);
+        m.enter("KEY ON");
         CHECK(m.line(24) == KEYLINE);
-        m.enter("SAVE \"NAMED\",A", 1000);
-        m.enter("SYSTEM", 300);
+        m.enter("SAVE \"NAMED\",A");
+        m.enter("SYSTEM");
         REQUIRE(main_screen::shell_prompt(m, 10000));
         main_screen::shell_command(m, "OOBASIC NAMED");
         CHECK(m.until_row("Ok", 60000) >= 0);
-        m.rig.run_for(ms(200));
+        m.done(); // ((oobasic#38) OOBASIC asleep at its Ok: all it drew at start-up drawn)
         CHECK(m.row_at(24) == std::string(80, ' '));
     }
 }
@@ -575,16 +554,16 @@ TEST(key_n_sets_a_key_and_key_list_lists_them)
 {
     Scr m;
     REQUIRE(m.start() > 0);
-    m.enter("KEY 1,\"FILES\"+CHR$(13)", 300);
+    m.enter("KEY 1,\"FILES\"+CHR$(13)");
     CHECK(m.line(24).substr(0, 16) == "1FILES\x1b 2RUN\x1b   ");
-    m.enter("KEY 2,STRING$(20,\"X\"):CLS:KEY LIST", 600);
+    m.enter("KEY 2,STRING$(20,\"X\"):CLS:KEY LIST");
     CHECK(m.line(0) == "F1 FILES\x1b");
     CHECK(m.line(1) == "F2 " + std::string(15, 'X'));
     CHECK(m.line(2) == "F3 LOAD\"");
     CHECK(m.line(9) == "F10 SCREEN 0,0,0\x1b");
     for (const char *bad : {"KEY 0,\"A\"", "KEY 11,\"A\""})
     {
-        m.enter(std::string("CLS:") + bad, 300);
+        m.enter(std::string("CLS:") + bad);
         CHECK(m.line(0) == "Illegal function call");
     }
 }
@@ -596,19 +575,19 @@ TEST(ctrl_t_pages_the_key_line)
     REQUIRE(m.start() > 0);
     constexpr uint8_t T = 0x17;
     m.press(T, CTRL);
-    m.rig.run_for(ms(200));
+    m.done();
     CHECK(m.row_at(24) == std::string(80, ' '));
     m.press(T, CTRL);
-    m.rig.run_for(ms(200));
+    m.done();
     CHECK(m.line(24) == KEYLINE);
-    m.enter("WIDTH 40", 400);
+    m.enter("WIDTH 40");
     const std::string f1 = "1LIST   2RUN\x1b   3LOAD\"  4SAVE\"  5CONT\x1b",
                       f6 = "6,\"LPT1 7TRON\x1b  8TROFF\x1b 9KEY    0SCREEN";
     CHECK(m.line(24) == f1);
     for (const std::string &want : {f6, std::string(), f1})
     {
         m.press(T, CTRL);
-        m.rig.run_for(ms(200));
+        m.done();
         CHECK(m.line(24) == want);
     }
 }
@@ -621,34 +600,33 @@ TEST(the_function_keys_type_their_text_and_shifted_ones_give_the_pc_codes)
     Scr m;
     REQUIRE(m.start() > 0);
     m.enter("10 PRINT \"RAN\"");
-    m.enter("CLS", 300);
+    m.enter("CLS");
     m.press(K_F1);
-    m.rig.run_for(ms(200));
+    m.done();
     CHECK(m.line(1) == "LIST");
     m.keys("\r");
-    m.rig.run_for(ms(400));
+    m.done();
     CHECK(m.line(2) == "10 PRINT \"RAN\"");
     m.press(K_F1 + 1);
-    m.rig.run_for(ms(600));
+    m.done();
     const int ran = m.last_row("RAN");
     CHECK(ran > 2 && m.line(static_cast<unsigned>(ran - 1)) == "RUN");
     m.enter("NEW");
     m.enter("10 A$=INKEY$:IF A$=\"\" THEN 10");
     m.enter("20 PRINT CHR$(91);LEN(A$);ASC(A$);ASC(RIGHT$(A$,1)):GOTO 10");
-    m.keys("RUN\r");
-    m.rig.run_for(ms(200));
+    m.keys("RUN\r"); // (RUN read: the program's INKEY$ has the keys after it)
     const std::vector<std::tuple<uint8_t, uint8_t, std::string>> want = {
         {K_F1, SHIFT, "[ 2  0  84"}, {K_F1, CTRL, "[ 2  0  94"}, {K_F1, ALT, "[ 2  0  104"},
         {0x2D, ALT, "[ 2  0  130"}};
     for (const auto &[k, mod, text] : want)
     {
         m.press(k, mod);
-        m.rig.run_for(ms(150));
+        m.until_row(text); // ((oobasic#38) its row printed; the program runs on, so never quiet)
         const int at = m.last_row("[ ");
         CHECK(at >= 0 && m.line(static_cast<unsigned>(at)) == text);
     }
     m.press(0x06, CTRL);
-    m.rig.run_for(ms(200));
+    m.done();
 }
 
 // SCREEN( reads a cell (Q, 81, its attribute 7) in the statement that printed it; SCREEN 0's pages: page 1 written
@@ -658,14 +636,14 @@ TEST(screen_reads_a_cell_and_screen_0_pages)
 {
     Scr m;
     REQUIRE(m.start() > 0);
-    m.enter("CLS:LOCATE 3,3:PRINT \"Q\";SCREEN(3,3);SCREEN(3,3,1)", 400);
+    m.enter("CLS:LOCATE 3,3:PRINT \"Q\";SCREEN(3,3);SCREEN(3,3,1)");
     CHECK(m.line(2) == "  Q 81  7");
-    m.enter("CLS:PRINT \"PAGE ZERO\"", 300);
+    m.enter("CLS:PRINT \"PAGE ZERO\"");
     const uint16_t page0 = m.map_handle();
-    m.enter("SCREEN 0,,1,0:CLS:PRINT \"PAGE ONE\"", 400);
+    m.enter("SCREEN 0,,1,0:CLS:PRINT \"PAGE ONE\"");
     CHECK(m.map_handle() == page0);
     CHECK(m.line(0) == "PAGE ZERO");
-    m.enter("SCREEN 0,,1,1", 300);
+    m.enter("SCREEN 0,,1,1");
     CHECK(m.map_handle() != page0);
     CHECK(m.line(0) == "PAGE ONE");
     const std::vector<uint8_t> p0 = m.card().handle_read(page0, 0, 18);
@@ -675,10 +653,10 @@ TEST(screen_reads_a_cell_and_screen_0_pages)
     CHECK(zero == "PAGE ZERO");
     for (const char *bad : {"SCREEN 0,,4", "SCREEN 1,,1"})
     {
-        m.enter(std::string("CLS:") + bad, 300);
+        m.enter(std::string("CLS:") + bad);
         CHECK(m.until_row("Illegal function call") >= 0);
     }
-    m.enter("WIDTH 40:SCREEN 0,,7,7:PRINT \"SEVEN\"", 600); // 8 pages at 40 columns
+    m.enter("WIDTH 40:SCREEN 0,,7,7:PRINT \"SEVEN\""); // 8 pages at 40 columns
     CHECK(m.last_row("Illegal") < 0);
     CHECK(m.last_row("SEVEN") >= 0);
 }
@@ -693,10 +671,10 @@ TEST(a_page_not_yet_written_is_shown_blank)
     REQUIRE(m.start() > 0);
     const auto blank = [&m](unsigned pages, unsigned rows, const std::string &first) {
         if (!first.empty())
-            m.enter(first, 600);
+            m.enter(first);
         for (unsigned p = 1; p < pages; ++p)
         {
-            m.enter("SCREEN 0,,0," + std::to_string(p), 300);
+            m.enter("SCREEN 0,,0," + std::to_string(p));
             const unsigned cols = m.columns();
             const std::vector<uint8_t> c = m.cells(cols);
             REQUIRE(c.size() == size_t{cols} * 2 * 30);
@@ -708,7 +686,7 @@ TEST(a_page_not_yet_written_is_shown_blank)
                             m.screen(30).c_str());
             CHECK(bad == 0);
         }
-        m.enter("SCREEN 0,,0,0", 300);
+        m.enter("SCREEN 0,,0,0");
     };
     blank(4, 25, "");
     blank(8, 25, "WIDTH 40");
@@ -724,7 +702,7 @@ TEST(insert_past_the_row_s_end_wraps_the_line)
         Scr m;
         REQUIRE(m.start() > 0);
         if (bottom)
-            m.enter("FOR I=1 TO 40:PRINT I:NEXT:PRINT", 1500);
+            m.enter("FOR I=1 TO 40:PRINT I:NEXT:PRINT");
         else
             m.enter("CLS");
         m.keys("10 A$=\"" + std::string(70, 'B') + "\"");
@@ -733,9 +711,9 @@ TEST(insert_past_the_row_s_end_wraps_the_line)
         m.press(K_INS);
         m.keys(std::string(10, 'C'));
         m.keys("\r");
-        m.rig.run_for(ms(400));
-        m.enter("RUN", 400);
-        m.enter("PRINT LEN(A$);INSTR(A$,\"C\");MID$(A$,50,14)", 400);
+        m.done();
+        m.enter("RUN");
+        m.enter("PRINT LEN(A$);INSTR(A$,\"C\");MID$(A$,50,14)");
         CHECK(m.last_row("Syntax error") < 0);
         CHECK(m.last_row(" 80  52 BBCCCCCCCCCCBB") >= 0);
     }
@@ -750,24 +728,28 @@ TEST(output_is_shown_before_a_wait_for_a_key_and_ctrl_s_pauses)
     REQUIRE(m.start() > 0);
     m.enter("10 A=1/0:X$=INPUT$(1):PRINT \"GOT\"");
     m.keys("RUN\r");
-    m.rig.run_for(ms(800));
+    m.done(); // (OOBASIC asleep in INPUT$'s wait for a key: the state checked)
     CHECK(m.line(6) == "Division by zero");
     m.press(0x04);
-    m.rig.run_for(ms(400));
+    m.done();
     CHECK(m.line(7) == "GOT");
     m.enter("NEW");
-    for (int i = 1; i <= 60; ++i) // more than LIST finishes in the few ms before ^S
-        m.enter(std::to_string(i * 10) + " REM " + std::string(40, static_cast<char>('A' + i % 26)), 150);
+    for (int i = 1; i <= 60; ++i) // more than LIST shows before ^S is read
+        m.enter(std::to_string(i * 10) + " REM " + std::string(40, static_cast<char>('A' + i % 26)));
+    // (oobasic#38) ^S once LIST has begun: its first line on the screen
     m.keys("LIST\r");
-    m.rig.run_for(ms(5));
+    REQUIRE(m.until_row("10 REM ") >= 0);
     m.press(0x16, CTRL); // ^S
-    m.rig.run_for(ms(500));
+    // The paused LIST asleep on a key, with no deadline to wake it (settle's `deadlines`): nothing more can be drawn
+    // until a key, which is what a second look after a time would show.
+    REQUIRE(settle(m, 15000, true));
+    REQUIRE(run_until(m, [&] { return video_card_idle(m.rig); }, 15000));
     const std::string paused = m.screen();
-    m.rig.run_for(ms(500));
+    REQUIRE(settle(m, 15000, true));
     CHECK(m.screen() == paused);
     CHECK(m.last_row("LIST") >= 0 && m.last_row("Ok") < m.last_row("LIST")); // no Ok: the listing not ended
     m.press(0x04);
-    m.rig.run_for(ms(800));
+    m.done();
     const int ok = m.last_row("Ok");
     CHECK(ok > 0 && m.line(static_cast<unsigned>(ok - 1)) == "600 REM " + std::string(40, 'I'));
 }
@@ -778,9 +760,9 @@ TEST(tab_and_comma_follow_the_cursor)
 {
     Scr m;
     REQUIRE(m.start() > 0);
-    m.enter("CLS:PRINT \"ABCDEFGHIJ\";CHR$(11);TAB(3);\"X\"", 400);
+    m.enter("CLS:PRINT \"ABCDEFGHIJ\";CHR$(11);TAB(3);\"X\"");
     CHECK(m.line(0) == "  XDEFGHIJ");
-    m.enter("CLS:PRINT \"ABCDEFGHIJ\";STRING$(5,29);\"Y\",\"Z\"", 400);
+    m.enter("CLS:PRINT \"ABCDEFGHIJ\";STRING$(5,29);\"Y\",\"Z\"");
     CHECK(m.line(0) == "ABCDEY        Z");
 }
 
@@ -790,20 +772,20 @@ TEST(the_border_shows_in_the_bands)
 {
     Scr m;
     REQUIRE(m.start() > 0);
-    m.enter("COLOR 15,1:WIDTH 40:COLOR 7,0:CLS", 600);
+    m.enter("COLOR 15,1:WIDTH 40:COLOR 7,0:CLS");
     for (const unsigned row : {25u, 27u, 29u})
         CHECK(m.attr(row, 39) == 0x00);
-    m.enter("COLOR ,,4", 600);
+    m.enter("COLOR ,,4");
     CHECK(m.attr(0, 0) == 0x07);
     for (const unsigned row : {25u, 29u})
         CHECK(m.attr(row, 0) == 0x40);
-    m.enter("SCREEN 0,,1,1", 400);
+    m.enter("SCREEN 0,,1,1");
     for (const unsigned row : {25u, 29u})
         CHECK(m.attr(row, 0) == 0x40);
-    m.enter("WIDTH 80", 600);
+    m.enter("WIDTH 80");
     for (const unsigned row : {25u, 29u})
         CHECK(m.attr(row, 0) == 0x00);
-    m.enter("WIDTH 80,30", 600);
+    m.enter("WIDTH 80,30");
     CHECK(m.attr(29, 0) == 0x07); // 30 rows: no bands, the key line's number there
 }
 
@@ -815,9 +797,9 @@ TEST(the_keyboard_s_lights_are_num_lock_s_and_caps_lock_does_nothing)
     REQUIRE(m.start() > 0);
     CHECK(m.rig.session().usb()->leds() == 0x01);
     m.press(K_CAPS);
-    m.rig.run_for(ms(100));
+    m.done(); // ((oobasic#38) the key read and acted on: a light it set would be set)
     CHECK(m.rig.session().usb()->leds() == 0x01);
-    m.enter("PRINT \"ab\";\"CD\"", 300);
+    m.enter("PRINT \"ab\";\"CD\"");
     CHECK(m.last_row("abCD") >= 0);
 }
 
@@ -834,34 +816,34 @@ TEST(def_seg_maps_the_screen_page_and_the_workspace)
     for (const char *seg : {"&H8000", "&HB800", "&HB000"})
     {
         m.enter(std::string("KEY OFF:CLS:DEF SEG=") + seg + ":POKE 0,65:POKE 1,30:POKE 158,66:POKE 644,88:LOCATE 10,1:"
-                "PRINT PEEK(0);PEEK(1);PEEK(158);PEEK(644)", 500);
+                "PRINT PEEK(0);PEEK(1);PEEK(158);PEEK(644)");
         CHECK(m.row_at(0)[0] == 'A');
         CHECK(m.attr(0, 0) == 0x1E);
         CHECK(m.row_at(0)[79] == 'B');
         CHECK(m.row_at(4)[2] == 'X');
         CHECK(m.line(9) == " 65  30  66  88");
     }
-    m.enter("CLS:DEF SEG=&H8000:PRINT PEEK(4095):PRINT PEEK(4096)", 400);
+    m.enter("CLS:DEF SEG=&H8000:PRINT PEEK(4095):PRINT PEEK(4096)");
     CHECK(m.line(1) == "Illegal function call");
-    m.enter("CLS:DEF SEG=&H7FFF:POKE &H100,90:DEF SEG=&H8000:PRINT PEEK(240)", 400);
+    m.enter("CLS:DEF SEG=&H7FFF:POKE &H100,90:DEF SEG=&H8000:PRINT PEEK(240)");
     CHECK(m.row_at(1)[40] == 'Z');
     CHECK(m.line(0) == " 90");
-    m.enter("CLS:LOCATE 3,1:PRINT \"Q\";PEEK(320)", 400);
+    m.enter("CLS:LOCATE 3,1:PRINT \"Q\";PEEK(320)");
     CHECK(m.line(2) == "Q 81");
-    m.enter("CLS:LOCATE 5,1:PRINT \"ABCDEF\";:POKE 644,88:PRINT SCREEN(5,3)", 400);
+    m.enter("CLS:LOCATE 5,1:PRINT \"ABCDEF\";:POKE 644,88:PRINT SCREEN(5,3)");
     CHECK(m.line(4) == "ABXDEF 88");
-    m.enter("CLS:SCREEN 0,,1,0:CLS:POKE 0,80:SCREEN 0,,0,0:LOCATE 10,1", 800);
+    m.enter("CLS:SCREEN 0,,1,0:CLS:POKE 0,80:SCREEN 0,,0,0:LOCATE 10,1");
     CHECK(m.row_at(0)[0] == ' ');
-    m.enter("SCREEN 0,,1,1", 400);
+    m.enter("SCREEN 0,,1,1");
     CHECK(m.row_at(0)[0] == 'P');
-    m.enter("SCREEN 0,,0,0:WIDTH 80,30:CLS:PRINT PEEK(4799):PRINT PEEK(4800)", 800);
+    m.enter("SCREEN 0,,0,0:WIDTH 80,30:CLS:PRINT PEEK(4799):PRINT PEEK(4800)");
     CHECK(m.line(1) == "Illegal function call");
     for (const char *seg : {"&H9000", "&H1000", "&HC000"})
     {
-        m.enter(std::string("CLS:DEF SEG=") + seg + ":PRINT PEEK(0)", 400);
+        m.enter(std::string("CLS:DEF SEG=") + seg + ":PRINT PEEK(0)");
         CHECK(m.line(0) == "Illegal function call");
     }
-    m.enter("CLS:DEF SEG:DIM A%(25000):P=VARPTR(A%(25000)):POKE P,57:POKE P+1,1:PRINT P>&HC000;A%(25000);PEEK(P)", 800);
+    m.enter("CLS:DEF SEG:DIM A%(25000):P=VARPTR(A%(25000)):POKE P,57:POKE P+1,1:PRINT P>&HC000;A%(25000);PEEK(P)");
     CHECK(m.line(0) == "-1  313  57");
     if (m.line(0) != "-1  313  57")
         std::printf("  the screen: %s\n", m.screen().c_str());
@@ -879,20 +861,19 @@ static void t2_programs(const std::vector<std::string> &names)
     {
         std::istringstream bas(text_of(PROGRAMS + "/" + name + ".bas"));
         const std::string out = text_of(PROGRAMS + "/" + name + ".out");
-        m.enter("NEW", 300);
-        m.enter("KEY OFF:CLS", 300);
+        m.enter("NEW");
+        m.enter("KEY OFF:CLS");
         std::string l;
         while (std::getline(bas, l))
         {
             if (!l.empty() && l.back() == '\r')
                 l.pop_back();
             if (!l.empty())
-                m.enter(l, 100);
+                m.enter(l);
         }
         m.keys("CLS:RUN\r");
-        m.rig.run_for(ms(300)); // past the CLS, then the run's Ok
+        m.done(60000); // ((oobasic#38) the run over, at its Ok: the Ok looked for is never the one before CLS)
         m.until_row("Ok", 60000);
-        m.rig.run_for(ms(200));
         std::vector<std::string> want;
         std::istringstream o(out);
         while (std::getline(o, l))
@@ -938,9 +919,9 @@ TEST(a_program_on_the_command_line_is_a_path_and_an_error_shows_on_the_display)
     Scr m;
     REQUIRE(m.start() > 0);
     m.enter("10 PRINT \"RAN\"+\"IT\"");
-    m.enter("SAVE \"/SYSTEM/ONE\"", 1500);
-    m.enter("SAVE \"/SYSTEM/TWO B\"", 1500);
-    m.enter("SAVE \"/SYSTEM/MY-ONE\"", 1500);
+    m.enter("SAVE \"/SYSTEM/ONE\"");
+    m.enter("SAVE \"/SYSTEM/TWO B\"");
+    m.enter("SAVE \"/SYSTEM/MY-ONE\"");
     for (const char *line : {"OOBASIC /System/ONE.BAS ", "OOBASIC \"/System/TWO B.BAS\" -F:3", "OOBASIC /System/ONE.BAS -F:3",
                              "OOBASIC \"/System/TWO B.BAS\" -s:200 -C:1", "OOBASIC /System/MY-ONE.BAS -S:200 -m:&HF000"})
     {
@@ -948,7 +929,7 @@ TEST(a_program_on_the_command_line_is_a_path_and_an_error_shows_on_the_display)
         REQUIRE(main_screen::shell_prompt(m));
         main_screen::shell_command(m, line);
         CHECK(m.until_row("RANIT", 30000) >= 0);
-        m.rig.run_for(ms(300));
+        m.done();
     }
     m.keys("SYSTEM\r");
     REQUIRE(main_screen::shell_prompt(m));
@@ -1012,15 +993,14 @@ TEST(pause_ends_gw_basic_and_gives_the_screen_back)
     const uint16_t console = m.map_handle();
     REQUIRE(m.start() > 0);
     m.enter("10 GOTO 10");
-    m.keys("RUN\r");
-    m.rig.run_for(ms(300));
+    m.keys("RUN\r"); // (RUN read: Pause after it)
     m.rig.take_output();
     m.out.clear();
     m.seen = 0;
     REQUIRE(m.rig.usb_key(K_PAUSE, true));
     m.rig.usb_key(K_PAUSE, false);
     CHECK(main_screen::shell_prompt(m, 10000));
-    m.rig.run_for(ms(300));
+    m.done(); // ((oobasic#38) OOBASIC ended, the kernel and the card done with its screen)
     CHECK(m.map_handle() == console);
 }
 
@@ -1037,10 +1017,11 @@ TEST(the_ide_hook_on_the_screen_waits_for_a_key_and_pause_ends_without_a_block)
     REQUIRE(m.start() > 0);
     m.enter("10 PRINT \"RAN\"+\"IT\"");
     m.enter("20 ERROR 5");
-    m.enter("SAVE \"/SYSTEM/IDE1\",A", 1500);
+    m.enter("SAVE \"/SYSTEM/IDE1\",A");
     m.enter("NEW");
+    m.enter("5 PRINT \"LO\"+\"OP\"");
     m.enter("10 GOTO 10");
-    m.enter("SAVE \"/SYSTEM/IDE2\",A", 1500);
+    m.enter("SAVE \"/SYSTEM/IDE2\",A");
     m.keys("SYSTEM\r");
     REQUIRE(main_screen::shell_prompt(m));
 
@@ -1068,7 +1049,7 @@ TEST(the_ide_hook_on_the_screen_waits_for_a_key_and_pause_ends_without_a_block)
     codes = main_screen::shell_count(m, "obhook: code ");
     main_screen::shell_command(m, "OBHOOK /System/IDE2.BAS");
     main_screen::shell_more(m, "obhook: run", runs);
-    m.rig.run_for(ms(1500));
+    REQUIRE(m.until_row("LOOP", 30000) >= 0); // ((oobasic#38) the program running: its line 5 printed)
     REQUIRE(m.rig.usb_key(K_PAUSE, true));
     m.rig.usb_key(K_PAUSE, false);
     const std::string paused = main_screen::shell_more(m, "obhook: code ", codes, 10000, true);
