@@ -16,3 +16,8 @@
   case, and a capital with Shift, as on any other keyboard. The Caps Lock key does nothing and its light stays as it
   was; Num Lock's is on as before. LIST still shows keywords in capitals. `KEY 15` to `KEY 20` drop a definition's
   Caps Lock (`&H40`) as they drop Num Lock's (`&H20`).
+- **Basic finds its own bundle** (oobasic#35, with OODOS 2.15's program path, oodos#40): the IDE keeps its options,
+  its help and `RUN.BAS` in the `BASIC.APP` it was run from, wherever the current folder is. It used to guess: the
+  current folder's `BASIC.APP`, else the system's, so the system's Basic run by its path from a folder holding a copy
+  used the copy's, and a copy run by its path from elsewhere used the system's. Its help is no longer the system's when
+  the bundle's path is long. On an OODOS before 2.14 it guesses as before.
