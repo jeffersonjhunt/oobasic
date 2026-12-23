@@ -200,11 +200,12 @@ TEST(the_banner_and_ok_are_on_gw_basics_own_layer_over_its_own_font)
     CHECK(ok == 3);
     CHECK(m.attr(0, 0) == 0x07);
     // the font: the layer's TILE a surface of OOBASIC's holding the kernel's console font (the build's console.fnt,
-    // as BOOT.BIN carries it), 4,096 bytes
+    // as BOOT.BIN carries it), 4,096 bytes, compared as bytes (a char is signed on some hosts: 0x80 and up)
     const uint16_t tile = static_cast<uint16_t>(m.reg16(DpVideo::LAYER0 + DpVideo::TILE));
     const std::vector<uint8_t> font = m.card().handle_read(tile, 0, 4096);
-    const std::string want = text_of(OODOS_FONT);
-    CHECK(want.size() == 4096 && font.size() == 4096 && std::equal(font.begin(), font.end(), want.begin()));
+    const std::string file = text_of(OODOS_FONT);
+    const std::vector<uint8_t> want(file.begin(), file.end());
+    CHECK(want.size() == 4096 && font == want);
     // none of it on the console's text, nor on COM1 after the command's echo
     const std::vector<uint8_t> con = m.card().handle_read(console, 0, 80 * 2 * 30);
     std::string con_text;
