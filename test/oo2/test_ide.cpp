@@ -3177,24 +3177,49 @@ TEST(basic_opens_lists_runs_and_saves_in_a_folder_whose_path_passes_255_characte
     m.name("B");
     REQUIRE(until_joined("basic: saved " + deep + "/B.BAS ("));
 
-    // Save as again, three levels further down (497 characters): a name of 21 there would make 519. Refused, said.
-    const std::string name21 = "C" + std::string(16, 'c') + ".BAS";
-    REQUIRE(at.size() + 1 + name21.size() > 511);
+    // Save as again, three levels further down (497 characters): a name of 14 there would make 512 characters,
+    // refused and said; one of 13 makes 511, written.
+    const std::string name14 = "C" + std::string(9, 'c') + ".BAS", name13 = "D" + std::string(8, 'd') + ".BAS";
+    REQUIRE(at.size() + 1 + name14.size() == 512);
+    REQUIRE(at.size() + 1 + name13.size() == 511);
     m.with(U_LALT, U_F);
     m.key(U_A);
     m.find("Save as", 0, 5000);
     for (unsigned i = 6; i <= 8; ++i)
         m.name(level(i));
-    m.name(name21);
+    m.name(name14);
     m.find("The path would be longer than", 0, 5000);
     m.key(U_ENTER);
+    m.command_clear();
+    m.with(U_LALT, U_F);
+    m.key(U_A);
+    m.find("Save as", 0, 5000);
+    m.name(name13);
+    REQUIRE(until_joined("basic: saved " + at + "/" + name13 + " ("));
     quit(m);
 
     const std::vector<uint8_t> b = m.volume_file("SYSTEM.OOF", rel + "/B.BAS");
     CHECK(std::string(b.begin(), b.end()).find("10 PRINT 6*7") != std::string::npos);
-    CHECK(m.volume_file("SYSTEM.OOF", at.substr(8) + "/" + name21).empty());
-    // Not cut short to the name's first characters (13 of them would just fit).
-    CHECK(m.volume_file("SYSTEM.OOF", at.substr(8) + "/" + name21.substr(0, 511 - at.size() - 1)).empty());
+    CHECK(m.volume_file("SYSTEM.OOF", at.substr(8) + "/" + name14).empty());
+    const std::vector<uint8_t> d = m.volume_file("SYSTEM.OOF", at.substr(8) + "/" + name13);
+    CHECK(std::string(d.begin(), d.end()).find("10 PRINT 6*7") != std::string::npos);
+}
+
+// (oodos#229, R229-2) A path from the current volume's root named on BASIC's command line ("/ROOT.BAS", from a
+// folder of the volume) is made whole as SYSTEM:/ROOT.BAS, its window's file by that name, not SYSTEM://ROOT.BAS.
+TEST(basic_makes_a_path_from_the_volumes_root_whole_with_one_slash)
+{
+    Ide m;
+    command(m, "ECHO 10 PRINT 1 > SYSTEM:/ROOT.BAS");
+    REQUIRE(prompt(m, 10000));
+    command(m, "MKDIR SYSTEM:/SUBDIR");
+    REQUIRE(prompt(m, 10000));
+    main_screen::shell_line(m, "CD SYSTEM:/SUBDIR");
+    m.command_clear();
+    main_screen::shell_command(m, "BASIC /ROOT.BAS");
+    REQUIRE(m.until("basic: opened SYSTEM:/ROOT.BAS (", 10000));
+    CHECK(m.erows_are({"10 PRINT 1"}));
+    quit(m);
 }
 
 // 41. Options, Display...: D-Flat's dialog, its three colour schemes, and no Snowy box (CGA's, which means nothing on

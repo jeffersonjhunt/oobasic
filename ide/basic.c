@@ -448,8 +448,8 @@ static BOOL whole_path(char *out, const char *name)
     if (*name == '/' && strchr(out, ':') != NULL)
         strchr(out, ':')[1] = '\0';     /* "/x" from the volume's root */
     n = strlen(out);
-    if (n && out[n - 1] != '/')
-        out[n++] = '/';
+    if (n && out[n - 1] != '/' && *name != '/')
+        out[n++] = '/';                 /* (R229-2: "/x" after "V:" as "V:/x", not "V://x") */
     if (n + strlen(name) > MAXPATH - 1u) {
         *out = '\0';
         return FALSE;
@@ -474,8 +474,8 @@ static void too_long(const char *name)
 {
     static char msg[180];
 
-    strcpy(msg, "The path would be longer than\n511 characters:\n");
-    strcat(msg, strlen(name) > 120 ? "(this file)" : name);
+    sprintf(msg, "The path would be longer than\n%u characters:\n%s", MAXPATH - 1u,
+            strlen(name) > 120 ? "(this file)" : name);
     ErrorMessage(msg);
 }
 
@@ -2676,7 +2676,9 @@ int main(int argc, char *argv[])
             a++;
         for (n = 0; a[n] && a[n] != ' '; n++)
             ;
-        if (n && n <= MAXPATH) {
+        if (n > MAXPATH)
+            too_long(a);                /* (R229-5: said, not passed over; a name that long is said as "this file") */
+        else if (n) {
             memcpy(word, a, n);
             word[n] = '\0';
             if (whole_path(path, word))
