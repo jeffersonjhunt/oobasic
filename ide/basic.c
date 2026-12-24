@@ -426,24 +426,57 @@ static void entitle(WINDOW w)
     SendMessage(w, BORDER, 0, 0);
 }
 
-/* A path made whole: the current folder and `name`. */
-static void whole_path(char *out, const char *name)
+/* A path made whole, into out (MAXPATH + 1 bytes): the current folder and `name`. (OODOS 2.15, oodos#229) FALSE, out
+ * "", if it would be longer than OODOS's 511 characters, or the current folder can't be said (its own path past 511):
+ * refused, never cut short. */
+static BOOL whole_path(char *out, const char *name)
 {
     unsigned n;
 
     if (strchr(name, ':') != NULL) {
-        strncpy(out, name, MAXPATH);
-        out[MAXPATH] = '\0';
-        return;
+        if (strlen(name) > MAXPATH - 1u) {
+            *out = '\0';
+            return FALSE;
+        }
+        strcpy(out, name);
+        return TRUE;
     }
-    if (getcwd(out, MAXPATH) == NULL)
+    if (getcwd(out, MAXPATH) == NULL) {
         *out = '\0';
-    n = strlen(out);
-    if (n && out[n - 1] != '/')
-        strcat(out, "/");
+        return FALSE;
+    }
     if (*name == '/' && strchr(out, ':') != NULL)
         strchr(out, ':')[1] = '\0';     /* "/x" from the volume's root */
-    strncat(out, name, MAXPATH - strlen(out));
+    n = strlen(out);
+    if (n && out[n - 1] != '/')
+        out[n++] = '/';
+    if (n + strlen(name) > MAXPATH - 1u) {
+        *out = '\0';
+        return FALSE;
+    }
+    strcpy(out + n, name);
+    return TRUE;
+}
+
+/* (OODOS 2.15, oodos#229) a path's buffer, MAXPATH + 1 bytes, from the heap while it is used (the data bank has no
+ * room for them all); NULL, and said, if there is no memory for it. */
+static char *path_buf(void)
+{
+    char *p = malloc(MAXPATH + 1);
+
+    if (p == NULL)
+        ErrorMessage("There isn't memory enough for that");
+    return p;
+}
+
+/* (OODOS 2.15, oodos#229) a file whose whole path would be longer than OODOS's 511 characters, said */
+static void too_long(const char *name)
+{
+    static char msg[180];
+
+    strcpy(msg, "The path would be longer than\n511 characters:\n");
+    strcat(msg, strlen(name) > 120 ? "(this file)" : name);
+    ErrorMessage(msg);
 }
 
 /* ---- the cursor ---- */
@@ -1082,9 +1115,19 @@ static BOOL save(BOOL as)
     if (as || !*file) {
         if (!SaveAsDialogBox(*file ? (char *)name_of(file) : "*.BAS", "*.BAS", chosen))
             return FALSE;
+        char *whole;
+
         if (strchr(name_of(chosen), '.') == NULL)
             strncat(chosen, ".BAS", sizeof chosen - 1 - strlen(chosen));   /* as OOBASIC names a program */
-        whole_path(file, chosen);
+        if ((whole = path_buf()) == NULL)
+            return FALSE;
+        if (!whole_path(whole, chosen)) {   /* (OODOS 2.15, oodos#229) past 511: refused, the file's name kept */
+            too_long(chosen);
+            free(whole);
+            return FALSE;
+        }
+        strcpy(file, whole);
+        free(whole);
         entitle(editor);
     }
     if ((n = write_busy(file, "Saving...", FALSE, (const char *)GetText(editor))) < 0) {
@@ -1307,11 +1350,14 @@ static void open_path(const char *path)
 
 static void open_file(void)
 {
-    char path[MAXPATH + 1];
+    char *path;
 
-    if (OpenFileDialogBox("*.BAS", chosen)) {
-        whole_path(path, chosen);
-        open_path(path);
+    if (OpenFileDialogBox("*.BAS", chosen) && (path = path_buf()) != NULL) {
+        if (whole_path(path, chosen))
+            open_path(path);
+        else
+            too_long(chosen);
+        free(path);
     }
 }
 
@@ -1449,9 +1495,10 @@ static void more_windows_box(void)
  * no PROC_PATH) is the bundle guessed: BASIC.APP in the current folder if there is one there, as the shell looks
  * first, else the system's. */
 static char *self;
-static char guess[MAXPATH + 16];
 
-static void find_bundle(char *argv0)
+/* FALSE if there is no memory for the guessed bundle's path (OODOS 2.15, oodos#229: from the heap, not the data bank's
+ * room). */
+static BOOL find_bundle(char *argv0)
 {
     char *e;
 
@@ -1460,15 +1507,16 @@ static void find_bundle(char *argv0)
         if ((e = strrchr(bundle, '/')) != NULL) {
             *e = '\0';                  /* (a file at a volume's root: "X:", and its files "X:/RUN.BAS") */
             self = argv0;
-            return;
+            return TRUE;
         }
     }
-    whole_path(bundle, BUNDLE);
-    if (!info(bundle) || fi.kind != FSK_FOLDER)
+    if (!whole_path(bundle, BUNDLE) || !info(bundle) || fi.kind != FSK_FOLDER)
         strcpy(bundle, SYS_BUNDLE);
-    strcpy(guess, bundle);
-    strcat(guess, "/COMMAND.816");
-    self = guess;
+    if ((self = malloc(strlen(bundle) + sizeof "/COMMAND.816")) == NULL)
+        return FALSE;
+    strcpy(self, bundle);
+    strcat(self, "/COMMAND.816");
+    return TRUE;                        /* (kept while Basic runs: D-Flat reads BASIC.HLP beside it) */
 }
 
 static unsigned word(unsigned at)
@@ -1542,7 +1590,7 @@ static BOOL away(const char *path, const char *args, const char *says, const cha
 static void run(void)
 {
     struct prog *pg = PG(editor);
-    static char was[MAXPATH + 1], dir[MAXPATH + 1];
+    char *was, *dir;                    /* (OODOS 2.15, oodos#229) from the heap for the run, freed after it */
     BOOL moved = FALSE, back;
     unsigned e, code = 0, how = 0, i;
     unsigned long at = (unsigned long)blk;
@@ -1580,6 +1628,12 @@ static void run(void)
         args[k++] = "0123456789ABCDEF"[(unsigned)(at >> (20 - 4 * i)) & 15u];
     args[k] = '\0';
     memset(blk, 0, sizeof blk);
+    if ((was = path_buf()) == NULL)
+        return;
+    if ((dir = path_buf()) == NULL) {
+        free(was);
+        return;
+    }
     /* The program's folder, for the run: what it opens by a name alone is beside it, whatever folder the dialogs went
      * to last. A child starts in its parent's current folder. */
     if (*pg->file && getcwd(was, MAXPATH) != NULL) {
@@ -1596,6 +1650,8 @@ static void run(void)
     back = away(OOBASIC, args, dir, "OOBASIC ", &e, &code, &how);
     if (moved)
         chdir(was);
+    free(dir);
+    free(was);
     if (!back)
         return;
     if (e) {
@@ -2587,12 +2643,15 @@ static int AppProc(WINDOW wnd, MESSAGE msg, PARAM p1, PARAM p2)
 int main(int argc, char *argv[])
 {
     const char *a;
-    static char word[MAXPATH + 1], path[MAXPATH + 1];
+    char *word, *path;                  /* (OODOS 2.15, oodos#229) from the heap while the command line is read */
     unsigned n;
 
     if (!init_messages())
         return 1;
-    find_bundle(argc > 0 ? argv[0] : NULL);
+    if (!find_bundle(argc > 0 ? argv[0] : NULL)) {
+        con_puts("BASIC: there isn't memory enough to start\r\n");
+        return 1;
+    }
     load_help();
     read_options();
     set_tabs(cfg.Tabs);
@@ -2608,7 +2667,11 @@ int main(int argc, char *argv[])
     dfp_say("basic: at text=");
     saynum(dfp_text_surface());
     dfp_say("\r\n");
-    for (a = proc_args(); *a;) {        /* BASIC [path...]: each in a window, the first in the untitled one */
+    a = proc_args();
+    word = path = NULL;
+    if (*a && ((word = path_buf()) == NULL || (path = path_buf()) == NULL))
+        a = "";                         /* (said: no memory for the names) */
+    for (; *a;) {                       /* BASIC [path...]: each in a window, the first in the untitled one */
         while (*a == ' ')
             a++;
         for (n = 0; a[n] && a[n] != ' '; n++)
@@ -2616,11 +2679,15 @@ int main(int argc, char *argv[])
         if (n && n <= MAXPATH) {
             memcpy(word, a, n);
             word[n] = '\0';
-            whole_path(path, word);
-            open_path(path);
+            if (whole_path(path, word))
+                open_path(path);
+            else
+                too_long(word);
         }
         a += n;
     }
+    free(path);
+    free(word);
     while (dispatch_message())
         if (status_due && inFocus == editor && !keyhit() && tm_ms() - key_at >= STATUS_MS) {
             status_due = FALSE;

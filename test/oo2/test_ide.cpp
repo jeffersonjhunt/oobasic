@@ -3080,6 +3080,83 @@ namespace
     }
 } // namespace
 
+// (OODOS 2.15, oodos#229) Basic in a folder deeper than 255 characters: its dialog goes into it a folder at a time and
+// lists it, Open takes a program there by its whole path, a run is in its folder, and Save as writes another there.
+// To OODOS 2.14 (D-Flat's MAXPATH 128) Basic lost the current folder there. A whole path past 511 is refused with a
+// message, never cut short. The folders are made from COM1's shell (its prompt there one line, however long).
+TEST(basic_opens_lists_runs_and_saves_in_a_folder_whose_path_passes_255_characters_and_refuses_one_past_511)
+{
+    Ide m;
+    auto level = [](unsigned i) {
+        const std::string n = "Level" + std::to_string(i) + "_";
+        return n + std::string(60 - n.size(), 'x');
+    };
+    // SYSTEM:/T and eight levels of 60-character names: the fifth is 314 characters, the eighth 497.
+    std::string at = "SYSTEM:/T", deep;
+    command(m, "MKDIR " + at);
+    REQUIRE(prompt(m, 10000));
+    command(m, "CD " + at);
+    REQUIRE(m.until(at + "> ", 10000));
+    for (unsigned i = 1; i <= 8; ++i)
+    {
+        command(m, "MKDIR " + level(i));
+        REQUIRE(m.until(at + "> ", 10000));
+        at += "/" + level(i);
+        command(m, "CD " + level(i));
+        REQUIRE(m.until(at + "> ", 10000));
+        if (i == 5)
+        {
+            deep = at;
+            command(m, "ECHO 10 PRINT 6*7 > A.BAS");
+            REQUIRE(m.until(at + "> ", 10000));
+        }
+    }
+    REQUIRE(deep.size() > 255);
+    const std::string rel = deep.substr(8);
+
+    // File, Open: into T and its five levels by their names, A.BAS listed there, then opened by its name.
+    m.start();
+    m.with(U_LCTRL, U_O);
+    m.find("Open", 0, 5000);
+    m.name("T");
+    for (unsigned i = 1; i <= 5; ++i)
+        m.name(level(i));
+    m.find("A.BAS", 0, 5000);
+    m.command_clear();
+    m.name("A.BAS");
+    REQUIRE(m.until("basic: opened " + deep + "/A.BAS (", 10000));
+    // F5: the run in the program's folder.
+    m.run_to_key();
+    CHECK(m.back().find("end 0 ") != std::string::npos);
+    CHECK(upper(said_line(m, "basic: in ")) == upper(deep));
+    // File, Save as, B: written there.
+    m.command_clear();
+    m.with(U_LALT, U_F);
+    m.key(U_A);
+    m.find("Save as", 0, 5000);
+    m.name("B");
+    REQUIRE(m.until("basic: saved " + deep + "/B.BAS (", 10000));
+
+    // Save as again, three levels further down (497 characters): a name of 21 there would make 519. Refused, said.
+    const std::string name21 = "C" + std::string(16, 'c') + ".BAS";
+    REQUIRE(at.size() + 1 + name21.size() > 511);
+    m.with(U_LALT, U_F);
+    m.key(U_A);
+    m.find("Save as", 0, 5000);
+    for (unsigned i = 6; i <= 8; ++i)
+        m.name(level(i));
+    m.name(name21);
+    m.find("The path would be longer than", 0, 5000);
+    m.key(U_ENTER);
+    quit(m);
+
+    const std::vector<uint8_t> b = m.volume_file("SYSTEM.OOF", rel + "/B.BAS");
+    CHECK(std::string(b.begin(), b.end()).find("10 PRINT 6*7") != std::string::npos);
+    CHECK(m.volume_file("SYSTEM.OOF", at.substr(8) + "/" + name21).empty());
+    // Not cut short to the name's first characters (13 of them would just fit).
+    CHECK(m.volume_file("SYSTEM.OOF", at.substr(8) + "/" + name21.substr(0, 511 - at.size() - 1)).empty());
+}
+
 // 41. Options, Display...: D-Flat's dialog, its three colour schemes, and no Snowy box (CGA's, which means nothing on
 // the OO-2). The IDE starts in Color (no OPTIONS.TXT); Mono, Reverse, then Color again, each read in the program
 // window's frame and text. Guards the dialog reaching D-Flat and the windows taking the scheme, and our status bar
