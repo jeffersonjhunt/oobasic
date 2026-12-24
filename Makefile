@@ -99,7 +99,7 @@ test816: $(BUILD)/test/oobasic.a $(BUILD)/run816
 # The tests under OODOS (test/oo2), on oodos's test rig: oodos at OODOS_PIN, the commit they are tested with, by git
 # archive from OODOS, a checkout, whatever is checked out there. JOBS run at once; ONLY is ctest's -R, for some of them.
 OODOS      ?= ../oodos
-OODOS_PIN  ?= 32fe7975a0743092c4e7da3ef23dda7856e78e1c
+OODOS_PIN  ?= 136aee40bb0e83f8488e2ceeb9554b64d4730eef
 JOBS       ?= $(shell echo $$((($$(nproc) + 1) / 2)))
 ONLY       ?= ^ob_
 OODOS_SRC   = $(abspath $(BUILD))/oodos-$(OODOS_PIN)
