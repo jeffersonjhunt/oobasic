@@ -3080,6 +3080,23 @@ namespace
     }
 } // namespace
 
+// (oodos#229, R229-2) A path from the current volume's root named on BASIC's command line ("/ROOT.BAS", from a
+// folder of the volume) is made whole as SYSTEM:/ROOT.BAS, its window's file by that name, not SYSTEM://ROOT.BAS.
+TEST(basic_makes_a_path_from_the_volumes_root_whole_with_one_slash)
+{
+    Ide m;
+    command(m, "ECHO 10 PRINT 1 > SYSTEM:/ROOT.BAS");
+    REQUIRE(prompt(m, 10000));
+    command(m, "MKDIR SYSTEM:/SUBDIR");
+    REQUIRE(prompt(m, 10000));
+    main_screen::shell_line(m, "CD SYSTEM:/SUBDIR");
+    m.command_clear();
+    main_screen::shell_command(m, "BASIC /ROOT.BAS");
+    REQUIRE(m.until("basic: opened SYSTEM:/ROOT.BAS (", 10000));
+    CHECK(m.erows_are({"10 PRINT 1"}));
+    quit(m);
+}
+
 // 41. Options, Display...: D-Flat's dialog, its three colour schemes, and no Snowy box (CGA's, which means nothing on
 // the OO-2). The IDE starts in Color (no OPTIONS.TXT); Mono, Reverse, then Color again, each read in the program
 // window's frame and text. Guards the dialog reaching D-Flat and the windows taking the scheme, and our status bar
