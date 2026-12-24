@@ -3087,6 +3087,26 @@ namespace
 TEST(basic_opens_lists_runs_and_saves_in_a_folder_whose_path_passes_255_characters_and_refuses_one_past_511)
 {
     Ide m;
+    // The debug channel sends a line longer than 127 characters in pieces, each a line of its own on COM1 ("I ..."):
+    // a long path is looked for with them joined, each "\r\nI " between them taken out.
+    const auto joined = [](const std::string &o) {
+        std::string j;
+        for (size_t i = 0; i < o.size();)
+            if (o.compare(i, 4, "\r\nI ") == 0)
+                i += 4;
+            else
+                j += o[i++];
+        return j;
+    };
+    const auto until_joined = [&](const std::string &text) {
+        const bool got = m.wait([&] {
+            m.out += m.rig.take_output();
+            return joined(m.out).find(text) != std::string::npos;
+        }, 10000);
+        if (!got)
+            std::printf("  no \"%s\" on COM1, its pieces joined:\n%s\n", text.c_str(), joined(m.out).c_str());
+        return got;
+    };
     auto level = [](unsigned i) {
         const std::string n = "Level" + std::to_string(i) + "_";
         return n + std::string(60 - n.size(), 'x');
@@ -3124,18 +3144,24 @@ TEST(basic_opens_lists_runs_and_saves_in_a_folder_whose_path_passes_255_characte
     m.find("A.BAS", 0, 5000);
     m.command_clear();
     m.name("A.BAS");
-    REQUIRE(m.until("basic: opened " + deep + "/A.BAS (", 10000));
+    REQUIRE(until_joined("basic: opened " + deep + "/A.BAS ("));
     // F5: the run in the program's folder.
     m.run_to_key();
     CHECK(m.back().find("end 0 ") != std::string::npos);
-    CHECK(upper(said_line(m, "basic: in ")) == upper(deep));
+    {
+        const std::string in = "basic: in " + deep, j = joined(m.out);
+        const size_t p = j.rfind(in);
+        REQUIRE(p != std::string::npos);
+        // The folder whole, no more of a name after it: its line's end, or the next line ("basic: run") joined on.
+        CHECK((j.compare(p + in.size(), 2, "\r\n") == 0 || j.compare(p + in.size(), 10, "basic: run") == 0));
+    }
     // File, Save as, B: written there.
     m.command_clear();
     m.with(U_LALT, U_F);
     m.key(U_A);
     m.find("Save as", 0, 5000);
     m.name("B");
-    REQUIRE(m.until("basic: saved " + deep + "/B.BAS (", 10000));
+    REQUIRE(until_joined("basic: saved " + deep + "/B.BAS ("));
 
     // Save as again, three levels further down (497 characters): a name of 21 there would make 519. Refused, said.
     const std::string name21 = "C" + std::string(16, 'c') + ".BAS";
