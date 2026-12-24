@@ -3087,15 +3087,29 @@ namespace
 TEST(basic_opens_lists_runs_and_saves_in_a_folder_whose_path_passes_255_characters_and_refuses_one_past_511)
 {
     Ide m;
-    // The debug channel sends a line longer than 127 characters in pieces, each a line of its own on COM1 ("I ..."):
-    // a long path is looked for with them joined, each "\r\nI " between them taken out.
+    // The debug channel sends a line longer than 127 characters in pieces, each a line of its own on COM1: "\r\n",
+    // the channel's marker (ESC _ ... ESC \\) and "I " before the next. A long path is looked for with them joined,
+    // what is between two pieces taken out.
     const auto joined = [](const std::string &o) {
         std::string j;
         for (size_t i = 0; i < o.size();)
-            if (o.compare(i, 4, "\r\nI ") == 0)
-                i += 4;
-            else
-                j += o[i++];
+        {
+            if (o.compare(i, 2, "\r\n") == 0)
+            {
+                size_t k = i + 2;
+                if (o.compare(k, 2, "\x1b_") == 0)
+                {
+                    const size_t e = o.find("\x1b\\", k + 2);
+                    k = e == std::string::npos ? k : e + 2;
+                }
+                if (o.compare(k, 2, "I ") == 0)
+                {
+                    i = k + 2;
+                    continue;
+                }
+            }
+            j += o[i++];
+        }
         return j;
     };
     const auto until_joined = [&](const std::string &text) {
