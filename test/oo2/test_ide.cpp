@@ -3214,7 +3214,9 @@ TEST(basic_makes_a_path_from_the_volumes_root_whole_with_one_slash)
     REQUIRE(prompt(m, 10000));
     command(m, "MKDIR SYSTEM:/SUBDIR");
     REQUIRE(prompt(m, 10000));
-    main_screen::shell_line(m, "CD SYSTEM:/SUBDIR");
+    REQUIRE(main_screen::shell_prompt(m, 10000));
+    main_screen::shell_command(m, "CD SYSTEM:/SUBDIR");
+    REQUIRE(main_screen::shell_prompt(m, 10000));
     m.command_clear();
     main_screen::shell_command(m, "BASIC /ROOT.BAS");
     REQUIRE(m.until("basic: opened SYSTEM:/ROOT.BAS (", 10000));
