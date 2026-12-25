@@ -25,20 +25,27 @@ Read [README.md](README.md) and [NOTICE.md](NOTICE.md) first.
 - **OODOS takes OOBASIC at a pin,** `OOBASIC_PIN` in oodos's `test/oo2/CMakeLists.txt`: a change reaches its card when
   the pin moves there.
 - **The OO-1's version is finished,** at the tag `oobasic-1.0`. Its tag never moves.
-- **Testing, in proportion to the change:** while building, only what the change touches; the whole test once, at a
-  branch's end (`make test816` and `make test-oo2`: [test/README.md](test/README.md)); nothing for a change to words. No test that only records a size or a count.
+- **Testing** is under its own heading, below.
 
 ## How work is run
 
 - This repository follows the rules across the OOCS repositories in the oocs repository's `AGENTS.md`, and the
-  **sdlc skill** (code-monkeys, 1.4.1 or later) with these settings:
+  **sdlc skill** (code-monkeys, 1.6.0 or later) with these settings:
 
   <!-- sdlc:begin -->
   tracker: gitea
   release.model: train
   roles.coordinator: claude-coord
   roles.builder: claude-builder
+  skill.min_version: 1.6.0
+  setup.roles: coordinated
+  setup.hub: oocs
+  setup.model: none
+  setup.accepted: 2026-12-25
   <!-- sdlc:end -->
+
+  `setup.hub: oocs`: what OOCS is, how its work reaches the owner and what it uses of the machine are in the
+  oocs repository's `AGENTS.md`, and are not repeated here.
 
 - **Work is tracked on the OOCS project board in Gitea:** each piece of work is an issue in the repository whose
   code it changes, a long design is a page in the oocs wiki, and the owner's decisions are quoted on the issue.
@@ -51,3 +58,12 @@ Read [README.md](README.md) and [NOTICE.md](NOTICE.md) first.
   [docs/basic-ide-2.8.md](https://github.com/jeffersonjhunt/oobasic/blob/7147dde800498453bd9087fbb72cc81f0ac6b750/docs/basic-ide-2.8.md) and
   [docs/native-files.md](https://github.com/jeffersonjhunt/oobasic/blob/d2783b543a751e73c2109b1519f1b59bed12007f/docs/native-files.md); oodos's `hw/future/` plans the tests cite
   (`gwbasic2.md`, `undo.md`, `dflat.md`), at [oodos's last commit that had them](https://github.com/jeffersonjhunt/oodos/tree/95825e29242bea3655b0fb0892f8e4cfeeef03b0/hw/future).
+
+## Testing: in proportion to the change
+
+- While building, only what the change touches.
+- **The gate, once, at a branch's end:** the whole test, `make test816` and `make test-oo2`
+  ([test/README.md](test/README.md)). Nothing for a change to words.
+- No test that only records a size or a count.
+- **What the gate takes today:** 9 minutes, the median of its 5 recent passing runs in the gate logs on 2026-12-25
+  (7 to 14, lock waits included). Reported, not pinned.
