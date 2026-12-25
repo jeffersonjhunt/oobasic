@@ -469,14 +469,11 @@ static char *path_buf(void)
     return p;
 }
 
-/* (OODOS 2.15, oodos#229) a file whose whole path would be longer than OODOS's 511 characters, said */
+/* (OODOS 2.15, oodos#229) a file whose whole path would be longer than OODOS's 511 characters, said: (oodos#238,
+ * R238-1) by D-Flat's port, as its dialogs and EDIT say it */
 static void too_long(const char *name)
 {
-    static char msg[180];
-
-    sprintf(msg, "The path would be longer than\n%u characters:\n%s", MAXPATH - 1u,
-            strlen(name) > 120 ? "(this file)" : name);
-    ErrorMessage(msg);
+    dfp_pathsaid(CP_TOOLONG, name);
 }
 
 /* ---- the cursor ---- */
@@ -2681,10 +2678,13 @@ int main(int argc, char *argv[])
         else if (n) {
             memcpy(word, a, n);
             word[n] = '\0';
-            if (whole_path(path, word))
-                open_path(path);
-            else
+            if (!whole_path(path, word))
                 too_long(word);
+            else if (CreatePath(NULL, word, FALSE, FALSE) == CP_NOFOLDER)
+                dfp_pathsaid(CP_NOFOLDER, word);    /* (oodos#238) its folder not there, or a file: said as the
+                                                       dialogs say it, in place of "That file can't be opened" */
+            else
+                open_path(path);
         }
         a += n;
     }
