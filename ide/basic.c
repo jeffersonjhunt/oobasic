@@ -469,14 +469,11 @@ static char *path_buf(void)
     return p;
 }
 
-/* (OODOS 2.15, oodos#229) a file whose whole path would be longer than OODOS's 511 characters, said */
+/* (OODOS 2.15, oodos#229) a file whose whole path would be longer than OODOS's 511 characters, said: (oodos#238,
+ * R238-1) by D-Flat's port, as its dialogs and EDIT say it */
 static void too_long(const char *name)
 {
-    static char msg[180];
-
-    sprintf(msg, "The path would be longer than\n%u characters:\n%s", MAXPATH - 1u,
-            strlen(name) > 120 ? "(this file)" : name);
-    ErrorMessage(msg);
+    dfp_pathsaid(CP_TOOLONG, name);
 }
 
 /* ---- the cursor ---- */
