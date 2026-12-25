@@ -3224,6 +3224,49 @@ TEST(basic_makes_a_path_from_the_volumes_root_whole_with_one_slash)
     quit(m);
 }
 
+// (oodos#238) A name whose folder isn't there: said, "That folder can't be found:" and the folder as typed, in place
+// of "That file can't be opened" from BASIC's command line; in Save As (D-Flat's dialog) said and the dialog kept,
+// the name in its field. Never taken as a name in the current folder: nothing written.
+TEST(basic_says_a_folder_that_cant_be_found_from_its_command_line_and_its_save_as_and_writes_nothing)
+{
+    Ide m;
+    const auto box_gone = [&] {
+        return m.wait([&] {
+            for (const std::string &r : m.rows())
+                if (r.find("THAT FOLDER CAN'T BE FOUND:") != std::string::npos)
+                    return false;
+            return true;
+        }, 5000);
+    };
+    REQUIRE(main_screen::shell_prompt(m, 10000));
+    m.command_clear();
+    main_screen::shell_command(m, "BASIC Nosuch/Gone_A.BAS");
+    REQUIRE(m.until("basic: at text=", 10000));
+    unsigned y = m.find("That folder can't be found:", 0, 10000);
+    CHECK(m.row_has(y + 1, "Nosuch"));
+    for (const std::string &r : m.rows())
+        CHECK(r.find("THAT FILE CAN'T BE OPENED") == std::string::npos);
+    m.key(U_ENTER);
+    REQUIRE(box_gone());
+
+    // File, Save as: Nosuch/Gone_B.BAS.
+    m.command_clear();
+    m.with(U_LALT, U_F);
+    m.key(U_A);
+    const unsigned top = m.find("Save as", 0, 5000);
+    m.name("Nosuch/Gone_B.BAS");
+    y = m.find("That folder can't be found:", 0, 5000);
+    CHECK(m.row_has(y + 1, "Nosuch"));
+    m.key(U_ENTER);
+    REQUIRE(box_gone());
+    CHECK(m.row_has(m.find("Filename:", top), "Nosuch/Gone_B.BAS"));
+    m.key(U_ESC);
+    quit(m);
+
+    CHECK(m.volume_file("SYSTEM.OOF", "Gone_A.BAS").empty());
+    CHECK(m.volume_file("SYSTEM.OOF", "Gone_B.BAS").empty());
+}
+
 // 41. Options, Display...: D-Flat's dialog, its three colour schemes, and no Snowy box (CGA's, which means nothing on
 // the OO-2). The IDE starts in Color (no OPTIONS.TXT); Mono, Reverse, then Color again, each read in the program
 // window's frame and text. Guards the dialog reaching D-Flat and the windows taking the scheme, and our status bar

@@ -2681,10 +2681,13 @@ int main(int argc, char *argv[])
         else if (n) {
             memcpy(word, a, n);
             word[n] = '\0';
-            if (whole_path(path, word))
-                open_path(path);
-            else
+            if (!whole_path(path, word))
                 too_long(word);
+            else if (CreatePath(NULL, word, FALSE, FALSE) == CP_NOFOLDER)
+                dfp_pathsaid(CP_NOFOLDER, word);    /* (oodos#238) its folder not there, or a file: said as the
+                                                       dialogs say it, in place of "That file can't be opened" */
+            else
+                open_path(path);
         }
         a += n;
     }
