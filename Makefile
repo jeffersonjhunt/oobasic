@@ -1,14 +1,14 @@
 # OOBASIC for OODOS 2.x on the OO-2. Needs oocc 1.0.0 (its ca65 and ld65) and Python 3. OOCC, which `make` and
 # `make test816` need (set in the environment, or given to make), is oocc's directory, built: oodos's
 # tools/toolchain/oocc.sh prints it. `make test-oo2` and `make ide` take oocc at oodos's pin, as oodos's tests do, if
-# OOCC isn't set.
+# OOCC isn't set. `sh tools/check.sh` runs the tests with all of this found for it: oodos, oocc and the emulator, each
+# at its pin, from the repositories beside this one's.
 #
 #   make                                      # BUILD/OOBASIC.816, and the check that it is native-mode code
 #   make test816 EMU=<ooe-6502>/components    # the arithmetic and the test programs, on the emulator's 65816
 #   make test-oo2 OODOS=<oodos> OOE_6502_BUILD=<an ooe-6502 build>    # the whole program, under OODOS on the emulated OO-2
 #   make ide OODOS=<oodos>                    # BUILD/ide/BASIC.APP, the IDE (ide/), on D-Flat from oodos at OODOS_PIN
 BUILD      ?= build
-EMU        ?= ../ooe-6502/components
 PYTHON      = python3 -I
 SRC         = $(sort $(wildcard *.ASM))
 HDR         = OOBASIC.INC tools/oodos/os.inc
@@ -86,6 +86,8 @@ $(BUILD)/test/oobasic.a: $(TOBJ) OOBASIC.CFG
 	$(call LINK,0x020000,0x030000,0x040000,0xC000,0xCBF0) $(TOBJ) -o $(basename $@) \
 	    -m $(basename $@).map -Ln $(basename $@).lbl $(QUIET)
 $(BUILD)/run816: test/run816.cpp
+	@test -f "$(EMU)/cpu65816/cpu65816.cpp" || \
+	    { echo "EMU names no ooe-6502 components: EMU=<ooe-6502>/components, or sh tools/check.sh test816" >&2; exit 1; }
 	@mkdir -p $(@D)
 	$(CXX) -std=c++20 -O2 -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Werror \
 	    -I$(EMU)/cpu65816/include -I$(EMU)/bus/include $< $(EMU)/cpu65816/cpu65816.cpp -o $@
@@ -98,12 +100,12 @@ test816: $(BUILD)/test/oobasic.a $(BUILD)/run816
 
 # The tests under OODOS (test/oo2), on oodos's test rig: oodos at OODOS_PIN, the commit they are tested with, by git
 # archive from OODOS, a checkout, whatever is checked out there. JOBS run at once; ONLY is ctest's -R, for some of them.
-OODOS      ?= ../oodos
 OODOS_PIN  ?= 1cc736aaaad6ef4db2bebfd93b572f4dfaf9bcec
 JOBS       ?= $(shell echo $$((($$(nproc) + 1) / 2)))
 ONLY       ?= ^ob_
 OODOS_SRC   = $(abspath $(BUILD))/oodos-$(OODOS_PIN)
 $(OODOS_SRC)/README.md:
+	@test -n "$(OODOS)" || { echo "OODOS names no oodos repository: OODOS=<oodos>, or sh tools/check.sh" >&2; exit 1; }
 	mkdir -p $(@D)
 	git -c safe.directory='*' -C $(OODOS) archive --format=tar $(OODOS_PIN) | tar xf - -C $(@D)
 test-oo2: $(OODOS_SRC)/README.md
