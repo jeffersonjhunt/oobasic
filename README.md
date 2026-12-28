@@ -60,6 +60,7 @@ make                                     # build/OOBASIC.816, and a check of its
 make test816 EMU=<ooe-6502>/components   # the quick tests (test/README.md)
 make test-oo2 OODOS=<oodos> OOE_6502_BUILD=<an ooe-6502 build>   # the whole program, under OODOS on the emulated OO-2
 make ide OODOS=<oodos>                   # build/ide/BASIC.APP, the IDE, on D-Flat from oodos at the tests' commit
+sh tools/check.sh                        # both tests, with oodos, oocc and the emulator fetched, each at its pin
 ```
 
 ## The source

@@ -29,7 +29,7 @@ all: $(APP)/COMMAND.816 $(APP)/BASIC.HLP $(APP)/LICENSE.TXT $(APP)/DFLAT.TXT
 check-src:
 	@test -f "$(DFDIR)/dflat.h" || { echo "OODOS_SRC names no oodos tree with D-Flat (oodos2/dflat)" >&2; exit 1; }
 	@test -x "$(CL65)" || { echo "no oocc: OOCC names no built oocc, and OODOS_SRC's tools/toolchain/oocc.sh gave" \
-	    "none (it builds oocc from OOCC_REPO, default ~/workspace/oocc: set OOCC_REPO, or OOCC to a built oocc)" >&2; exit 1; }
+	    "none (it builds oocc from OOCC_REPO: set OOCC_REPO, or OOCC to a built oocc)" >&2; exit 1; }
 
 # D-Flat's library (and os.lib, unless OSLIB names one), by its own Makefile, which knows when they are up to date.
 $(DFLAT): check-src FORCE

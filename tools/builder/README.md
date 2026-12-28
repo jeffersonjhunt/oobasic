@@ -4,8 +4,9 @@ This repository can run its gate as a job on the fleet's Actions runner: `sh too
 the dispatched commit, in the builder image this folder's Dockerfile describes, under the build host's gate lock.
 The files were written by the sdlc skill's `forge.py gate init` (gate scaffold 2).
 
-**Until this repository's instructions file says its gate is on the runner, a run here is a try,** and the gate
-is what that file names today. "Moving the gate of record", below, is how that changes.
+**`AGENTS.md` names a run here as this repository's gate of record** (oobasic issue 49), with the same command
+on the fleet's gate tool or at a desk as the fallback. "Moving the gate of record", below, is how that was done and
+how it is undone.
 
 Addresses and names are not written here: they are "the registry" and "the build host", and the fleet's
 environment sheet has the values.
@@ -14,9 +15,9 @@ environment sheet has the values.
 
 | File | What |
 |---|---|
-| `tools/builder/Dockerfile` | the builder image: what the gate's command and the workflow's own steps need, nothing else. A starter: add what `sh tools/check.sh` needs |
+| `tools/builder/Dockerfile` | the builder image: what the gate's command and the workflow's own steps need, nothing else. Its head says which step needs what |
 | `.gitea/workflows/gate.yaml` | the workflow: on request only, two jobs, no `uses:`. The scaffold's text; not edited by hand |
-| `test/test_gate.py` | holds the workflow to the scaffold's text, and the Dockerfile and this page to naming nothing private. Run it with the project's other tests. The workflow's second line names it: if it moves, that line moves with it |
+| `test/test_gate.py` | holds the workflow to the scaffold's text, and the Dockerfile and this page to naming nothing private. `tools/check.sh` runs it first, every time. The workflow's second line names it: if it moves, that line moves with it |
 
 - **`image`** runs in the fleet's tools image, with the build host's Docker socket (root on that host: the only
   place the workflow asks for it). It makes a tag from the Dockerfile's SHA-256, logs in to the registry with the
@@ -110,6 +111,31 @@ for it, by that text, before the first run and before a pull request that moves 
    build.
 6. `forge.py gate start ... --cmd '<another command>'` is a try: it runs, and posts no mark.
 
+## The command in a job
+
+A job's clone is one commit in a new repository: no remote, no other ref, no history; and the job is root, with no
+Docker and no login of its own for the command.
+
+- **The names** are the tests' own: `test816`, `test-oo2`, or a suite of test-oo2's (`ob_console`, `ob_screen`,
+  `ob_gfx`, `ob_dev`, `ob_ooap`, `ob_ide`). None is everything. A name `tools/check.sh` does not know fails the
+  run before anything is built.
+- **The sibling repositories** (oodos, oocc, oofs, ooap and ooe-6502, each at a pin: `AGENTS.md` says which) are
+  the same owner's on the job's own server: `tools/check.sh` takes the address from `GITHUB_SERVER_URL` and
+  `GITHUB_REPOSITORY`, which the runner gives every step, when the clone has no `origin`. No address is written in
+  this repository. They are read with no login, which works from inside the network; if that ever stops, the
+  fetch fails and says so.
+- **The server's certificate** is trusted through the build host's CA bundle, which the runner gives every job's
+  container read-only at the usual path. Nothing turns verification off.
+- **Nothing from outside the network** but the image's own packages, at its build.
+- **No Docker:** oodos's test rig makes its CP/M images in a cpmtools container of its own
+  (its `tools/toolchain/build.sh`). In a job `tools/check.sh` finds no `docker` and puts `tools/cpmtools-here.sh`
+  on PATH under that name: it runs the same script with the image's cpmtools and mtools, and makes `fsck.cpm`
+  from the image's copy of Debian's source with the patch the pinned oodos carries, as that container's build
+  does. It answers those three calls and refuses any other. When oodos's rig can make its images without Docker,
+  and `OODOS_PIN` is at such a commit, this file and the image's cpmtools source go.
+- **Nothing is kept between runs:** oocc and ooe-6502's test API are built in every run (test816 needs oocc
+  alone).
+
 ## Naming what a run tests
 
 **Whoever starts a run picks what it tests, as at a desk, and passes it:**
@@ -136,16 +162,14 @@ for it, by that text, before the first run and before a pull request that moves 
 A project's gate is what its instructions file says it is. Moving it here is the owner's decision, and one pull
 request:
 
-1. **Three green runs beside the old gate.** On three commits, run the gate the instructions file names today
-   and a run here (the default command, no `--cmd`). Each pair agrees: the same result, and when one fails, the
-   same step. Write the three runs' numbers and commits on the issue. A pair that disagrees is the finding:
-   which step, in which image.
+1. **A green run beside the old gate.** The scaffold's runbook asks for three, on three commits; for this
+   repository the acceptance was one (oobasic issue 49): a run on the branch's last commit that passes and marks
+   the commit. Its number and commit are on the issue.
 2. **The instructions file names the runner as the gate of record,** with how a run is started and followed
    (`forge.py gate start` and `gate wait`, and their exit codes), that the mark `gate` on the commit is the
    record, and **`gate.sh --host any LOG sh tools/check.sh` as the fallback** for when the runner is out of reach.
-   Say there, too, what stays off the runner: a timed run that needs a quiet named host, a gate that needs a
-   device or the screen, an Apple build.
-3. **Both in the same pull request,** with the three runs quoted. The owner's merge is the decision.
+   It says there, too, what is not run in a job: the tools run by hand.
+3. **Both in the same pull request.** The owner's merge is the decision.
 
 **The way back** is the same line changed back to the earlier gate, by a pull request. The workflow can stay: its
 runs are tries again.
