@@ -30,14 +30,14 @@ Read [README.md](README.md) and [NOTICE.md](NOTICE.md) first.
 ## How work is run
 
 - This repository follows the rules across the OOCS repositories in the oocs repository's `AGENTS.md`, and the
-  **sdlc skill** (code-monkeys, 1.6.0 or later) with these settings:
+  **sdlc skill** (code-monkeys, 1.10.0 or later) with these settings:
 
   <!-- sdlc:begin -->
   tracker: gitea
   release.model: train
   roles.coordinator: claude-coord
   roles.builder: claude-builder
-  skill.min_version: 1.6.0
+  skill.min_version: 1.10.0
   setup.roles: coordinated
   setup.hub: oocs
   setup.model: none
@@ -62,8 +62,33 @@ Read [README.md](README.md) and [NOTICE.md](NOTICE.md) first.
 ## Testing: in proportion to the change
 
 - While building, only what the change touches.
-- **The gate, once, at a branch's end:** the whole test, `make test816` and `make test-oo2`
-  ([test/README.md](test/README.md)). Nothing for a change to words.
+- **The gate, once, at a branch's end:** `sh tools/check.sh`, which runs `make test816` and `make test-oo2`
+  ([test/README.md](test/README.md)) with oodos, oocc and the emulator found for them, each at its pin. It takes
+  the tests' names: `test816`, `test-oo2`, or a suite of test-oo2's (`ob_console`, `ob_screen`, `ob_gfx`, `ob_dev`,
+  `ob_ooap`, `ob_ide`); none is everything; a name it does not know is refused and nothing runs. Name what the
+  branch's changes touch; nothing for a change to words.
+- **The gate of record is a run on the fleet's Actions runner** (oobasic issue 49): that command on a fresh clone
+  of the pushed commit, in this repository's own builder image ([tools/builder/](tools/builder/README.md): its
+  Dockerfile is where a tool the gate needs goes), on a build host. **The job does not work out what changed;
+  whoever starts the run names what it tests** (the owner, 2026-12-28). On the pushed commit, with the sdlc
+  skill's `forge.py`:
+
+      forge.py gate start oobasic --ref BRANCH --sha "$(git rev-parse HEAD)" --args "NAME..."    # prints the run
+      forge.py gate wait oobasic RUN --limit 1500     # 0 passed, 1 ended and did not pass, 4 still going: wait again
+
+  `--args` is what follows `sh tools/check.sh` in the job; with no `--args`, everything runs. The mark `gate` on
+  the commit, with the names in it, and the run's page are the record. A run can wait many minutes for the build
+  host's lock before it starts.
+  - **Everything the gate has runs in a job.** A job has no Docker, and oodos's test rig makes its CP/M images in
+    a container: there `tools/cpmtools-here.sh` does that container's work with the image's cpmtools.
+  - **Not run in a job, and no part of the gate:** what is run by hand and uses Docker, `tools/oracle.sh`
+    (PC-BASIC's output for a test program, when one changes) and `make oracle322` (GW-BASIC 3.22, from a disk
+    image you have); and `make ooap-data`. They stay at a desk.
+  - **The fallback, when the runner is out of reach:** `gate.sh --host any LOG sh tools/check.sh NAME...` (the
+    fleet's gate tool), or the same command at a desk, which needs Docker or cpmtools.
+- **The pins.** oodos is at the Makefile's `OODOS_PIN`, and oocc, oofs and ooap at the commits that oodos names.
+  The emulator, ooe-6502, is at the commit on the first line of `tools/ooe-6502.pin`: to move it, put a commit of
+  ooe-6502's `main` there and run the gate, everything, in the same pull request.
 - No test that only records a size or a count.
 - **What the gate takes today:** 9 minutes, the median of its 5 recent passing runs in the gate logs on 2026-12-25
   (7 to 14, lock waits included). Reported, not pinned.

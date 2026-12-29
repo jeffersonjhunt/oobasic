@@ -1,5 +1,9 @@
 # The tests
 
+    sh tools/check.sh [NAME...]     # the gate: both of the below, or the named ones, with what they need fetched at its pin
+
+`tools/check.sh`'s head says what it fetches and the names it takes. By hand:
+
     make test816 EMU=<ooe-6502>/components              # all but the tests under OODOS, about a minute
     make test816 EMU=... CHECK="--seed 7 --count 1500"  # more arithmetic, from another seed
     make test816 EMU=... CHECK=--timing                 # cycle counts instead of the arithmetic
@@ -44,7 +48,7 @@ They use oodos's test rig (its card builder and `test/oo2/kernel_rig.h`), not a 
 Makefile's `OODOS_PIN`, the commit these are tested with, by `git archive` from the checkout `OODOS` names, and oodos's
 `test/oo2/CMakeLists.txt` includes `oo2/tests.cmake`. OOBASIC is this working tree's. `OODOS_PIN=<a commit>` tries another.
 
-It needs what oodos's own tests do: CMake, a C++ compiler, Docker, the repositories of oofs, oocc and ooap (`OOFS_REPO`,
+It needs what oodos's own tests do: CMake, a C++ compiler, Docker (or, with none, cpmtools: `tools/check.sh` says how), the repositories of oofs, oocc and ooap (`OOFS_REPO`,
 `OOCC_REPO`, `OOAP_REPO`), and a build of ooe-6502 for `OOE_6502_BUILD`, its target `emu_test_api` made. oodos's README, "The OO-2's
 tests", has the commands.
 
