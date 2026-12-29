@@ -9,12 +9,11 @@
 #   g++, cmake                       test816's runner (test/run816.cpp, on ooe-6502's 65816); test-oo2: ooe-6502's
 #                                    test API and oodos's test rig (its test/oo2), which the ob_ suites build on
 #   cpmtools, mtools,                oodos's rig makes its CP/M images with cpmtools and mtools, in a container of
-#   cpmtools's source in             its own at a desk (its tools/toolchain/build.sh). A gate job has no Docker, so
-#   /usr/src/cpmtools, patch         tools/cpmtools-here.sh does there what that container does, with these: Debian's
-#                                    cpmtools and mtools, and fsck.cpm made again from Debian's source with the
-#                                    patch the pinned oodos carries (the patch comes from oodos at the run, not
-#                                    from here). /usr/local/share/diskdefs is where a fsck.cpm made so reads its
-#                                    formats, as in oodos's container
+#   cpmtools's source in             its own at a desk, or on the machine itself where OODOS_CPMTOOLS=here (its
+#   /usr/src/cpmtools, patch         tools/toolchain/build.sh). A gate job has no Docker, so this image sets that
+#                                    (below), and build.sh makes fsck.cpm from Debian's source (CPMTOOLS_SRC) with
+#                                    the patch the pinned oodos carries (the patch comes from oodos at the run, not
+#                                    from here), as oodos's own builder image does
 # git's system-wide safe.directory: a job's clone is root's and the job is root, but a clone made by another user
 # must still be readable.
 #
@@ -68,7 +67,11 @@ RUN rm -f /etc/apt/sources.list.d/* /etc/apt/sources.list \
         make gcc g++ libc6-dev cmake cpmtools mtools patch dpkg-dev \
     && cd /usr/src && apt-get -o Acquire::Check-Valid-Until=false source -qq cpmtools \
     && mv cpmtools-*/ cpmtools && rm -f cpmtools_* \
-    && ln -s /etc/cpmtools/diskdefs /usr/local/share/diskdefs \
     && apt-get purge -y dpkg-dev && apt-get autoremove -y \
     && rm -rf /var/lib/apt/lists/* \
     && git config --system --add safe.directory '*'
+
+# oodos's tools/toolchain/build.sh runs cpmtools here, on the machine itself, when this is set; without it, in a
+# container, which a gate job cannot start. CPMTOOLS_SRC is the source it makes fsck.cpm from.
+ENV OODOS_CPMTOOLS=here
+ENV CPMTOOLS_SRC=/usr/src/cpmtools

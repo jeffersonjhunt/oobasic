@@ -48,7 +48,7 @@ They use oodos's test rig (its card builder and `test/oo2/kernel_rig.h`), not a 
 Makefile's `OODOS_PIN`, the commit these are tested with, by `git archive` from the checkout `OODOS` names, and oodos's
 `test/oo2/CMakeLists.txt` includes `oo2/tests.cmake`. OOBASIC is this working tree's. `OODOS_PIN=<a commit>` tries another.
 
-It needs what oodos's own tests do: CMake, a C++ compiler, Docker (or, with none, cpmtools: `tools/check.sh` says how), the repositories of oofs, oocc and ooap (`OOFS_REPO`,
+It needs what oodos's own tests do: CMake, a C++ compiler, Docker (or, with none, cpmtools, with `OODOS_CPMTOOLS=here` and `CPMTOOLS_SRC`: oodos's `tools/toolchain/build.sh` says how), the repositories of oofs, oocc and ooap (`OOFS_REPO`,
 `OOCC_REPO`, `OOAP_REPO`), and a build of ooe-6502 for `OOE_6502_BUILD`, its target `emu_test_api` made. oodos's README, "The OO-2's
 tests", has the commands.
 

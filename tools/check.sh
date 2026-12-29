@@ -23,9 +23,12 @@
 #   ooe-6502  at tools/ooe-6502.pin's commit: its 65816 for test816; its test API, built once per pin, for test-oo2
 #   oofs, ooap  at that oodos's pins, for its rig (test-oo2 only)
 #
-# Docker: oodos's rig makes its CP/M images in a container of its own. Where there is no docker (a job has none),
-# tools/cpmtools-here.sh does that container's work with the machine's cpmtools (the builder image has them).
+# Docker: oodos's rig makes its CP/M images by cpmtools in a container of its own, or, where OODOS_CPMTOOLS=here, with
+# the machine's cpmtools (its tools/toolchain/build.sh). The builder image sets that: a job has no Docker.
+#
+# The caller's ONLY and OODOS_PIN are not taken: what runs is what is named here, at the Makefile's pin.
 set -eu
+unset ONLY OODOS_PIN
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
 
@@ -66,11 +69,12 @@ sibling() {
         return 1
     fi
 }
-# fetched NAME PIN: its repository checked out at PIN, once per pin; prints the folder
+# fetched NAME PIN: its repository checked out at PIN, once per pin (and again if what is there is at another
+# commit); prints the folder
 CACHE=${OOBASIC_CACHE:-$HOME/.cache/oobasic}
 fetched() {
     d=$CACHE/$1-$2
-    if [ ! -f "$d/.fetched" ]; then
+    if [ ! -f "$d/.fetched" ] || [ "$(git -C "$d" rev-parse HEAD 2>/dev/null)" != "$2" ]; then
         url=$(sibling "$1")
         rm -rf "$d"
         mkdir -p "$CACHE"
@@ -119,21 +123,13 @@ if [ $wantoo2 != 0 ]; then
             || { tail -30 "$EMU/build.log" >&2; exit 1; }
         touch "$EMU/.built"
     fi
-    if ! command -v docker > /dev/null 2>&1; then
-        echo "=== no docker here: oodos's cpmtools container is stood in for by tools/cpmtools-here.sh"
-        mkdir -p build/nodocker
-        cp tools/cpmtools-here.sh build/nodocker/docker
-        chmod +x build/nodocker/docker
-        PATH=$ROOT/build/nodocker:$PATH
-        export PATH
-    fi
     s=$(date +%s)
     if [ $wantoo2 = all ]; then
         echo "=== test-oo2"
-        make test-oo2 OODOS="$OODOS" OOE_6502_BUILD="$EMU/build"
+        make test-oo2 OODOS="$OODOS" OODOS_PIN="$OODOS_PIN" OOE_6502_BUILD="$EMU/build"
     else
         echo "=== test-oo2: ${only#|}"
-        make test-oo2 OODOS="$OODOS" OOE_6502_BUILD="$EMU/build" ONLY="^(${only#|})"
+        make test-oo2 OODOS="$OODOS" OODOS_PIN="$OODOS_PIN" OOE_6502_BUILD="$EMU/build" ONLY="^(${only#|})"
     fi
     echo "=== test-oo2 passed: $(($(date +%s) - s)) s"
 fi

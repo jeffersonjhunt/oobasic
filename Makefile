@@ -85,7 +85,8 @@ $(BUILD)/test/harness.o: test/harness.s $(HDR)
 $(BUILD)/test/oobasic.a: $(TOBJ) OOBASIC.CFG
 	$(call LINK,0x020000,0x030000,0x040000,0xC000,0xCBF0) $(TOBJ) -o $(basename $@) \
 	    -m $(basename $@).map -Ln $(basename $@).lbl $(QUIET)
-$(BUILD)/run816: test/run816.cpp
+# run816 is the emulator's 65816 at tools/ooe-6502.pin: a move of the pin makes it again.
+$(BUILD)/run816: test/run816.cpp tools/ooe-6502.pin
 	@test -f "$(EMU)/cpu65816/cpu65816.cpp" || \
 	    { echo "EMU names no ooe-6502 components: EMU=<ooe-6502>/components, or sh tools/check.sh test816" >&2; exit 1; }
 	@mkdir -p $(@D)
@@ -100,7 +101,7 @@ test816: $(BUILD)/test/oobasic.a $(BUILD)/run816
 
 # The tests under OODOS (test/oo2), on oodos's test rig: oodos at OODOS_PIN, the commit they are tested with, by git
 # archive from OODOS, a checkout, whatever is checked out there. JOBS run at once; ONLY is ctest's -R, for some of them.
-OODOS_PIN  ?= 1cc736aaaad6ef4db2bebfd93b572f4dfaf9bcec
+OODOS_PIN  ?= e39b9b592a96bb59eeade421ac226af774e844d3
 JOBS       ?= $(shell echo $$((($$(nproc) + 1) / 2)))
 ONLY       ?= ^ob_
 OODOS_SRC   = $(abspath $(BUILD))/oodos-$(OODOS_PIN)

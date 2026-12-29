@@ -76,16 +76,21 @@ Read [README.md](README.md) and [NOTICE.md](NOTICE.md) first.
       forge.py gate start oobasic --ref BRANCH --sha "$(git rev-parse HEAD)" --args "NAME..."    # prints the run
       forge.py gate wait oobasic RUN --limit 1500     # 0 passed, 1 ended and did not pass, 4 still going: wait again
 
-  `--args` is what follows `sh tools/check.sh` in the job; with no `--args`, everything runs. The mark `gate` on
-  the commit, with the names in it, and the run's page are the record. A run can wait many minutes for the build
+  `--args` is what follows `sh tools/check.sh` in the job; with no `--args`, everything runs. **No `--args`, the
+  whole gate, for:** a move of any pin (`OODOS_PIN`, `tools/ooe-6502.pin`); a change to the gate's own files
+  (`tools/check.sh`, the Makefile, the workflow, `tools/builder/Dockerfile`, `test/oo2/tests.cmake`); and a change
+  to the interpreter's `*.ASM`, which every suite runs. When unsure, no `--args`. The mark `gate` on the commit,
+  with the names in it, and the run's page are the record. A run can wait many minutes for the build
   host's lock before it starts.
   - **Everything the gate has runs in a job.** A job has no Docker, and oodos's test rig makes its CP/M images in
-    a container: there `tools/cpmtools-here.sh` does that container's work with the image's cpmtools.
+    a container at a desk: in a job, the builder image sets `OODOS_CPMTOOLS=here`, and the rig makes them with the
+    image's cpmtools.
   - **Not run in a job, and no part of the gate:** what is run by hand and uses Docker, `tools/oracle.sh`
     (PC-BASIC's output for a test program, when one changes) and `make oracle322` (GW-BASIC 3.22, from a disk
     image you have); and `make ooap-data`. They stay at a desk.
   - **The fallback, when the runner is out of reach:** `gate.sh --host any LOG sh tools/check.sh NAME...` (the
-    fleet's gate tool), or the same command at a desk, which needs Docker or cpmtools.
+    fleet's gate tool), or the same command at a desk, which needs Docker, or cpmtools with
+    `OODOS_CPMTOOLS=here` and `CPMTOOLS_SRC` (oodos's `tools/toolchain/build.sh`).
 - **The pins.** oodos is at the Makefile's `OODOS_PIN`, and oocc, oofs and ooap at the commits that oodos names.
   The emulator, ooe-6502, is at the commit on the first line of `tools/ooe-6502.pin`: to move it, put a commit of
   ooe-6502's `main` there and run the gate, everything, in the same pull request.
