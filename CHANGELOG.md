@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **`OODOS_PIN` at oodos's rig without Docker** (oobasic#51): oodos e39b9b59, whose rig makes its CP/M images with
+  the machine's cpmtools where `OODOS_CPMTOOLS=here`. The builder image sets it, and `tools/cpmtools-here.sh`, the
+  stand-in for Docker, is gone. `build/run816` is made again when `tools/ooe-6502.pin` moves; `tools/check.sh`
+  takes no `ONLY` or `OODOS_PIN` from its caller, and fetches a sibling again when its cached checkout is not at
+  the pin. AGENTS.md: what gets the whole gate.
+
 - **Single precision on the OO-AP** (oobasic#2, GW6, with OODOS 2.14's group $15, oodos#13): with the OO-2's optional
   math card fitted, OOBASIC takes it at start-up and the card does single precision's `+`, `-`, `*` and `/`, the
   functions' own steps among them, with the same answers as the CPU's, bit for bit (MBF, GW-BASIC's own steps). A

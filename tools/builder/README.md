@@ -127,12 +127,10 @@ Docker and no login of its own for the command.
 - **The server's certificate** is trusted through the build host's CA bundle, which the runner gives every job's
   container read-only at the usual path. Nothing turns verification off.
 - **Nothing from outside the network** but the image's own packages, at its build.
-- **No Docker:** oodos's test rig makes its CP/M images in a cpmtools container of its own
-  (its `tools/toolchain/build.sh`). In a job `tools/check.sh` finds no `docker` and puts `tools/cpmtools-here.sh`
-  on PATH under that name: it runs the same script with the image's cpmtools and mtools, and makes `fsck.cpm`
-  from the image's copy of Debian's source with the patch the pinned oodos carries, as that container's build
-  does. It answers those three calls and refuses any other. When oodos's rig can make its images without Docker,
-  and `OODOS_PIN` is at such a commit, this file and the image's cpmtools source go.
+- **No Docker:** oodos's test rig makes its CP/M images in a cpmtools container of its own at a desk (its
+  `tools/toolchain/build.sh`). The image sets `OODOS_CPMTOOLS=here` and `CPMTOOLS_SRC`, so in a job the rig runs
+  the same script with the image's cpmtools and mtools, and makes `fsck.cpm` from the image's copy of Debian's
+  source with the patch the pinned oodos carries, as oodos's own builder image does.
 - **Nothing is kept between runs:** oocc and ooe-6502's test API are built in every run (test816 needs oocc
   alone).
 
