@@ -1486,13 +1486,13 @@ CHDIR statement
  {Path not found|Error 76}.
 
  Example:
-   10 CHDIR "/Demos"
+   10 CHDIR "/Documents/Demos"
    20 FILES
 
  On the OO-2:
  A path is a volume's name and : if not the current volume, then
- folders, with / or \ between them: "SYSTEM:/Demos". OOBASIC
- starts in the shell's current folder.
+ folders, with / or \ between them: "SYSTEM:/Documents/Demos".
+ OOBASIC starts in the shell's current folder.
 
  See also: {MKDIR}  {RMDIR}  {FILES}  {Files|Disk files}
 
@@ -2345,7 +2345,7 @@ FILES statement
  Example:
    10 FILES
    20 FILES "*.BAS"
-   30 FILES "/Demos"
+   30 FILES "/Documents/Demos"
 
  On the OO-2: it prints the folder's name, then its entries in
  columns, a folder's with a / after it, then the bytes free on
@@ -2902,7 +2902,7 @@ LOAD statement
 
  Example:
    LOAD "TUNE"
-   LOAD "/Demos/TUNE", R
+   LOAD "/Documents/Demos/TUNE", R
 
  On the OO-2: name$ is a path: a volume and folders may come
  before the name, with / or \ between.
@@ -3985,8 +3985,8 @@ RUN statement
    RUN 100
    RUN "TUNE"
 
- On the OO-2: the name may be a path (RUN "/Demos/TUNE"). RUN
- stops background music, and ends VIEW and WINDOW.
+ On the OO-2: the name may be a path (RUN "/Documents/Demos/TUNE").
+ RUN stops background music, and ends VIEW and WINDOW.
 
  See also: {LOAD}  {CHAIN}  {CONT}  {NEW}  {Files|Disk files}
 
