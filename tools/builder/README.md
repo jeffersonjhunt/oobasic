@@ -27,8 +27,8 @@ environment sheet has the values.
 - **`gate`** runs in that image, with no socket and no volume: nothing is kept from one run to the next. A fresh
   clone of exactly the dispatched commit; the wait for the build host's gate lock in the lock's own queue (30
   minutes at most); the command; and the mark `gate` on the commit, only for the default command (with or
-  without args, below) and only when it ran to its end. Its container carries the six `gate.*` labels, so `gate.sh --ps` lists it beside the gate
-  tool's own runs.
+  without args, below) and only when it ran to its end. Its container carries the six `gate.*` labels, which say on
+  a build host whose job it is.
 
 **Whoever can push a branch here and dispatch a run decides what the two jobs do on that branch:** the workflow
 is read at the dispatched ref. In the `image` job that is the build host's Docker socket and the registry's push
@@ -104,7 +104,8 @@ for it, by that text, before the first run and before a pull request that moves 
      the packages from Debian's snapshot archive; a host that does not reach the archive fails the build.
    - Then the `gate` job: `gate: <sha> checked out`, the command's output, `gate: exit <n>`, and in the last
      step `commit status '<state>' posted`.
-   - A run can wait many minutes for the host's lock (one gate at a time on a build host). When the wait runs
+   - A run can wait many minutes before its command starts: for a free runner, and then for the host's lock
+     while a step has the host quiet ("A quiet host for a timed step", below). When the wait for the lock runs
      out, nothing was run and there is no mark: start it again.
 5. **Start it once more on the same commit:** `the registry has ci/oobasic-builder:<tag> ... nothing is built`,
    and the `build` step is skipped. Any later change to the Dockerfile, a comment too, makes a new tag and one
@@ -153,21 +154,54 @@ Docker and no login of its own for the command.
   desk's clone (a remote, `origin/main`, another worktree, a user that is not root) fails there: make it
   stand on the commit alone, or have the command step down from root.
 
-`gate.sh --ps` (the fleet's gate tool) lists what runs on the build hosts now, these jobs included.
+## A quiet host for a timed step
+
+**An ordinary gate shares its build host with one other job** (gate scaffold 4): its command holds the host's
+gate lock shared, and so does a second job's, where the host's runner takes two jobs at a time. So **a timed
+step must ask for a quiet host.** A benchmark or a profile that ran beside another job gives a number that
+looks like any other and means nothing.
+
+- **The whole run:** `--quiet-host`, the workflow's input `quiet`:
+
+      forge.py gate start oobasic --ref <branch> --sha "$(git rev-parse HEAD)" --cmd '<the bench>' --quiet-host
+
+  The command holds the lock exclusive: it waits until no job holds it (30 minutes at most), and no other job
+  starts on that host until it has ended. With the default command it is still the gate and marks the commit.
+  **A quiet host is not the whole host:** the quiet run's own job is capped like any other (below).
+- **One step inside a command:** `/gate/gate-quiet CMD [ARG...]`, a script the runner mounts into every job.
+  **On a runner from before the shared lock, `/gate/gate-quiet` is not there** and the command fails with
+  `not found` (`--quiet-host` works on such a runner: the step holds the lock exclusive, and says so):
+
+      /gate/gate-quiet make bench
+
+  It gives up the job's shared hold, takes the lock exclusive, runs CMD, takes the shared hold back, and exits
+  with CMD's status. What it says goes to stderr, each line starting `gate-quiet:`.
+  - **Outside a gate job it refuses** (exit 2) and runs nothing: it never runs CMD without the lock. A command
+    that also runs at a desk tests for `/gate/gate-quiet` first.
+  - **Steps side by side in one job take turns** (`make -j`, a test runner's workers): the second waits for
+    the first, and each has the host for the whole of its CMD.
+  - Each wait is 30 minutes at most and comes out of the command's own time. A host that does not get quiet
+    in that time: CMD is not run, exit 2.
+- **Every job is capped at 12 cores and 14 GB**, a quiet one too, on a runner that has the shared lock (one
+  from before it sets no cap). `nproc` in a job still says 24: a build that sizes itself by `nproc` starts 24
+  workers for 12 cores' time, so give it at most 12 (`make -j12`).
 
 ## Moving the gate of record
 
 A project's gate is what its instructions file says it is. Moving it here is the owner's decision, and one pull
 request:
 
-1. **A green run beside the old gate.** The scaffold's runbook asks for three, on three commits; for this
-   repository the acceptance was one (oobasic issue 49): a run on the branch's last commit that passes and marks
-   the commit. Its number and commit are on the issue.
+1. **One run here, on the pull request's final commit** (the default command, no `--cmd`), and it passes: the
+   commit has the mark `gate`. A step that fails here and passes under the earlier gate is the finding: which
+   step, in which image.
 2. **The instructions file names the runner as the gate of record,** with how a run is started and followed
-   (`forge.py gate start` and `gate wait`, and their exit codes), that the mark `gate` on the commit is the
-   record, and **`gate.sh --host any LOG sh tools/check.sh` as the fallback** for when the runner is out of reach.
-   It says there, too, what is not run in a job: the tools run by hand.
-3. **Both in the same pull request.** The owner's merge is the decision.
+   (`forge.py gate start` and `gate wait`, and their exit codes), and that the mark `gate` on the commit is the
+   record. There is no fallback: when the runner is out of reach, the gate waits for it, and the owner is
+   told. Say there, too, what stays off the runner: a gate that needs a device or the screen, an Apple build.
+   A measurement is a run with `--cmd`, which leaves no mark; a timed one adds `--quiet-host`.
+3. **Both in the same pull request,** with the run quoted. The owner's merge is the decision.
+   For this repository the move was accepted on one such run (oobasic issue 49); its number and commit are on
+   the issue.
 
 **The way back** is the same line changed back to the earlier gate, by a pull request. The workflow can stay: its
 runs are tries again.
