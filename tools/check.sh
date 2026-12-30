@@ -116,10 +116,12 @@ if [ $wantoo2 != 0 ]; then
     OOAP_REPO=$(fetched ooap "$(pin "$OODOS/oodos2/ooap.pin")")
     export OOFS_REPO OOAP_REPO
     if [ ! -f "$EMU/.built" ]; then
+        # a gate job has 12 cores while nproc says the host's 24: at most 12 workers
+        jobs=$(nproc 2>/dev/null || echo 2); [ "$jobs" -gt 12 ] && jobs=12
         echo "=== ooe-6502's test API ($(pin tools/ooe-6502.pin))"
         cmake -S "$EMU" -B "$EMU/build" -DCMAKE_BUILD_TYPE=Release -DEMU_BUILD_TESTS=ON -DEMU_SANITIZE=OFF \
               -DEMU_COVERAGE=OFF > "$EMU/build.log" 2>&1 \
-            && cmake --build "$EMU/build" --target emu_test_api -j"$(nproc 2>/dev/null || echo 2)" >> "$EMU/build.log" 2>&1 \
+            && cmake --build "$EMU/build" --target emu_test_api -j"$jobs" >> "$EMU/build.log" 2>&1 \
             || { tail -30 "$EMU/build.log" >&2; exit 1; }
         touch "$EMU/.built"
     fi

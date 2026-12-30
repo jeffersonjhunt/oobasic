@@ -30,14 +30,14 @@ Read [README.md](README.md) and [NOTICE.md](NOTICE.md) first.
 ## How work is run
 
 - This repository follows the rules across the OOCS repositories in the oocs repository's `AGENTS.md`, and the
-  **sdlc skill** (code-monkeys, 1.10.0 or later) with these settings:
+  **sdlc skill** (code-monkeys, 1.14.0 or later) with these settings:
 
   <!-- sdlc:begin -->
   tracker: gitea
   release.model: train
   roles.coordinator: claude-coord
   roles.builder: claude-builder
-  skill.min_version: 1.10.0
+  skill.min_version: 1.14.0
   setup.roles: coordinated
   setup.hub: oocs
   setup.model: none
@@ -88,9 +88,12 @@ Read [README.md](README.md) and [NOTICE.md](NOTICE.md) first.
   - **Not run in a job, and no part of the gate:** what is run by hand and uses Docker, `tools/oracle.sh`
     (PC-BASIC's output for a test program, when one changes) and `make oracle322` (GW-BASIC 3.22, from a disk
     image you have); and `make ooap-data`. They stay at a desk.
-  - **The fallback, when the runner is out of reach:** `gate.sh --host any LOG sh tools/check.sh NAME...` (the
-    fleet's gate tool), or the same command at a desk, which needs Docker, or cpmtools with
-    `OODOS_CPMTOOLS=here` and `CPMTOOLS_SRC` (oodos's `tools/toolchain/build.sh`).
+  - **If the runner is out of reach, tell the owner.** There is no fallback gate. The same command at a desk
+    (which needs Docker, or cpmtools with `OODOS_CPMTOOLS=here` and `CPMTOOLS_SRC`, oodos's
+    `tools/toolchain/build.sh`) is a quick check, not the gate.
+  - **A gate shares its build host with one other job** (gate scaffold 4). oobasic has no timed run today (its
+    cycle counts are the emulator's, not wall time); one that measures wall time asks for a quiet host:
+    `--quiet-host` on the run, or `/gate/gate-quiet` around the step (`tools/builder/README.md`).
 - **The pins.** oodos is at the Makefile's `OODOS_PIN`, and oocc, oofs and ooap at the commits that oodos names.
   The emulator, ooe-6502, is at the commit on the first line of `tools/ooe-6502.pin`: to move it, put a commit of
   ooe-6502's `main` there and run the gate, everything, in the same pull request.
