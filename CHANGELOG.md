@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **The OO-AP 0.7 card** (oobasic#57): `tools/ooe-6502.pin` at ooe-6502 33b4fa33, the emulator with the OO-AP 0.7
+  card, and `OODOS_PIN` at oodos a5ed5943, OODOS on OO-AP 0.7, so OOBASIC's OO-AP tests run on the same card as
+  OODOS and the compiler.
+
 - **`OODOS_PIN` at oodos's rig without Docker** (oobasic#51): oodos e39b9b59, whose rig makes its CP/M images with
   the machine's cpmtools where `OODOS_CPMTOOLS=here`. The builder image sets it, and `tools/cpmtools-here.sh`, the
   stand-in for Docker, is gone. `build/run816` is made again when `tools/ooe-6502.pin` moves; `tools/check.sh`
