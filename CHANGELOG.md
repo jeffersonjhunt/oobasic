@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **The emulator pin to ooe-6502 997c2c14** (oobasic#59): `tools/ooe-6502.pin` at ooe-6502 main 997c2c14, which has
+  kit oo2/0.17 (the north bridge's revision 7 multiply and divide unit, with BIOS 0.17) and test API 0.17's
+  additions. The tests' kits stay as they were.
+
 - **The OO-AP 0.7 card** (oobasic#57): `tools/ooe-6502.pin` at ooe-6502 33b4fa33, the emulator with the OO-AP 0.7
   card, and `OODOS_PIN` at oodos a5ed5943, OODOS on OO-AP 0.7, so OOBASIC's OO-AP tests run on the same card as
   OODOS and the compiler.
