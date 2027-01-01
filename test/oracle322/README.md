@@ -43,10 +43,10 @@ program goes in with CR LF line ends and its name in capitals, and runs as `GWBA
 - **`../programs/*.bas` (44) and `../oracle/math.bas`**, the port's tests, each with PC-BASIC's `.out` and,
   where the port follows the source or the manual instead, a `.differ`.
 - **`ooap/` (12 programs, 796 cases):** ooap's small set of vectors (contract (c)) for MBF mode with SINGLE and
-  MBF32 operands, FADD, FSUB, FMUL, FDIV, FINT and FTRUNC, sets `edge` and `basic`, from ooap `0bdf48d`. ooap's
-  contract (d), GW-BASIC's own results, is written as a draft but has no data yet (its first set is ooap's AP4), so
-  these vectors are what there is; their MBF arithmetic is ooap's `ref.gw`, GW-BASIC's steps adjusted to measured
-  3.22. Each case prints MKS$'s bytes in hex ("0" for a zero exponent: values compared as values), with "Overflow"
+  MBF32 operands, FADD, FSUB, FMUL, FDIV, FINT and FTRUNC, sets `edge` and `basic`, from ooap `0bdf48d`. These
+  programs were made before ooap's contract (d), GW-BASIC's own results, had data; it has since (ooap's `gwbasic/`,
+  which `make ooap-data` writes and `ob_ooap` reads), and these programs are still the contract (c) vectors'. Their
+  MBF arithmetic is ooap's `ref.gw`, GW-BASIC's steps adjusted to measured 3.22. Each case prints MKS$'s bytes in hex ("0" for a zero exponent: values compared as values), with "Overflow"
   or "Division by zero" before it where the record has OVF or DZ; UNF prints nothing. `ooapcases.py` writes them
   again when ooap's vectors change.
 
