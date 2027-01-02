@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **The emulator pin to ooe-6502 1d9bf6c8**: `tools/ooe-6502.pin` at ooe-6502 main 1d9bf6c8, which has kit
+  oo2/0.18 (the video card's firmware 1.2 with SCOLS, the sound card's firmware 1.1, both cards' 32 MB, with BIOS
+  0.18), which oodos's tests boot by default from its 2.19 (oodos#314). The tests' kits stay as they were.
+
 - **The emulator pin to ooe-6502 997c2c14** (oobasic#59): `tools/ooe-6502.pin` at ooe-6502 main 997c2c14, which has
   kit oo2/0.17 (the north bridge's revision 7 multiply and divide unit, with BIOS 0.17); its test API is
   0.16.0, as before. The tests' kits stay as they were.
